@@ -67,3 +67,12 @@ python tools/02_classify.py
 Ограничения принципиальны: upstream pinned на 19.32.4 (code 190032005), а наш APK — 19.32.18 (code 190032019); offsets/signatures и replay structures не переносим напрямую. В репозитории есть `clan_capital` и `capital_object` только в общей layout schema; фактическая поддержка Capital combat, district rules и persistent state между атаками не подтверждена. Runtime upstream в рамках аудита не запускался.
 
 **Новое решение по направлению:** отложить широкий Ghidra-анализ. Следующий шаг — подготовить узкий compatibility spike: проверить возможность собрать/загрузить адаптированный harness на 19.32.18, начиная с минимального loader/table registry и Home Village reference/no-op теста. После подтверждения базового runtime исследовать Capital-specific вход и общий/отдельный battle context. Ghidra/Frida использовать точечно для несовпадающих функций и Capital gaps. Не выбирать ABI только по удобству: upstream x86_64 — полезный кандидат, но проверка на нашей сборке обязательна.
+
+
+## Проверка запуска внешнего движка в рабочей среде (12.12.2026)
+
+Пользователь разрешил попробовать запускать движок в нашей среде, если это возможно. Проверена доступная среда: Linux x86-64, Python 3.13.5, Clang и CMake есть; Docker, ADB, Android NDK r30, APK, `libg.so`, Android userland archive и подготовленные игровые таблицы отсутствуют. Upstream quickstart требует APK 19.32.4 + NDK r30 + Android x86-64 runtime/userland и matching game assets. Следовательно, полноценный native battle engine здесь сейчас не запустить. Это ограничение окружения, а не вывод о несовместимости движка. Независимые Python/JSON/layout-компоненты можно проверять отдельно, не запуская игровые бинарники и таблицы.
+
+Лицензия upstream — MIT (Copyright NathanNT, 2026); при заимствовании кода сохранять notice и текст лицензии. Поиск по текущей ветке не выявил Capital combat path: только общие schema tags `clan_capital` и `capital_object`. Доступный PR history не добавляет подтверждений. Подробности — в конце `docs/open_source_engine_audit.md`.
+
+**Ограничение работы до отдельного разрешения:** не просить пользователя запускать команды на ПК и не запускать файлы игры. Продолжать исследование открытого кода и независимых компонентов. Compatibility spike отложен до появления подходящего Android/Bionic runtime.
