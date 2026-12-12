@@ -474,3 +474,43 @@ README прямо сообщает, что автор начинал с дете
 - [replay_document.c](https://github.com/NathanNT/clash-battle-engine/blob/383138dd136900241a911db94d4d93d47d128e85/tools/clash-replay/replay_document.c)
 - [local_replay.py](https://github.com/NathanNT/clash-battle-engine/blob/383138dd136900241a911db94d4d93d47d128e85/tools/village-viewer/local_replay.py)
 - [clash-replay README](https://github.com/NathanNT/clash-battle-engine/blob/383138dd136900241a911db94d4d93d47d128e85/tools/clash-replay/README.md)
+
+
+## Углублённая проверка границы между replay parser и Home Village adapter (2026-12-12)
+
+Повторно прослежены вызовы в `replay_document.c`, producer `local_replay.py` и viewer server `serve.py`.
+
+### Native parser / bridge
+
+- `read_info()` проверяет наличие основных узлов replay document: `level`, `defender`, `attacker`, `calendar`, `globals`, `end_tick`, `cmd`. `timestamp` считывается с fallback.
+- `prepare_input()` вызывает `set_level(village, serialize_node(level, ...))`: bridge не раскладывает внутренние коллекции `level` по жёстко заданному списку и передаёт сериализованный объект native loader.
+- `attacker` и `defender` при этом отдельно загружаются через native avatar loader из JSON-узлов.
+- Опциональный корневой `battleModifier` преобразуется в data row через `resolve_data_row()`.
+- Опциональный `level.direct2` включает `set_direct_attack(world, 1)`. В коде нет связи этого ключа с Clan Capital; считать его Capital-флагом нельзя.
+- Native replay load также передаёт auxiliary record; комментарий в коде называет пустой auxiliary record обычным recorded Home Village route. Это ещё одна область, которую надо будет сравнить с реальным Capital input.
+
+### Producer / viewer
+
+`local_replay.py::build_replay()`:
+- требует scene `playArea`, иначе `requires_home_village`;
+- загружает Home Village template;
+- очищает `level.buildings`, `level.traps`, `level.heroFlags` и строит их заново;
+- допускает только source tables `buildings` и `traps` для обычных placements; остальные объекты приводят к `unsupported_placement`, кроме отдельно распознаваемых Home Village hero structures/flags;
+- требует ровно одну Town Hall и переносит её уровень в `defender.town_hall_lvl`;
+- заполняет attacker из Home Village army composition / deployment adapter.
+
+`serve.py` дополнительно проверяет `playArea` в recording replay route. Поэтому не только обычный planned/live producer, но и видимый recording path в текущем viewer ограничен Home Village.
+
+### Поиск Capital в репозитории и вопрос автору
+
+Повторный поиск по всей доступной индексированной ветке на `capital`, `Capital Hall`, `capital_characters`, `district`, `Raid Weekend` не обнаружил Capital battle implementation или Capital replay fixture. Подтверждены только:
+- общие schema enum `clan_capital` и `capital_object`;
+- alias `capital_characters -> capital_troops` в экспортере database.
+
+GitHub Issue #2 `Clan Capital Support` остаётся открытым, комментариев пока нет (проверено 2026-12-12).
+
+### Решение по следующему эксперименту
+
+Нужен реальный документ/снимок входа именно во время атаки на район Clan Capital. В публичном upstream такого fixture не найдено. Не следует конструировать его из Home Village JSON и добавлять вымышленные поля. Когда появится реальный input, сначала сделать read-only structural diff против `attack.json`, затем проверять, какие отличия принимает native parser и где потребуется отдельный Capital producer/adapter.
+
+До получения такого входа статический аудит достиг границы доказательности: **общий native loader остаётся перспективным, но Capital battle path не подтверждён**.
