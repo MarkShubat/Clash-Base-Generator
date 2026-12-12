@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Восстановление топологии района (50x50) из дампа Enjoyop2/Clash-of-Clans-data-assets.
+Запуск: python extract_topology.py <dump_dir> <version> <level_json> <district_name> <out.json>
+Только чтение и парсинг, ничего тяжёлого."""
+
+import csv, json, sys, collections
+
+N = 50
+LOCKED_RUIN_DISTRICTS = {
+    "skeleton_park",
+    "goblin_mines",
+}  # по инструкции; в Golem Quarry руины 5 ур. не закрытые (сверено с PDF)
+LOCKED_RUIN_LEVEL = 5  # закрытые руины = RequiredHallLevel 5 (см. инструкцию)
+
+
+def load_table(path):
+    rows = list(csv.reader(open(path, encoding="utf-8")))
+    head, recs, cur = rows[0], [], None
+    for r in rows[2:]:  # строка 2 = типы
+        d = dict(zip(head, r))
+        if r and r[0]:
+            cur = d
+            cur["_rows"] = [d]
+            recs.append(cur)
+        elif cur is not None:  # продолжение записи
+            cur["_rows"].append(d)
+    return recs
+
+
+def classify(o):
+    """Тип поверхности по записи capital_obstacles.csv."""
+    n = o["Name"].lower()
+    if n.startswith("rail"):
+        return "rail"
+    if "bridge" in n:
+        return "bridge"
+    if n.startswith("river cave"):
+        return "water"  # устья реки; в PDF сообщества — вода
+    if o["IsWater"] == "TRUE":
+        return "water"
+    if n.startswith("mountain"):
+        return "mountain"
+    if n == "fence":
+        return "impassable_bush"  # в PDF сообщества: «spiky walls» (Skeleton Park)
+    if n.startswith("quarry"):
+        return "hole"  # «Holes» (Golem Quarry), PDF сообщества
+    return None  # деревья, могилы, прочий декор
+
+
+PRIORITY = [
+    "grass",
+    "water",
+    "locked_ruin",
+    "mountain",
+    "hole",
+    "impassable_bush",
+    "rail",
+    "bridge",
+]
+
+
+def main(dump, ver, level, district, out):
+    logic = f"{dump}/{ver}/logic/"
+    obst = load_table(logic + "capital_obstacles.csv")
+    ruins = load_table(logic + "capital_ruins.csv")
+    builds = {r["Name"]: r for r in load_table(logic + "capital_buildings.csv")}
+    j = json.load(open(level))
+    placed = []  # (type, x, y, w, h, src)
+    skipped = collections.Counter()
+    for o in j["obstacles"]:
+        rec = obst[o["data"] - 65000000]
+        t = classify(rec)
+        if t is None:
+            skipped[rec["Name"]] += 1
+            continue
+        placed.append(
+            (t, o["x"], o["y"], int(rec["Width"]), int(rec["Height"]), rec["Name"])
+        )
+    for c in j["compounds"]:
+        rec = ruins[c["data"] - 62000000]
+        if (
+            district not in LOCKED_RUIN_DISTRICTS
+            or rec["Name"].startswith("Deco")
+            or int(rec["RequiredHallLevel"] or 0) != LOCKED_RUIN_LEVEL
+        ):
+            continue
+        for it in rec["_rows"]:
+            b = builds[it["CapitalBuilding"]]
+            placed.append(
+                (
+                    "locked_ruin",
+                    c["x"] + int(it["BuildingX"]),
+                    c["y"] + int(it["BuildingY"]),
+                    int(b["Width"]),
+                    int(b["Height"]),
+                    f"{rec['Name']}/{it['CapitalBuilding']}",
+                )
+            )
+    grid = [["grass"] * N for _ in range(N)]
+    owner = [[None] * N for _ in range(N)]
+    issues = []
+    for t, x, y, w, h, src in placed:
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                if not (0 <= xx < N and 0 <= yy < N):
+                    issues.append(f"out_of_bounds {src} cell({xx},{yy})")
+                    continue
+                prev = grid[yy][xx]
+                if prev != "grass" and prev != t:
+                    issues.append(
+                        f"overlap {prev}+{t} at ({xx},{yy}) [{owner[yy][xx]} vs {src}]"
+                    )
+                if prev == "grass" or PRIORITY.index(t) > PRIORITY.index(prev):
+                    grid[yy][xx] = t
+                    owner[yy][xx] = src
+    # Поворот на 90° по часовой стрелке, чтобы карта совпадала с видом в игре
+    grid = [[grid[N - 1 - c][r] for c in range(N)] for r in range(N)]
+    result = {
+        "district": district,
+        "source": {"dump_version": ver, "level": level.split("/")[-1]},
+        "coordinate_hypothesis": "исходно x,y = верхний левый угол объекта; затем карта повёрнута на 90° по часовой; cells[y][x], y вниз",
+        "map": {"width": N, "height": N, "cells": grid},
+        "legend": {
+            "grass": "Обычная поверхность",
+            "water": "Вода",
+            "bridge": "Мостик",
+            "mountain": "Гора",
+            "impassable_bush": "Непроходимые кусты",
+            "rail": "Рельсы",
+            "hole": "Дыра (только Golem Quarry)",
+            "locked_ruin": "Закрытая руина",
+        },
+    }
+    json.dump(result, open(out, "w"), ensure_ascii=False)
+    cnt = collections.Counter(c for row in grid for c in row)
+    print("cells:", dict(cnt))
+    print("skipped (excluded decor):", dict(skipped))
+    print("issues:", len(issues))
+    [print("  ", i) for i in issues[:40]]
+    return grid
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:6])
