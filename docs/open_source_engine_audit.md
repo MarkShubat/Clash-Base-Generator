@@ -183,3 +183,52 @@ Operational rules:
 - Finally verify persistent district damage/state and raid-spell carryover across sequential attacks.
 
 This decision removes the version-porting problem, but it does **not** establish Clan Capital support. The Capital-specific entry point and multi-attack state remain mandatory proof points. Do not treat Home Village replay success as evidence of Capital support.
+
+
+## Upstream 19.32.4 runtime preparation and Capital gate (2026-12-12)
+
+A deeper read of the pinned upstream quickstart and adapter established the exact artifact identity and an explicit mode restriction.
+
+### Exact APK identity
+
+The upstream `tools/village-viewer/game_version.py` pins:
+
+- APK: Clash of Clans **19.32.4**, version code **190032005**.
+- APK SHA-256: `99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0`.
+- Embedded content version: `19.32.2`.
+- Content fingerprint SHA-1: `0f8af5ebc59dc7b88f884643c1fb8b57928113d6`.
+
+The upstream setup guide links the exact universal APK via APKMirror:
+https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/
+
+The APK is not bundled as a normal game binary in the engine checkout. `prepare_game.py` verifies the whole APK SHA-256 and then checks the embedded content fingerprint; a same-version APK with a different digest is rejected. Therefore only the exact pinned file is suitable.
+
+### Native runtime prerequisites
+
+For Linux x86-64, upstream documents:
+- Python 3.11+;
+- Android NDK r30 to compile the bridge (or the checked-in verified worker/bridge binaries);
+- Docker;
+- an Android 14 / API 34 x86-64 Bionic userland archive, normally created from a dedicated offline userdebug emulator using ADB and `su 0`.
+
+The expected archive path is `.tools/game-runtime/android-api34-x86_64.tar`. It is not a generic Linux rootfs. The bridge loads Android `libg.so` and its Android dependencies inside that Bionic environment.
+
+### Important discovery: current upstream battle adapter explicitly requires Home Village
+
+In `tools/village-viewer/local_replay.py`, `build_replay(...)` checks `scene["playArea"]` and raises `MessageError("requires_home_village")` when it is absent. This is an explicit Home Village gate in the currently documented replay adapter, not merely a lack of examples. The native worker may still contain reusable lower-level combat routines, but the existing high-level adapter does not accept a Clan Capital district scene as-is.
+
+Therefore the work splits into two separate outcomes:
+1. Reproduce the upstream Home Village reference test to validate the 19.32.4 runtime and native bridge.
+2. Build or discover a Capital-specific input adapter/context path. Do not expect the stock Playground replay endpoint to run Capital battles without changes.
+
+### Execution attempt in the available workspace
+
+The current execution container was rechecked:
+- Linux x86-64 and Python 3.13.5 are present;
+- Clang and CMake are present;
+- Docker and ADB are absent;
+- no APK, Android userland archive, or prepared runtime bundle is mounted.
+
+Consequently, the exact reference test cannot be executed in this container today. No APK or native game library was downloaded or executed, and no success is claimed. This is an environment prerequisite blocker, not a failure of the 19.32.4 engine.
+
+**Next technical step:** keep the pinned APK identity above, then inspect the upstream reference fixtures, bridge initialization path and Capital data tables to define the smallest separate Capital adapter contract. The first runtime run can happen once the required Android userland archive and exact APK are available in an execution environment with Docker (or a dedicated offline Android x86-64 VM with ADB).
