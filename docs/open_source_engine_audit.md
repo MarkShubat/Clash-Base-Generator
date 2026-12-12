@@ -362,3 +362,26 @@ README прямо сообщает, что автор начинал с дете
 4. Не менять Home Village adapter заранее. Сначала установить Capital входной формат, состав district world и native battle initialization contract.
 
 **Новый рабочий вывод:** в upstream есть полезные универсальные data-ingestion и lossless layout-enrichment инструменты, а также общая схема, допускающая Capital. Это усиливает перспективу переиспользования data pipeline, но не меняет статус боевого движка: Clan Capital battle execution всё ещё не подтверждён.
+
+
+## Уточнение: проверка одной Town Hall не является общим ограничением layout (2026-12-12)
+
+После повторного разбора `synthetic_village.py`, `jcl_layout.py` и обеих JSON-схем уточнена формулировка предыдущего аудита.
+
+1. Проверка `len(halls) == 1` находится только в `tools/share-link-resolver/synthetic_village.py::_validate_jcl()`. Она ищет placement, у которого одновременно `data.table == "buildings"` и `data.name == "Town Hall"`, и выдаёт ошибку с текстом `a synthetic home village requires exactly one Town Hall`.
+2. Это не общий валидатор всех village/layout. `jcl_layout.py::build_jcl()` валидирует resolver record по `village-layout.schema.json`, обогащает placements и сохраняет исходный resolver record. В этой стадии нет проверки количества Town Hall.
+3. Resolver schema явно допускает `village.village_type = clan_capital` и `placed_object.kind = capital_object`. Она не требует наличия Town Hall и не задаёт отдельный Capital Hall/District Hall contract.
+4. Ограничение synthetic generator подтверждается также `synthetic-village.schema.json`: выходной `village.village_type` имеет const `home`; генератор записывает `village_type: "home"`, фиксирует Town Hall на целевом уровне и строит progression по колонке `TownHallLevel`. Следовательно, это действительно Home Village-only генератор уровней/прогрессии, но не доказательство того, что исходный resolver/JCL слой отвергает Capital layouts.
+5. В `local_replay.py` есть отдельный Home Village-only replay adapter: требование `scene["playArea"]`, перенос только таблиц `buildings` и `traps`, отдельная проверка ровно одной Town Hall с конкретным runtime GlobalID, а также Home Village replay template. Это ограничение боевого адаптера, а не формата layout resolver.
+
+### Что это меняет
+
+Предыдущую формулировку «resolver/JCL слой потенциально может быть полезен как основа для lossless представления Capital layout» оставляем, но усиливаем: **общая resolver schema прямо допускает Clan Capital и Capital objects; JCL enrichment не содержит проверки Town Hall.** Значит, реальный Capital resolver record потенциально может пройти общий schema/JCL pipeline, если соответствующие source tables/definitions доступны в версии базы и runtime aliases.
+
+При этом в текущем upstream поиске:
+- `clan_capital` найден только в общей resolver schema;
+- `capital_object` найден только как допустимое значение `kind` в той же schema;
+- `capital_troops` найдено только в alias экспортёра `capital_characters -> capital_troops`;
+- явных реализаций `District Hall`, `Capital Hall`, Capital-specific scene generation или `playArea` mapping не найдено.
+
+**Новый точный статус:** общий формат resolver/JCL не закрывает дверь для Clan Capital; synthetic progression и local replay adapter остаются явно Home Village-only. Наличие работающего Capital resolver path, фактического набора Capital tables и Capital battle context пока не доказано. Следующий сильный тест — получить реальный resolver record с `village_type: clan_capital` и проверить его прохождение через schema + `build_jcl()`, не пропуская его через `synthetic_village.generate()`.
