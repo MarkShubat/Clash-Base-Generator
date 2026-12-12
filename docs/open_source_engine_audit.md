@@ -3,7 +3,8 @@
 **Дата аудита:** 2026-12-12  
 **Исследуемый проект:** https://github.com/NathanNT/clash-battle-engine  
 **Проверенная ветка:** `main`, HEAD `383138dd136900241a911db94d4d93d47d128e85`  
-**Наша целевая сборка:** Clash of Clans 19.32.18, version code `190032019`.
+**Первоначальная локальная сборка:** Clash of Clans 19.32.18, version code `190032019`.  
+**Выбранная целевая сборка для интеграции движка:** upstream-tested Clash of Clans 19.32.4, version code `190032005`.
 
 ## Краткий вывод
 
@@ -136,8 +137,11 @@
 
 1. Не пытаться запускать полный native runtime в текущем контейнере: обязательные зависимости отсутствуют.
 2. Продолжить статический аудит и безопасные проверки независимых Python/JSON/layout-компонентов.
-3. Compatibility spike на 19.32.18 отложить до наличия Android/Bionic runtime и подходящего способа получить/предоставить игровые артефакты в разрешённой среде. Не просить пользователя выполнять локальные команды, пока он сам не предложит вернуться к работе за компьютером.
-4. Даже после появления runtime сначала проверять Home Village baseline, затем отдельно доказывать Capital battle path и persistent state между атаками.
+3. Не портировать bridge на локальную 19.32.18. Для интеграции принять **точную upstream-версию 19.32.4 / build 190032005** как целевую: использовать согласованный комплект APK, `libg.so`, assets и decoded tables именно этой версии.
+4. Локальная 19.32.18 остаётся отдельной, нецелевой сборкой; её бинарники и таблицы не смешивать с комплектом 19.32.4.
+5. Даже после появления runtime сначала проверять Home Village baseline, затем отдельно доказывать Capital battle path и persistent state между атаками.
+
+Выбор 19.32.4 снимает необходимость адаптировать offsets/signatures под 19.32.18 и даёт максимальный шанс воспроизвести авторский harness без модификации. Он **не доказывает** поддержку Clan Capital: это отдельный обязательный этап проверки.
 
 
 ## Clan Capital balance-version compatibility check (2026-12-12)
@@ -164,4 +168,18 @@ The public patch-note search performed for this audit did not identify a later C
 4. **Capital engine support:** balance chronology does **not** establish that the upstream harness can execute Clan Capital battles. Its documented reference replay and battle workflow are Home Village; no Capital replay/battle path has yet been evidenced. This is still the decisive unknown.
 5. **Next static verification:** inspect the upstream 19.32.4 decoded combat data for the Capital Super Miner HP values above, Jump Spell housing space, and the September 2023 spell/defense values. This checks data provenance without launching the game. Then continue tracing whether the native API exposes Capital-specific battle setup, persistent district state, and raid-spell carryover.
 
-**Working decision:** retain 19.32.4 as a promising historical balance candidate, not as a proven drop-in Clan Capital engine. A future test should first validate its extracted Capital tables and then establish a native Capital battle entry point. Do not treat the Home Village replay success as evidence of Capital support.
+**Working decision (superseded):** 19.32.4 was initially retained as a promising historical balance candidate, not as a proven drop-in Clan Capital engine.
+
+### Project decision: adopt the upstream 19.32.4 baseline
+
+The project will use the exact Clash of Clans **19.32.4 / build 190032005** artifact set expected by `NathanNT/clash-battle-engine`, rather than porting the bridge to the locally available 19.32.18 APK. The generator's target balance is the 2026-era balance represented by this client; being on the newest possible patch is less important than having a reproducible, internally consistent engine/data set.
+
+Operational rules:
+
+- Use APK, `libg.so`, assets and decoded logic/CSV tables from the **same 19.32.4 build**. Never mix them with 19.32.18 files.
+- Keep the 19.32.18 APK as a separate reference only; it is not the integration target.
+- First reproduce the upstream Home Village reference test with the exact 19.32.4 package.
+- Then test whether the native battle path accepts Clan Capital districts, Capital troops/spells/defenses and the correct battle setup.
+- Finally verify persistent district damage/state and raid-spell carryover across sequential attacks.
+
+This decision removes the version-porting problem, but it does **not** establish Clan Capital support. The Capital-specific entry point and multi-attack state remain mandatory proof points. Do not treat Home Village replay success as evidence of Capital support.
