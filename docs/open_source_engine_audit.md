@@ -514,3 +514,32 @@ GitHub Issue #2 `Clan Capital Support` остаётся открытым, ком
 Нужен реальный документ/снимок входа именно во время атаки на район Clan Capital. В публичном upstream такого fixture не найдено. Не следует конструировать его из Home Village JSON и добавлять вымышленные поля. Когда появится реальный input, сначала сделать read-only structural diff против `attack.json`, затем проверять, какие отличия принимает native parser и где потребуется отдельный Capital producer/adapter.
 
 До получения такого входа статический аудит достиг границы доказательности: **общий native loader остаётся перспективным, но Capital battle path не подтверждён**.
+
+
+## Поиск готовых средств захвата и описаний сетевого протокола Clan Capital (2026-12-12)
+
+Проверены публичные проекты и документация по сетевому протоколу Clash of Clans: `clugh/coc-messages`, `clugh/cocdp`, `SC-DevTeam` (Pinocchio, GDumper, node-coc-proxy), а также Barchomat.
+
+### Что найдено
+
+1. **`clugh/coc-messages`** содержит JSON-описания клиентских, серверных и компонентных сообщений CoC. README описывает PDU как integer message ID + binary payload; JSON-файлы задают структуру payload. Это потенциальная основа для идентификации сообщений, но опубликованная коллекция старая и не подтверждена для клиента 19.32.4/19.32.18. Источник: https://github.com/clugh/coc-messages
+2. **`clugh/cocdp`** документирует исторический пакетный заголовок: 2-byte message ID, 3-byte payload length, 2-byte version, затем encrypted message. Его wiki прямо предупреждает, что описанные там криптографические методы больше не работают с современными играми Supercell. Следовательно, формат полезен как историческая отправная точка, но не как готовая актуальная инструкция. Источники: https://github.com/clugh/cocdp и https://github-wiki-see.page/m/clugh/cocdp/wiki/Protocol
+3. **SC-DevTeam** публикует инструменты для reverse engineering игр Supercell: Pinocchio, GDumper, SCKeys, node-coc-proxy и coc-patcher. В частности, README `node-coc-proxy` говорит о поддержке «new encryption», но уточняет, что проект пока выводит расшифрованные payloads в hex и не содержит добавленных message definitions. Репозитории имеют историю обновлений 2017 года; совместимость с актуальной игрой не доказана. Источники: https://github.com/SC-DevTeam и https://github.com/SC-DevTeam/node-coc-proxy
+4. **Barchomat** описывает старую proxy/server архитектуру для наблюдения сообщений CoC, сбора разведанных layout и анализа потоков через tcpflow; проект ссылается на JSON packet definitions. Это подтверждает, что подобный сетевой анализ уже проводился, но не даёт готового актуального Capital capture recipe. Источник: https://github.com/sir-barchable/barchomat
+5. **Актуальной публичной спецификации Clan Capital Raid messages или проверенного Capital battle capture** в найденных материалах не обнаружено. Найденные определения относятся к общему/историческому протоколу CoC; Capital-specific message IDs, поля district state, attack commands и persistent-damage payload не подтверждены.
+
+### Практические последствия для захвата
+
+- Не считать mitmproxy основным инструментом до проверки типа транспорта. Он полезен для HTTP(S), но CoC исторически использует собственный бинарный игровой протокол; для не-HTTP TCP нужен packet capture (например, Wireshark/tcpdump) и последующий протокольный разбор.
+- Первый безопасный этап — пассивно записать сетевой обмен собственного устройства во время обычного входа в Clan Capital, открытия вражеского района и одной атаки. Сохранить исходный PCAP без изменений и отдельно отметить временные метки этих действий.
+- Сначала определить endpoints, transport, размеры/частоту пакетов и видимость handshake. Если payload зашифрован, не пытаться трактовать случайные байты как поля JSON. Затем проверить, подходят ли старые message definitions и инструменты GDumper/SCKeys к наблюдаемой версии протокола.
+- mitmproxy можно оставить дополнительным тестом для HTTP(S)-соединений. Его CA расшифровывает TLS только если клиент доверяет CA; certificate pinning препятствует обычному MITM. Источники: https://docs.mitmproxy.org/stable/concepts/certificates/ и https://docs.mitmproxy.org/stable/howto-ignoredomains/
+- Сохранять оригинальный capture приватным: сетевой дамп может содержать идентификаторы аккаунта, сессионные данные и токены. Для публикации/совместного анализа создавать отдельную обезличенную копию.
+
+### Статус
+
+**Подтверждено:** у CoC есть публичные исторические reverse-engineered PDU/message definitions и несколько старых packet capture/proxy инструментов.
+
+**Не подтверждено:** актуальная совместимость этих инструментов с клиентом 19.32.4/19.32.18; наличие отдельного Capital Raid protocol; конкретные Capital message IDs и структуры; возможность расшифровать современный трафик только mitmproxy.
+
+**Следующий эксперимент:** получить пассивный PCAP собственной игровой сессии, включающий открытие района и атаку. Сначала классифицировать транспорт и пакетную последовательность, затем сопоставлять payloads с существующими message definitions. Не конструировать Capital schema до появления реального захвата.
