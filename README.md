@@ -20,3 +20,7 @@ python generate_topology_svg.py --input district_topologies --output-dir preview
 ```
 
 The SVG renderer rotates the map **90° clockwise for display**. It does not modify topology JSON files or coordinates, and it deliberately ignores the legacy `district_topologies/turned_90/` files. Grass cells use a subtle two-tone checkerboard; other terrain types use distinct fills and fine outlines. All map labels are in English.
+
+## Initial deployment zones
+
+Every `DeployArea*` rectangle in `capital_districts.csv` is expanded by `CAPITAL_BUILDING_NO_DEPLOY_MARGIN` cells (from `globals.csv`), clipped to the 50×50 map and marked `deployment_zone` on grass cells only.

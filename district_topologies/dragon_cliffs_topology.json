@@ -886,12 +886,12 @@
                 "grass",
                 "grass",
                 "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -938,12 +938,12 @@
                 "grass",
                 "grass",
                 "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -992,10 +992,10 @@
                 "water",
                 "water",
                 "water",
-                "grass",
-                "grass",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1045,9 +1045,9 @@
                 "water",
                 "water",
                 "water",
-                "grass",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1098,8 +1098,8 @@
                 "water",
                 "water",
                 "water",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1150,8 +1150,8 @@
                 "water",
                 "water",
                 "water",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1203,7 +1203,7 @@
                 "water",
                 "water",
                 "water",
-                "grass"
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1255,7 +1255,7 @@
                 "water",
                 "water",
                 "water",
-                "grass"
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1307,7 +1307,7 @@
                 "water",
                 "water",
                 "water",
-                "grass"
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1358,8 +1358,8 @@
                 "water",
                 "water",
                 "water",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1408,10 +1408,10 @@
                 "water",
                 "water",
                 "water",
-                "grass",
-                "grass",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1458,12 +1458,12 @@
                 "grass",
                 "grass",
                 "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -1510,12 +1510,12 @@
                 "grass",
                 "grass",
                 "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass",
-                "grass"
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone",
+                "deployment_zone"
             ],
             [
                 "grass",
@@ -2613,6 +2613,7 @@
     },
     "legend": {
         "grass": "Обычная поверхность",
+        "deployment_zone": "Исходная безопасная зона высадки",
         "water": "Вода",
         "bridge": "Мостик",
         "mountain": "Гора",

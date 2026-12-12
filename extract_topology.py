@@ -12,6 +12,18 @@ LOCKED_RUIN_DISTRICTS = {
 }  # по инструкции; в Golem Quarry руины 5 ур. не закрытые (сверено с PDF)
 LOCKED_RUIN_LEVEL = 5  # закрытые руины = RequiredHallLevel 5 (см. инструкцию)
 
+DISTRICT_TABLE_NAMES = {
+    "capital_peak": "CapitalPeakDistrict",
+    "barbarian_camp": "BarbarianCampDistrict",
+    "wizard_valley": "WizardValleyDistrict",
+    "balloon_lagoon": "BalloonLagoonDistrict",
+    "builders_workshop": "BuilderWorkshopDistrict",
+    "dragon_cliffs": "DragonCliffDistrict",
+    "golem_quarry": "GolemQuarryDistrict",
+    "skeleton_park": "SkeletonParkDistrict",
+    "goblin_mines": "GoblinMinesDistrict",
+}
+
 
 def load_table(path):
     rows = list(csv.reader(open(path, encoding="utf-8")))
@@ -64,6 +76,13 @@ def main(dump, ver, level, district, out):
     obst = load_table(logic + "capital_obstacles.csv")
     ruins = load_table(logic + "capital_ruins.csv")
     builds = {r["Name"]: r for r in load_table(logic + "capital_buildings.csv")}
+    districts = load_table(logic + "capital_districts.csv")
+    # DeployArea расширяется во все стороны на этот отступ (сверено с игрой по Barbarian Camp)
+    margin = next(
+        int(r["NumberValue"])
+        for r in load_table(logic + "globals.csv")
+        if r["Name"] == "CAPITAL_BUILDING_NO_DEPLOY_MARGIN"
+    )
     j = json.load(open(level))
     placed = []  # (type, x, y, w, h, src)
     skipped = collections.Counter()
@@ -113,13 +132,46 @@ def main(dump, ver, level, district, out):
                 if prev == "grass" or PRIORITY.index(t) > PRIORITY.index(prev):
                     grid[yy][xx] = t
                     owner[yy][xx] = src
+
+    # DeployArea is the permanent initial safe deployment area.
+    # Union every non-empty rectangle in the district record, including
+    # continuation rows; do not filter by RequiredCapitalHallLevels.
+    district_table_name = DISTRICT_TABLE_NAMES.get(district)
+    district_record = next(
+        (r for r in districts if r["Name"] == district_table_name), None
+    )
+    if district_record is None:
+        raise ValueError(f"No capital_districts.csv record for {district!r}")
+    deployment_cells = set()
+    for row in district_record["_rows"]:
+        fields = (
+            row["DeployAreaX"], row["DeployAreaY"],
+            row["DeployAreaWidth"], row["DeployAreaHeight"],
+        )
+        if not all(value.strip() for value in fields):
+            continue
+        x, y, w, h = map(int, fields)
+        for yy in range(max(0, y - margin), min(N, y + h + margin)):
+            for xx in range(max(0, x - margin), min(N, x + w + margin)):
+                deployment_cells.add((xx, yy))
+
+    deployment_added = 0
+    deployment_covered = collections.Counter()
+    for xx, yy in deployment_cells:
+        if grid[yy][xx] == "grass":
+            grid[yy][xx] = "deployment_zone"
+            deployment_added += 1
+        else:
+            deployment_covered[grid[yy][xx]] += 1
+
     result = {
         "district": district,
         "source": {"dump_version": ver, "level": level.split("/")[-1]},
-        "coordinate_hypothesis": "исходно x,y = верхний левый угол объекта; затем карта повёрнута на 90° по часовой; cells[y][x], y вниз",
+        "coordinate_hypothesis": "Исходные координаты дампа: x вправо, y вниз; cells[y][x]; без поворота",
         "map": {"width": N, "height": N, "cells": grid},
         "legend": {
             "grass": "Обычная поверхность",
+            "deployment_zone": "Исходная безопасная зона высадки",
             "water": "Вода",
             "bridge": "Мостик",
             "mountain": "Гора",
@@ -129,10 +181,14 @@ def main(dump, ver, level, district, out):
             "locked_ruin": "Закрытая руина",
         },
     }
-    json.dump(result, open(out, "w"), ensure_ascii=False)
+    json.dump(result, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=4)
+    open(out, "a", encoding="utf-8").write("\n")
     cnt = collections.Counter(c for row in grid for c in row)
     print("cells:", dict(cnt))
     print("skipped (excluded decor):", dict(skipped))
+    print("deployment cells:", len(deployment_cells))
+    print("deployment added:", deployment_added)
+    print("deployment covered by terrain:", dict(deployment_covered))
     print("issues:", len(issues))
     [print("  ", i) for i in issues[:40]]
     return grid
