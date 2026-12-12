@@ -138,3 +138,30 @@
 2. Продолжить статический аудит и безопасные проверки независимых Python/JSON/layout-компонентов.
 3. Compatibility spike на 19.32.18 отложить до наличия Android/Bionic runtime и подходящего способа получить/предоставить игровые артефакты в разрешённой среде. Не просить пользователя выполнять локальные команды, пока он сам не предложит вернуться к работе за компьютером.
 4. Даже после появления runtime сначала проверять Home Village baseline, затем отдельно доказывать Capital battle path и persistent state между атаками.
+
+
+## Clan Capital balance-version compatibility check (2026-12-12)
+
+### Public balance timeline
+
+The upstream native harness is pinned to Clash client **19.32.4 / build 190032005**, dated 16 November 2026 in the public app-version history. This is substantially newer than the major Clan Capital balance changes that motivated this check.
+
+Relevant official Supercell history:
+
+- **14 September 2023 — September Clan Capital Balance Changes.** Broad Capital combat rebalance: Graveyard/Frost/Lightning spells; multiple Capital defenses; Sneaky Archer, Super Barbarian, Super Giant, Power P.E.K.K.A, Super Dragon, Inferno Dragon, Siege Cart and Mountain Golem. Source: https://supercell.com/en/games/clashofclans/blog/release-notes/september-capital-balance-changes/
+- **9 October 2023 — October Update.** Added Goblin Mines, Mega Sparky, Super Miner, Goblin Thrower, Spear Trap and Endless Haste; also increased Capital Hall 8–10 upgrade requirements, increased Capital Gold storage and reduced Capital Jump Spell housing space to 1. Source: https://supercell.com/en/games/clashofclans/blog/release-notes/october-update-full-patch-notes-2/
+- **27 February 2024 — February 2024 Update.** A later Capital-specific combat balance adjustment reduced Clan Capital Super Miner HP to 3300 / 3500 / 3700 / 3900 at levels 1–4 (previously 3400 / 3700 / 4000 / 4300). Source: https://supercell.com/en/games/clashofclans/blog/release-notes/february-2024-update-patch-notes/
+- **15 June 2026 — Anime Fury Update.** The listed Clan Capital changes concern raid participation restrictions and Capital Treasury, not troop/defense combat stats. Source: https://supercell.com/en/games/clashofclans/blog/release-notes/the-anime-fury-update-is-here/
+- **16 November 2026 — Clash of Titans / Town Hall 19.** The published balance changes are overwhelmingly Home Village/Guardian/Builder Base changes; the Clan Capital mention is a ruin/wall visual bug fix, not a Capital combat rebalance. Source: https://supercell.com/en/games/clashofclans/blog/release-notes/the-clash-of-titans-update-is-rolling-out/
+
+The public patch-note search performed for this audit did not identify a later Clan Capital troop/defense/spell combat rebalance after the February 2024 Super Miner HP change. This is a strong public-history indication, not proof that no silent data-only or undocumented change exists.
+
+### Compatibility conclusion
+
+1. **Balance-data age:** 19.32.4 is comfortably later than the documented Capital Jump change (Oct 2023), the broad Sep 2023 Capital rebalance, and the later Feb 2024 Super Miner HP adjustment. It is therefore a promising candidate for matching the publicly documented Capital combat balance through the 2026 client era.
+2. **Do not assume exact data identity:** the upstream project pins APK 19.32.4 / code 190032005, whereas this project has APK 19.32.18 / code 190032019. Same 19.32 family and later release do not establish byte-for-byte identical tables or native layouts.
+3. **Native compatibility:** upstream offsets, signatures and structure layouts remain build-specific. Do not load 19.32.18 with the 19.32.4 bridge without a separate compatibility audit.
+4. **Capital engine support:** balance chronology does **not** establish that the upstream harness can execute Clan Capital battles. Its documented reference replay and battle workflow are Home Village; no Capital replay/battle path has yet been evidenced. This is still the decisive unknown.
+5. **Next static verification:** inspect the upstream 19.32.4 decoded combat data for the Capital Super Miner HP values above, Jump Spell housing space, and the September 2023 spell/defense values. This checks data provenance without launching the game. Then continue tracing whether the native API exposes Capital-specific battle setup, persistent district state, and raid-spell carryover.
+
+**Working decision:** retain 19.32.4 as a promising historical balance candidate, not as a proven drop-in Clan Capital engine. A future test should first validate its extracted Capital tables and then establish a native Capital battle entry point. Do not treat the Home Village replay success as evidence of Capital support.
