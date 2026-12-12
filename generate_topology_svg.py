@@ -29,6 +29,7 @@ FOOTER_HEIGHT = 28
 # Restrained terrain palette; grass uses two close shades for a checkerboard.
 COLORS = {
     "grass": ("#789B62", "#82A66B"),
+    "deployment_zone": ("#E7C75B", "#B99A36"),
     "water": ("#5B9DB8", "#356F91"),
     "bridge": ("#C7A875", "#A98755"),
     "mountain": ("#858B91", "#626B73"),
@@ -40,6 +41,7 @@ COLORS = {
 
 LABELS = {
     "grass": "Grass",
+    "deployment_zone": "Initial Deployment Zone",
     "water": "Water",
     "bridge": "Bridge",
     "mountain": "Mountain",
