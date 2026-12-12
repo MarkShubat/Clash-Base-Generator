@@ -4,7 +4,7 @@
         "dump_version": "v18.200.9",
         "level": "starting_capital_peak - 60a219f743da42a795288547e50a6a7827fb4a1c.json"
     },
-    "coordinate_hypothesis": "исходно x,y = верхний левый угол объекта; затем карта повёрнута на 90° по часовой; cells[y][x], y вниз",
+    "coordinate_hypothesis": "Исходные координаты дампа: x вправо, y вниз; cells[y][x]; без поворота",
     "map": {
         "width": 50,
         "height": 50,

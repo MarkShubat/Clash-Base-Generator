@@ -113,8 +113,6 @@ def main(dump, ver, level, district, out):
                 if prev == "grass" or PRIORITY.index(t) > PRIORITY.index(prev):
                     grid[yy][xx] = t
                     owner[yy][xx] = src
-    # Поворот на 90° по часовой стрелке, чтобы карта совпадала с видом в игре
-    grid = [[grid[N - 1 - c][r] for c in range(N)] for r in range(N)]
     result = {
         "district": district,
         "source": {"dump_version": ver, "level": level.split("/")[-1]},
