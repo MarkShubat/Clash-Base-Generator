@@ -292,12 +292,12 @@ Consequently, the exact reference test cannot be executed in this container toda
 
 Повторная проверка README, `tools/clash-replay/clash_sim.py`, `standalone_replay.c` и `prepare_game.py` уточнила происхождение компонентов:
 
-- `libg.so) — оригинальная Android-библиотека Clash of Clans, извлекаемая из точного APK. Именно её адресное пространство получает bridge через `dlopen`, находит `JNI_OnLoad` и вызывает функции по build-specific offsets.
-- `libclash_sim.so) — не игровая библиотека Supercell и не самостоятельная реализация боевой логики. Это собственная shared library проекта, компилируемая из `standalone_replay.c` с помощью Android NDK. Она реализует bridge/API к оригинальной `libg.so`.
-- `replay-worker) — собственный resident worker, который линкуется с `libclash_sim.so`.
+- `libg.so` — оригинальная Android-библиотека Clash of Clans, извлекаемая из точного APK. Именно её адресное пространство получает bridge через `dlopen`, находит `JNI_OnLoad` и вызывает функции по build-specific offsets.
+- `libclash_sim.so` — не игровая библиотека Supercell и не самостоятельная реализация боевой логики. Это собственная shared library проекта, компилируемая из `standalone_replay.c` с помощью Android NDK. Она реализует bridge/API к оригинальной `libg.so`.
+- `replay-worker` — собственный resident worker, который линкуется с `libclash_sim.so`.
 - Python API управляет worker и формирует replay/live-запросы.
 
-README прямо сообщает, что автор начинал с детерминированного C++ simulator, где правила юнитов и защит приходилось переimplementировать, но затем перешёл на native combat library; старый C++ simulator находится в archive branch. Следовательно, называть текущую версию полностью самописным боевым движком некорректно: самописны интеграция, адаптер, worker и инструменты; симуляция вызывается из оригинального кода игры.
+README прямо сообщает, что автор начинал с детерминированного C++ simulator, где правила юнитов и защит приходилось реализовывать заново, но затем перешёл на native combat library; старый C++ simulator находится в archive branch. Следовательно, называть текущую версию полностью самописным боевым движком некорректно: самописны интеграция, адаптер, worker и инструменты; симуляция вызывается из оригинального кода игры.
 
 ### Новые ограничения и признаки Capital
 
