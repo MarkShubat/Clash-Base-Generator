@@ -21,11 +21,12 @@
 - [~] 1.2A Контракт боевого движка (`docs/battle_contract.md`)
   - [x] исследовательская структура и границы A/B/C описаны
   - [x] изучен внешний reference adapter для Home Village 19.32.4; результаты помечены как ориентир, не как контракт Clan Capital
+  - [x] проведён аудит `NathanNT/clash-battle-engine`; harness пригоден как архитектурная основа, Capital combat не подтверждён (`docs/open_source_engine_audit.md`)
   - [x] определить ABI и SHA-256 всех `libg.so` в APK 19.32.18; сравнить ARM64 и x86_64 (см. разделы 9–12 `docs/battle_contract.md`)
   - [x] сравнить нерелятивные relocation symbols; подтвердить Android/Bionic-зависимости
   - [x] зафиксировать решение: ABI пока не выбирать до исследования runtime и загрузочного теста в Android/Bionic-среде
-  - [ ] найти runtime-вход/выход `libg.so` нашей версии 19.32.18 и зависимости
-  - [ ] установить передачу состояния между последовательными атаками на один район
+  - [ ] compatibility spike: адаптировать/проверить минимальный native harness для 19.32.18 (сначала загрузка таблиц и Home Village reference/no-op)
+  - [ ] установить Capital battle path и передачу persistent-состояния между последовательными атаками на один район
 - [~] 1.3 Источник топологии (`docs/topology_source.md`)
   - [x] источник, коммит и версия дампа записаны
   - [ ] версия дампа сопоставлена с версией APK
