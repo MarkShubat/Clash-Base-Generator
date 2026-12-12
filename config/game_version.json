@@ -1,0 +1,29 @@
+{
+  "version_name": "19.32.18",
+  "version_code": 190032019,
+  "date": "2026-12-12",
+  "apks": [
+    {
+      "file": "CoC.apk",
+      "size": 1077667349,
+      "sha256": "69b2c31a008045f46fd456de1313cd4ba273383c71d273460929e0339920e768"
+    }
+  ],
+  "libg": [
+    {
+      "path": "lib/arm64-v8a/libg.so",
+      "size": 27233104,
+      "sha256": "ff8fbc5eb2b828334834ff2ca32c87e80a79cd97b5b63063001dba5a3c165ff7"
+    },
+    {
+      "path": "lib/armeabi-v7a/libg.so",
+      "size": 23546656,
+      "sha256": "62673f3c48bb16cace3e1b085ced794f38f85251676361449b37e24240299313"
+    },
+    {
+      "path": "lib/x86_64/libg.so",
+      "size": 28412720,
+      "sha256": "ac73e586a6f0fccf8d4e70eb0145eec00e41247b49badbec3ade8ea2f7979dc1"
+    }
+  ]
+}
