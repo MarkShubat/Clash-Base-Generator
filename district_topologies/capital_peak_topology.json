@@ -1306,8 +1306,8 @@
                 "grass",
                 "grass",
                 "grass",
-                "deployment_zone",
-                "deployment_zone"
+                "grass",
+                "grass"
             ],
             [
                 "grass",
@@ -1358,8 +1358,8 @@
                 "grass",
                 "grass",
                 "grass",
-                "deployment_zone",
-                "deployment_zone"
+                "grass",
+                "grass"
             ],
             [
                 "grass",
@@ -1410,8 +1410,8 @@
                 "grass",
                 "grass",
                 "grass",
-                "deployment_zone",
-                "deployment_zone"
+                "grass",
+                "grass"
             ],
             [
                 "grass",
@@ -2619,7 +2619,6 @@
         "impassable_bush": "Непроходимые кусты",
         "rail": "Рельсы",
         "hole": "Дыра (только Golem Quarry)",
-        "locked_ruin": "Закрытая руина",
-        "deployment_zone": "Исходная безопасная зона высадки"
+        "locked_ruin": "Закрытая руина"
     }
 }
