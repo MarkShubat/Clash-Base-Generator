@@ -1,0 +1,5 @@
+zstandard
+pandas
+jsonschema
+pytest
+matplotlib

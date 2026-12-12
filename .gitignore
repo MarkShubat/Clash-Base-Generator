@@ -1,1 +1,7 @@
 *.apk
+data/raw/
+data/interim/
+viz/icons/
+.venv/
+__pycache__/
+.pytest_cache/
