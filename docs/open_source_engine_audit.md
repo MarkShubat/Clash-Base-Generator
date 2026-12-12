@@ -400,3 +400,77 @@ README прямо сообщает, что автор начинал с дете
 **Вывод по GUI:** у upstream действительно есть полноценный браузерный интерфейс Clash Playground, но проверенная документация и bundled examples показывают Home Village. Наличие отдельного экрана Clan Capital в текущем upstream не подтверждено. Если в стороннем/ранее показанном изображении виден интерфейс Capital, его происхождение нужно установить отдельно; нельзя автоматически считать его частью этого Playground.
 
 **План:** сначала создать отдельный GitHub fork upstream без изменений; затем на ноутбуке клонировать fork и выполнить сначала лёгкий preview (без APK/Android runtime), после чего — только при наличии всех pinned prerequisites — готовить full application и запускать штатный Home Village reference test. До завершения baseline не менять код, fixtures, версии и runtime. Fork должен оставаться отдельным от `Clash-Base-Generator`; при заимствовании кода сохранить MIT LICENSE и copyright notice.
+
+
+## Проверка native attack JSON на признаки Clan Capital (2026-12-12)
+
+Перед форком проверены `examples/reference-19.32.4/attack.json`, `tools/clash-replay/replay_document.c`, `tools/clash-replay/README.md` и генератор `tools/village-viewer/local_replay.py` в upstream HEAD `383138dd136900241a911db94d4d93d47d128e85`.
+
+### 1. Что реально находится в reference JSON
+
+Верхний уровень документа содержит только восемь ключей:
+
+- `level`
+- `attacker`
+- `defender`
+- `end_tick`
+- `timestamp`
+- `cmd`
+- `calendar`
+- `globals`
+
+В рекурсивном поиске по самому JSON не найдено ни одного имени поля или строкового значения с `capital`, `district`, `raid` или `village_type`. На верхнем уровне нет типа деревни/района и отдельного Capital/Raid metadata block.
+
+`level.buildings` содержит только один fixture-объект Town Hall (GlobalID 1000001); `attacker` и `defender` используют Home Village avatar-поля, включая `town_hall_lvl`, `castle_*`, `sieges`, `pets`, `hero_*` и Home Village hero lineup. В `cmd` одна команда размещения юнита с ID 4000013 и координатами native grid. Это явно минимальный Home Village reference fixture, а не Capital attack sample.
+
+Важно: отдельный файл `extracts/derived/offline-replay-19.32.4/th19-yeti9-local.json` указан в README как same-build native template, но он является локальным derived artifact и не входит в checked-in tree. Проверяемый публичный fixture `examples/reference-19.32.4/attack.json` использует тот же replay document contract; нельзя выдавать его за содержимое отсутствующего derived файла байт-в-байт.
+
+### 2. Что требует native replay parser
+
+`replay_document.c::read_info()` требует объекты `level`, `defender`, `attacker`, `calendar`, `globals`, числовой `end_tick` и массив `cmd`; `timestamp` считывается с fallback -1. В этой проверке нет проверки `village_type`, `district_id`, Capital Hall или Raid Weekend.
+
+`prepare_input()` сериализует весь `level` и передаёт его в native `set_level()`, отдельно создаёт attacker/defender avatars и разбирает команды. Это интересный признак потенциально широкого native data contract: сам C adapter не перечисляет все поля level и не фильтрует их по типу деревни. Но из этого нельзя заключить, что native loader умеет интерпретировать Capital district state.
+
+В adapter также есть необязательный ключ `level.direct2`, который читается как boolean и включает вызов native `set_direct_attack()`. В проверенном fixture ключ отсутствует. По коду это переключатель direct-attack path; нет оснований считать его Capital-флагом.
+
+Корневой `battleModifier` отдельно разрешается в data row. Это общий battle modifier hook, не Capital marker.
+
+### 3. Где видна Home Village специализация
+
+`local_replay.py::build_replay()` явно:
+- требует `scene["playArea"]`, иначе возвращает `requires_home_village`;
+- переносит placements только из source tables `buildings` и `traps`;
+- распознаёт Home Village Hero Hall/Hero Flag и Town Hall;
+- требует ровно одну Town Hall и записывает её уровень в `defender.town_hall_lvl`;
+- формирует обычные attacker deployments через Home Village troop/army adapter.
+
+То есть **producer текущего replay JSON в Playground — Home Village-only**, даже если нижний parser принимает более общий JSON object.
+
+### 4. Что показывает поиск Capital-терминов
+
+Поиск по текущей upstream ветке:
+- `clan_capital` найден в общей `village-layout.schema.json`;
+- `capital_object` найден там же как допустимый kind placement;
+- `direct2` найден только в `replay_document.c`;
+- `district` и `Raid Weekend` не дали реализаций в текущем коде.
+
+Это согласуется с предыдущими выводами: общая layout schema знает о Capital как о возможном типе данных, но replay harness и его producer не демонстрируют Capital-specific combat path.
+
+### 5. Вывод и следующий тест
+
+**Native replay envelope выглядит потенциально расширяемым, но Capital-совместимость не доказана.** Отсутствие Capital-флагов в Home Village JSON — ожидаемо и само по себе не является отрицательным тестом. Более интересен факт, что parser сериализует весь `level` и передаёт его native loader без явного ограничения на тип деревни. Однако сам документ всё равно содержит Home Village attacker/defender model, а Playground producer жёстко привязан к Home Village.
+
+Перед попыткой адаптации нужно получить реальный Capital battle/replay input (или зафиксированный native context/state из Capital атаки) и сравнить:
+1. структуру `level` и дополнительные поля;
+2. district/capital world objects и их source tables/GlobalIDs;
+3. attacker roster, deployment commands и spells;
+4. globals/calendar/modifier/auxiliary parameters;
+5. native loader result и поведение score/damage после одной атаки.
+
+Не добавлять выдуманные `capital=true` или `district_id` в fixture: пока ни один такой ключ не подтверждён исходным форматом. Не менять Home Village baseline.
+
+Источники upstream:
+- [reference attack.json](https://github.com/NathanNT/clash-battle-engine/blob/383138dd136900241a911db94d4d93d47d128e85/examples/reference-19.32.4/attack.json)
+- [replay_document.c](https://github.com/NathanNT/clash-battle-engine/blob/383138dd136900241a911db94d4d93d47d128e85/tools/clash-replay/replay_document.c)
+- [local_replay.py](https://github.com/NathanNT/clash-battle-engine/blob/383138dd136900241a911db94d4d93d47d128e85/tools/village-viewer/local_replay.py)
+- [clash-replay README](https://github.com/NathanNT/clash-battle-engine/blob/383138dd136900241a911db94d4d93d47d128e85/tools/clash-replay/README.md)
