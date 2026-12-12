@@ -311,3 +311,54 @@ README прямо сообщает, что автор начинал с дете
 Самописность upstream проекта сама по себе не является аргументом против Capital: текущая версия использует оригинальную игровую `libg.so`, а не только авторский C++ simulator из archive branch. При этом доказательств, что авторский bridge умеет создавать и вести Clan Capital battle context, пока нет. Корректная формулировка статуса: **оригинальная библиотека игры потенциально содержит нужную логику; upstream bridge документирован и проверен для Home Village; Capital combat path остаётся непроверенным**.
 
 Следующая наиболее информативная проверка — получить точный APK 19.32.4, проверить его SHA-256, инвентаризировать таблицы/ресурсы и исследовать descriptors и строки обеих ABI `libg.so`. Без самого APK нельзя достоверно утверждать, какие Capital-таблицы и функции реально присутствуют в этой сборке.
+
+
+## Дополнительный аудит инструментов upstream (2026-12-12)
+
+Проверены инструменты в `tools/game-data/`, `tools/clash-replay/`, `tools/share-link-resolver/` и отдельные схемы/адаптеры `tools/village-viewer/`. Цель — найти переиспользуемые механизмы извлечения Capital-данных и определить, где именно заканчивается общая модель данных и начинается Home Village-only логика.
+
+### 1. Извлечение и декодирование игровых таблиц
+
+- `tools/game-data/prepare_release.py::extract()` перечисляет верхнеуровневые `assets/logic/*.csv` и `assets/csv/*.csv`, декодирует таблицы и сохраняет provenance, нативные библиотеки, `assets.scdb` и все `.scindex`. Фильтрации только Home Village в этом проходе нет.
+- `tools/game-data/decode_logic.py` реализует декодирование контейнера с raw LZMA1: разбирает свойства, размер распакованного потока и необязательный блок `Sig:` длиной 64 байта. Сам скрипт отдельно предупреждает, что наличие подписи сохраняется, но криптографическая проверка подписи не выполняется.
+- `tools/game-data/export_combat_data.py` экспортирует декодированные logic CSV в lossless JSONL: сохраняет исходные ячейки, схему столбцов, continuation rows и только консервативные exact-name reference candidates. Он намеренно не применяет наследование continuation rows, не выбирает неоднозначные ссылки и не переводит значения в simulator units.
+- `tools/game-data/csv_schema.py` распознаёт типизированную схему по столбцу `Name` и сохраняет исходные строки. Это механический CSV parser, а не интерпретатор игровых правил.
+- `tools/game-data/build_game_database.py` строит по одной JSON-сущности на запись, сохраняя исходные поля, явные level markers, типизированные scalar values и происхождение данных. В нём есть alias `capital_characters -> capital_troops`; это лишь правило имени папки экспортёра, а не доказательство конкретного набора Capital-таблиц в APK или поддержки их боёв.
+
+**Следствие:** эти инструменты полезны для полной инвентаризации 19.32.4, включая потенциальные Capital-таблицы. Нельзя ограничиваться готовой папкой `game_database`: исходные client CSV и индексы также должны оставаться в поле исследования.
+
+### 2. Важная оговорка о старых defaults
+
+Некоторые standalone defaults в `build_game_database.py` и `publish_decoded_csv.py` всё ещё указывают на базовый экспорт 18.600.5. Текущий путь `prepare_game.py` для 19.32.4 передаёт в функции актуальные пути и provenance явно. Поэтому для целевой сборки нельзя запускать старые standalone defaults вслепую: нужно следовать orchestration из `prepare_game.py` либо передавать все входы и метаданные явно.
+
+### 3. Индексы ресурсов и FlatBuffers
+
+`tools/game-data/inspect_scindex.py` разбирает структуру `.scindex`: UUID table, filename aliases, именованные группы записей и содержащиеся в них FlatBuffers. Для 19.32.4 учитывается padding, закодированный в length word. Парсер проверяет границы, offsets и структуру FlatBuffer, но неизвестным полям намеренно не назначает семантику. При наличии `assets.scdb` он также может связывать asset filename с UUID и logical path.
+
+**Следствие:** это перспективный инструмент для связывания найденных в CSV имен/символов Capital-объектов с ресурсами. Сам по себе вывод структурных полей не доказывает назначение неизвестного FlatBuffer-поля.
+
+### 4. Общая layout schema уже допускает Capital
+
+В `analysis/schemas/village-layout.schema.json` явно разрешены:
+- `village_type = clan_capital`;
+- `placed_object.kind = capital_object`;
+- стандартные записи объектов с source table, GlobalID, координатами, уровнем и дополнительными wire fields.
+
+Это более широкая модель формата, чем текущий Home Village viewer. Однако схема только разрешает представить такую запись; она не реализует получение Capital layout, district rules или боевой контекст.
+
+### 5. Layout resolver и downstream ограничения
+
+- `tools/share-link-resolver/jcl_layout.py` проверяет resolver record по общей схеме и присоединяет определения сущностей по точной паре source table + GlobalID, с provenance и отдельными runtime aliases. Он сохраняет исходный resolver record и неизвестные поля, не подменяя их догадками.
+- `tools/share-link-resolver/synthetic_village.py` строит синтетические варианты уровней из JCL, но его текущая логика явно Home Village: для валидного synthetic village требуется ровно одна запись `buildings:Town Hall`; уровни зданий/ловушек и прогрессия завязаны на Town Hall.
+- `tools/village-viewer/local_replay.py::build_replay()` отдельно требует `scene["playArea"]` и отвергает сцены без неё с `requires_home_village`. При сборке replay он также переносит объекты только в коллекции `buildings` и `traps`, требует ровно одну Town Hall и использует Home Village replay template.
+
+**Вывод:** resolver/JCL слой потенциально может быть полезен как основа для lossless представления Capital layout, но synthetic progression, scene-to-replay adapter и battle template остаются Home Village-specific. Нельзя считать, что одного расширения JSON schema достаточно для Capital.
+
+### 6. Приоритет следующих проверок
+
+1. На точном APK 19.32.4 получить полный список logic/client CSV и проверить наличие/схемы Capital-related таблиц; отдельно проверить фактическое содержимое таблиц `capital_characters` и связанных сущностей, если они присутствуют.
+2. Запустить `inspect_scindex.py` на всех индексах и связать кандидаты ресурсов с CSV по точным именам/UUID, не приписывая неизвестным полям семантику.
+3. Отдельно проследить, как resolver получает `village_type`, GlobalID и wire fields для реального Clan Capital district, если такой capture можно получить.
+4. Не менять Home Village adapter заранее. Сначала установить Capital входной формат, состав district world и native battle initialization contract.
+
+**Новый рабочий вывод:** в upstream есть полезные универсальные data-ingestion и lossless layout-enrichment инструменты, а также общая схема, допускающая Capital. Это усиливает перспективу переиспользования data pipeline, но не меняет статус боевого движка: Clan Capital battle execution всё ещё не подтверждён.
