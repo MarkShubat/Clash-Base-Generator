@@ -385,3 +385,18 @@ README прямо сообщает, что автор начинал с дете
 - явных реализаций `District Hall`, `Capital Hall`, Capital-specific scene generation или `playArea` mapping не найдено.
 
 **Новый точный статус:** общий формат resolver/JCL не закрывает дверь для Clan Capital; synthetic progression и local replay adapter остаются явно Home Village-only. Наличие работающего Capital resolver path, фактического набора Capital tables и Capital battle context пока не доказано. Следующий сильный тест — получить реальный resolver record с `village_type: clan_capital` и проверить его прохождение через schema + `build_jcl()`, не пропуская его через `synthetic_village.generate()`.
+
+
+## Проверка Playground viewer и плана fork/запуска (2026-12-12)
+
+Повторно проверены актуальные `README.md`, `tools/village-viewer/README.md`, `preview.py` и launcher `run_linux.sh`.
+
+- В корневом README встроены две демонстрации: GIF атаки на Town Hall 17 и top-down изображение той же Home Village. Это не скриншоты Clan Capital.
+- `tools/village-viewer/README.md` описывает Clash Playground как браузерный viewer и интерфейс для live/planned combat. В качестве bundled content указаны 15 деревень Town Hall 7–19.
+- `preview.py` загружает village из каталога `examples/villages`, строит сцену с общим полем 50×50 и геометрическими markers; preview API отдаёт пустой defense catalogue. Это облегчённый layout preview, а не боевой runtime.
+- Full application использует те же 15 bundled villages и подключает resident engine для Home Village attack flow. В инструкции по атаке прямо фигурируют Town Hall, Home Village army composition, siege machines и Home Village progression.
+- Launcher требует Linux x86-64/WSL2 и Python 3.11+. Полный боевой запуск дополнительно требует pinned APK 19.32.4, Android x86-64 runtime/Bionic archive и Docker либо Android x86-64 VM через ADB.
+
+**Вывод по GUI:** у upstream действительно есть полноценный браузерный интерфейс Clash Playground, но проверенная документация и bundled examples показывают Home Village. Наличие отдельного экрана Clan Capital в текущем upstream не подтверждено. Если в стороннем/ранее показанном изображении виден интерфейс Capital, его происхождение нужно установить отдельно; нельзя автоматически считать его частью этого Playground.
+
+**План:** сначала создать отдельный GitHub fork upstream без изменений; затем на ноутбуке клонировать fork и выполнить сначала лёгкий preview (без APK/Android runtime), после чего — только при наличии всех pinned prerequisites — готовить full application и запускать штатный Home Village reference test. До завершения baseline не менять код, fixtures, версии и runtime. Fork должен оставаться отдельным от `Clash-Base-Generator`; при заимствовании кода сохранить MIT LICENSE и copyright notice.
