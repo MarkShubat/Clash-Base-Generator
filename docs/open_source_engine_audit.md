@@ -232,3 +232,57 @@ The current execution container was rechecked:
 Consequently, the exact reference test cannot be executed in this container today. No APK or native game library was downloaded or executed, and no success is claimed. This is an environment prerequisite blocker, not a failure of the 19.32.4 engine.
 
 **Next technical step:** keep the pinned APK identity above, then inspect the upstream reference fixtures, bridge initialization path and Capital data tables to define the smallest separate Capital adapter contract. The first runtime run can happen once the required Android userland archive and exact APK are available in an execution environment with Docker (or a dedicated offline Android x86-64 VM with ADB).
+
+## Native registry и возможный Capital path: дополнительный статический аудит (2026-12-12)
+
+Повторно разобраны `standalone_replay.c`, `replay_document.c`, `prepare_game.py`, `prepare_release.py`, `build_game_database.py`, `local_replay.py` и `clash_sim.h` upstream-проекта на HEAD `383138dd136900241a911db94d4d93d47d128e85`.
+
+### 1. Загрузка таблиц не зашита под Home Village
+
+В `standalone_replay.c::initialize_tables()` движок сам возвращает массив `TableDescriptor` через native `describe_tables()`. Bridge проходит по этому массиву и принимает все descriptors, у которых:
+
+- `kind == 0`;
+- путь начинается с `logic/` или `csv/`.
+
+Для каждой найденной локальной таблицы bridge вызывает native CSV parser и регистрирует результат по `entry->slot`. Затем связывает ссылки для слотов 0–126 (кроме 32), финализирует слот 3 и завершает registry. Обязательными для успешного старта объявлены только слоты 0, 3, 9, 11, 13, 16 и 17.
+
+**Вывод:** сам механизм регистрации таблиц общий и не содержит явного списка только Home Village-таблиц. Это делает вероятным, что Capital-таблицы могут загружаться тем же механизмом, если они присутствуют среди native descriptors и их файлы доступны. Но это пока не подтверждено фактическим APK: отсутствующие файлы просто пропускаются, а код не проверяет наличие полного Capital-набора.
+
+### 2. Подготовка данных извлекает больше, чем использует текущий viewer
+
+В `tools/game-data/prepare_release.py::extract()` из APK декодируются все верхнеуровневые `assets/logic/*.csv` и `assets/csv/*.csv`; также копируются `assets/assets.scdb` и все `assets/*.scindex`. Извлечение не ограничено таблицами Home Village.
+
+В `prepare_game.py::prepare_database()` в отдельную lossless game database передаются только decoded `logic/*.csv`. Клиентские CSV остаются в decoded/client и не попадают в эту базу автоматически.
+
+В `build_game_database.py` есть alias `capital_characters -> capital_troops`, но он не доказывает, что в 19.32.4 таблица существует или что combat adapter умеет использовать эти записи. Alias находится в общем механическом exporter-е и не реализует боевые правила.
+
+**Следствие:** инвентаризацию нужно делать по полному release manifest и decoded logic + client CSV, а не только по `game_database/` или интерфейсу viewer. Отдельно проверять asset indexes и native table descriptors.
+
+### 3. Ограничения находятся в адаптере и command bridge
+
+- `local_replay.py::build_replay()` отклоняет scene без `playArea` ещё до подготовки replay document. Это явный Home Village gate Python adapter-а.
+- `replay_document.c::read_info()` требует корневые `level`, `defender`, `attacker`, `calendar`, `globals`, `end_tick` и `cmd`. Это контракт текущего replay adapter-а, а не доказанный универсальный контракт любого native battle mode.
+- `replay_api()` использует native `construct_village`, `construct_avatar`, `construct_context`, `load_replay` и `step_context`. В исследованных вызовах нет явного параметра `village_type`, `district_id` или `raid_mode`.
+- Текущая live-команда размещения войск ограничена ID диапазоном 4,000,000–4,999,999. `valid_live_command()` разрешает для placement группу 4, для spells группу 26, а для hero-команд группу 28. Это ограничения реализованного live API; пока не установлено, совпадают ли с ними идентификаторы Capital troop/spell и команды Capital.
+- Наблюдатели мира читают структуры по фиксированным offsets и используют векторы Home Village buildings/traps/actors. Даже при успешном старте Capital context сбор наблюдений потребует отдельной проверки.
+
+### 4. Что это меняет в гипотезе
+
+Теперь есть более сильное основание считать, что **общая native table registry и, возможно, часть battle runtime могут быть переиспользованы для Clan Capital**. Однако пока нет доказательства, что текущий `load_replay()` создаёт Capital battle world, что Capital-команды проходят native validation или что итоговый score соответствует правилам Raid Weekend.
+
+Не делаем вывод «движок не поддерживает Столицу». Также пока не делаем вывод «достаточно убрать `requires_home_village`».
+
+### 5. Следующая проверка — инвентаризация реального APK 19.32.4
+
+Для точного списка таблиц и нативных идентификаторов нужен сам pinned APK с SHA-256 `99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0`. В доступной рабочей среде APK, decoded tables и runtime bundle не смонтированы; поэтому фактическое содержимое APK и строки `libg.so` здесь не анализировались.
+
+Как только артефакт доступен в рабочей среде, инвентаризация должна сохранить отдельный отчёт с:
+1. полным списком `assets/logic` и `assets/csv` таблиц, размеров и SHA-256;
+2. Capital-related именами таблиц и записями (не только строковыми совпадениями, но и схемами/ID);
+3. записями Capital troop/building/spell и полями `VillageType`, production, deploy, targeting, housing и level;
+4. содержимым `.scindex` и связями с Capital assets;
+5. строками/символами из x86_64 и ARM64 `libg.so` с указанием ABI и хеша;
+6. поиском функций и command IDs, связывающих найденные данные с созданием мира, размещением, боевым циклом и расчётом результата.
+
+До появления этих артефактов никакие числовые ID, имена Capital-таблиц и offsets не предполагать и не заносить как установленные факты.
+
