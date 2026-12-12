@@ -1,0 +1,84 @@
+name: Inspect deployment zone extraction
+
+on:
+  push:
+    branches:
+      - investigate-deployment-zone
+    paths:
+      - ".github/workflows/test-deployment-zone.yml"
+      - "extract_topology.py"
+      - "generate_topology_svg.py"
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download source dump tables and district layouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dump/v18.200.9/logic dump/ALL_LEVELS
+          base="https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/main"
+          for file in capital_buildings capital_districts capital_obstacles capital_ruins; do
+            curl -fL "$base/v18.200.9/logic/$file.csv" -o "dump/v18.200.9/logic/$file.csv"
+          done
+          declare -A layouts=(
+            [balloon_lagoon]="starting_balloon_lagoon - 115f028a5df057236a9309828e494c53f218a630.json"
+            [barbarian_camp]="starting_barbarian_camp - 4275abac260591f746977eeb065b835743569709.json"
+            [builders_workshop]="starting_builders_workshop - 97514642de4075b5fbf57f6501f1f1c4de7e4074.json"
+            [capital_peak]="starting_capital_peak - 60a219f743da42a795288547e50a6a7827fb4a1c.json"
+            [dragon_cliffs]="starting_dragon_cliffs - 27ddba027b40e3b438ca08fbe285398dd3d81931.json"
+            [goblin_mines]="starting_goblin_mines - c18569929b2d800cd86f337507fabd35e428c013.json"
+            [golem_quarry]="starting_golem_quarry - bb1c09c5272893981c8c5ee6a68ab541665bdbb2.json"
+            [skeleton_park]="starting_skeleton_park - f8c7592cf023ea324e7a3e52289b728b3f00a3a4.json"
+            [wizard_valley]="starting_wizard_valley - 22218c39c413d2ab6fcebd2477a6ac70b2c73e4d.json"
+          )
+          for district in "${!layouts[@]}"; do
+            file="${layouts[$district]}"
+            curl -fL "$base/ALL_LEVELS/${file// /%20}" -o "dump/ALL_LEVELS/$file"
+          done
+      - name: Run extractor for all nine districts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output logs
+          declare -A layouts=(
+            [balloon_lagoon]="starting_balloon_lagoon - 115f028a5df057236a9309828e494c53f218a630.json"
+            [barbarian_camp]="starting_barbarian_camp - 4275abac260591f746977eeb065b835743569709.json"
+            [builders_workshop]="starting_builders_workshop - 97514642de4075b5fbf57f6501f1f1c4de7e4074.json"
+            [capital_peak]="starting_capital_peak - 60a219f743da42a795288547e50a6a7827fb4a1c.json"
+            [dragon_cliffs]="starting_dragon_cliffs - 27ddba027b40e3b438ca08fbe285398dd3d81931.json"
+            [goblin_mines]="starting_goblin_mines - c18569929b2d800cd86f337507fabd35e428c013.json"
+            [golem_quarry]="starting_golem_quarry - bb1c09c5272893981c8c5ee6a68ab541665bdbb2.json"
+            [skeleton_park]="starting_skeleton_park - f8c7592cf023ea324e7a3e52289b728b3f00a3a4.json"
+            [wizard_valley]="starting_wizard_valley - 22218c39c413d2ab6fcebd2477a6ac70b2c73e4d.json"
+          )
+          for district in "${!layouts[@]}"; do
+            file="${layouts[$district]}"
+            echo "=== $district ===" | tee "logs/$district.log"
+            python extract_topology.py dump v18.200.9 "dump/ALL_LEVELS/$file" "$district" "output/${district}_topology.json" 2>&1 | tee -a "logs/$district.log"
+          done
+          python generate_topology_svg.py --input output --output-dir output/svg
+          python - <<'PY'
+          import json, pathlib, collections
+          for p in sorted(pathlib.Path("output").glob("*_topology.json")):
+              d=json.loads(p.read_text())
+              c=collections.Counter(v for row in d["map"]["cells"] for v in row)
+              assert len(d["map"]["cells"]) == 50 and all(len(row)==50 for row in d["map"]["cells"]), p
+              print(p.name, dict(c))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deployment-zone-experiment-output
+          path: |
+            output/
+            logs/
+          if-no-files-found: error
+          retention-days: 14
