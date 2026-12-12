@@ -286,3 +286,28 @@ Consequently, the exact reference test cannot be executed in this container toda
 
 До появления этих артефактов никакие числовые ID, имена Capital-таблиц и offsets не предполагать и не заносить как установленные факты.
 
+
+
+## Уточнение архитектуры upstream: native engine vs самописная обвязка (2026-12-12)
+
+Повторная проверка README, `tools/clash-replay/clash_sim.py`, `standalone_replay.c` и `prepare_game.py` уточнила происхождение компонентов:
+
+- `libg.so) — оригинальная Android-библиотека Clash of Clans, извлекаемая из точного APK. Именно её адресное пространство получает bridge через `dlopen`, находит `JNI_OnLoad` и вызывает функции по build-specific offsets.
+- `libclash_sim.so) — не игровая библиотека Supercell и не самостоятельная реализация боевой логики. Это собственная shared library проекта, компилируемая из `standalone_replay.c` с помощью Android NDK. Она реализует bridge/API к оригинальной `libg.so`.
+- `replay-worker) — собственный resident worker, который линкуется с `libclash_sim.so`.
+- Python API управляет worker и формирует replay/live-запросы.
+
+README прямо сообщает, что автор начинал с детерминированного C++ simulator, где правила юнитов и защит приходилось переimplementировать, но затем перешёл на native combat library; старый C++ simulator находится в archive branch. Следовательно, называть текущую версию полностью самописным боевым движком некорректно: самописны интеграция, адаптер, worker и инструменты; симуляция вызывается из оригинального кода игры.
+
+### Новые ограничения и признаки Capital
+
+- `clash_sim.py::ReplaySession.step_to()` ограничивает live deployment ID диапазоном 4,000,000–4,999,999 и координатами поля 50×50; текст ошибки прямо называет его main-village range. Это ограничение текущего API, не доказательство диапазона всех внутренних native-команд.
+- `local_replay.py::build_replay()` отклоняет scene без `playArea` как `requires_home_village`.
+- Поиск по текущей ветке `clan_capital` находит поле в общей JSON schema village layout; `capital_troops` встречается как alias экспортёра данных `capital_characters -> capital_troops`. Эти признаки показывают лишь осведомлённость формата/экспортёра о Capital-данных.
+- Поиск по `district_id` не выявил соответствующего пути в текущем коде. В исследованных native replay вызовах не обнаружен явный аргумент district/raid mode.
+
+### Уточнённый вывод
+
+Самописность upstream проекта сама по себе не является аргументом против Capital: текущая версия использует оригинальную игровую `libg.so`, а не только авторский C++ simulator из archive branch. При этом доказательств, что авторский bridge умеет создавать и вести Clan Capital battle context, пока нет. Корректная формулировка статуса: **оригинальная библиотека игры потенциально содержит нужную логику; upstream bridge документирован и проверен для Home Village; Capital combat path остаётся непроверенным**.
+
+Следующая наиболее информативная проверка — получить точный APK 19.32.4, проверить его SHA-256, инвентаризировать таблицы/ресурсы и исследовать descriptors и строки обеих ABI `libg.so`. Без самого APK нельзя достоверно утверждать, какие Capital-таблицы и функции реально присутствуют в этой сборке.
