@@ -25,14 +25,14 @@
   - [x] изучен внешний reference adapter для Home Village 19.32.4; результаты помечены как ориентир, не как контракт Clan Capital
   - [x] первоначальный аудит upstream зафиксирован; его вывод о неподтверждённом Capital относится к старому HEAD 383138d
   - [x] автор upstream добавил Capital/Builder Base native flow; форк MarkShubat/clash-battle-engine fast-forward до 6f16943
-  - [~] локально подтвердить Capital runtime path через bash sim/test_capital_engine.sh
+  - [x] локально подтвердить Capital runtime path через bash sim/test_capital_engine.sh (9/9 upstream acceptance tests, 19.32.4, 2026-12-13)
   - [x] (19.32.18, справочно) определить ABI и SHA-256 всех `libg.so` в APK 19.32.18; сравнить ARM64 и x86_64 (см. разделы 9–12 `docs/battle_contract.md`)
   - [x] сравнить нерелятивные relocation symbols; подтвердить Android/Bionic-зависимости
   - [x] зафиксировать решение: ABI пока не выбирать до исследования runtime и загрузочного теста в Android/Bionic-среде
   - [x] compatibility spike на 19.32.4: native harness подготовлен, Home Village reference replay и no-deployment control прошли на машине пользователя (2026-12-13)
   - [x] изучен upstream Capital queue/army/order contract (`native_trial.py`)
   - [x] в upstream присутствуют Capital district battle path и `resume_district()` для persistent damage
-  - [ ] подтвердить эти механизмы локальным runtime acceptance test и двумя последовательными атаками
+  - [~] локально подтверждены Capital/Builder Base trial, damage carry, spell carry и split replay upstream acceptance tests (9/9); отдельный end-to-end `resume_district()` на двух последовательных атаках нашего DH5 layout ещё не выполнен
 - [~] 1.3 Источник топологии (`docs/topology_source.md`)
   - [x] источник, коммит и версия дампа записаны
   - [ ] версия дампа сопоставлена с версией APK
@@ -54,7 +54,7 @@
   - [x] upstream добавил native_trial.py, Capital district loader, troop/spell order compiler и resume_district()
   - [x] upstream добавил test_native_trial.py для 45 каталоговых layouts, army cards, spell carry и multi-wave damage
   - [x] локальный wrapper sim/test_capital_engine.sh добавлен в проект
-  - [ ] прогнать upstream Capital/Builder Base acceptance suite на libg.so 19.32.4
+  - [x] прогнать upstream Capital/Builder Base acceptance suite на libg.so 19.32.4 (9/9 passed, 2026-12-13)
   - [ ] проверить наш DH5 layout, одну атаку и последовательный перенос повреждений
 - [~] 2.1 Окружение запуска
   - [x] скрипты `sim/`: проверка, установка, экспорт userland, запуск эталонного боя
