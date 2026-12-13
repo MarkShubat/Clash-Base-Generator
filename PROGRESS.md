@@ -8,7 +8,7 @@
 
 ## Текущий этап
 
-Этап 2.0 (спайк Clan Capital): готов пробный бой `sim/capital_probe.sh`, на настоящей `libg.so` ещё не запускался. Разбор — `docs/spike_report.md`.
+Этап 2.0 (спайк Clan Capital): пробный бой `sim/capital_probe.sh` подготовлен, на настоящей `libg.so` ещё не запускался. Эксперименты продолжаются в ветке `capital-engine-experiments`, созданной от `capital-probe-current`; Mountain Golem — первый тестовый юнит, не отдельная ветка. Добавлены визуализатор исходной расстановки поверх топологии и тесты к нему. План — `docs/capital_experiment.md`; разбор исходного спайка — `docs/spike_report.md`.
 
 Окружение 2.1 проверено: эталонный Home Village replay воспроизводится.
 
@@ -63,10 +63,11 @@
 
 ## Следующий шаг
 
-1. Пользователь запускает `bash sim/capital_probe.sh` и присылает вывод (7–8 строк).
-2. По результату: если отряд высадился — проверить эталонность боя и перенос состояния (2.3, 2.5); если нет — перечислить типы команд через нативную фабрику.
-3. Осталось с 2.1: `bash sim/check_env.sh`.
-4. Последовательные атаки не реализуем, пока не проходит одна.
+1. На ветке `capital-engine-experiments` запустить `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
+2. Сгенерировать `viz/golem_quarry_layout.svg` командой `bash sim/render_capital_layout.sh --district golem_quarry` и сверить здания, стены, ловушки и выбранную клетку высадки с игрой.
+3. После визуальной сверки запустить `bash sim/capital_probe.sh --district golem_quarry`; прислать короткий вывод и `data/interim/capital_probe.json`.
+4. По результату определить, появился ли Mountain Golem и изменились ли HP зданий; только затем исследовать поведение и следующий боевой тик.
+5. Осталось с 2.1: `bash sim/check_env.sh`. Последовательные атаки не реализуем, пока не подтверждена одна.
 
 ## Блокеры / неизвестное
 
