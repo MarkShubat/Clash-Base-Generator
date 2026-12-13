@@ -36,7 +36,7 @@ Output: `viz/golem_quarry_max_layout.svg`. The renderer supports all nine distri
 
 The level JSON and footprint/upgrade tables come from the same pinned public data-assets commit recorded in `docs/topology_source.md` (dump `v18.200.9`), unless `--level PATH` and/or `--logic-dir PATH` are supplied. This deliberately avoids mixing object indices from the old topology dump with the 19.32.4 runtime tables.
 
-The terrain and layout use the same source x/y coordinates; the whole map is rotated 90° clockwise only for SVG display, matching the district maps. Hover objects for their name, applied level, footprint and source coordinate. The blue cross marks a cell selected from the topology's `deployment_zone`. Building and trap images are loaded from `assets/capital/`; see `assets/capital/README.md` for the replaceable per-object sprite naming convention. Until a custom sprite is supplied, the renderer uses the category placeholder.
+The terrain and layout use the same source x/y coordinates; the whole map is rotated 90° clockwise only for SVG display, matching the district maps. Hover objects for their name, applied level, footprint and source coordinate. The blue cross marks a cell selected from the topology's `deployment_zone`. Building and trap images are embedded directly into the generated SVG from `assets/capital/`, so the SVG is self-contained; see `assets/capital/README.md` for the replaceable per-object sprite naming convention. Until a custom sprite is supplied, the renderer uses the category placeholder.
 
 **Coordinate alignment was visually confirmed by the user for the Golem Quarry level-1 layout.** The maximum-level rendering changes upgrade levels only; it must preserve the same object positions and footprints.
 
