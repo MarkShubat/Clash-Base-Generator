@@ -8,5 +8,21 @@
       "sha256": "99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0"
     }
   ],
-  "libg": []
+  "libg": [
+    {
+      "path": "lib/arm64-v8a/libg.so",
+      "size": 27216720,
+      "sha256": "c49e83874c5c59ef6435b65aaabc7a07780eff3a121c130a1e9411d6173aeb16"
+    },
+    {
+      "path": "lib/armeabi-v7a/libg.so",
+      "size": 23522080,
+      "sha256": "f677d8394b4eb35b9839d36d21ced7feb9118be7fcc3673320ccbd378adadd77"
+    },
+    {
+      "path": "lib/x86_64/libg.so",
+      "size": 28396336,
+      "sha256": "580dbc3f0565e13624ef207a7c7e699fa33c4db5ea21a6520dc1582edd057e72"
+    }
+  ]
 }

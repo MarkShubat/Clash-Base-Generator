@@ -5,7 +5,9 @@
 Статусы пунктов — только в `CHECKLIST.md`. Здесь — состояние, решения и следующий шаг.
 
 ## Текущий этап/пункт
-1.1 для 19.32.4: человек скачивает APK в `data/raw/apk/coc-19.32.4.apk`. Далее 2.0 — эталонный бой обычной деревни на `NathanNT/clash-battle-engine`.
+1.1 для 19.32.4 закрыт: 6136 записей, `lib/x86_64/libg.so` совпадает по sha256 с тем, что требует движок. В `assets/logic` есть таблицы `capital_*`. Сейчас 2.1: окружение для эталонного боя.
+
+Машина пользователя: Fedora. Форк движка склонирован рядом с проектом (`../clash-battle-engine`, upstream `383138d`).
 
 ## Что есть
 - Топология и начальная зона высадки всех 9 районов, подтверждены пользователем (источник — дамп v18.200.9, `docs/topology_source.md`).
@@ -29,16 +31,15 @@
 - Структуру подачи очереди боя для Столицы выясняем сами (по аналогии с `cmd` в эталонном `attack.json`, таблицам APK и `libg.so`).
 
 ## Следующий шаг (человек)
-1. Скачать APK 19.32.4 (universal) в `data/raw/apk/coc-19.32.4.apk`:
-   https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/
-2. `python tools/00_check_apk.py`
-3. `python tools/01_inventory.py data/raw/apk/coc-19.32.4.apk` (перезапишет `config/game_version.json` с хэшами `libg.so`).
-4. Прислать вывод пп. 2 и 3 из консоли.
+1. `bash sim/check_env.sh`, прислать вывод.
+2. Поставить недостающее: Docker, Android SDK (platform-tools, emulator, образ API 34 Google APIs x86_64), NDK r30.
+3. Один раз запустить эмулятор офлайн и выполнить `tools/clash-replay/export_bionic.py`.
+4. `tools/clash-replay/verify_reference.py --apk ... --ndk ... --resident-runtime ...`.
 
-Затем: окружение upstream (Docker, Android x86-64 userland API 34) и эталонный реплей.
+NDK нужен: в репозитории движка есть `replay-worker`, но нет `libclash_sim.so`.
 
 ## Блокеры / вопросы
-- Нет окружения Android x86-64/Bionic.
+- Окружение Android x86-64/Bionic ещё не подготовлено.
 - Capital battle path не подтверждён (Issue #2 в upstream).
 - Облачный чат не видит файлы на ПК пользователя и не получает APK из git: команды запускает человек и присылает вывод.
 
