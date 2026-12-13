@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Render a real Clan Capital starting layout over its 50x50 topology.
+
+The layout is read from the pinned public data dump (or --level), while
+footprints come from the matching libg.so runtime logic tables.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import html
+import json
+from pathlib import Path
+import urllib.parse
+import urllib.request
+
+CELL = 16
+PAD = 24
+COLORS = {
+    "grass": "#789B62",
+    "deployment_zone": "#D6B64B",
+    "water": "#4D8EAD",
+    "bridge": "#C7A875",
+    "mountain": "#737B83",
+    "impassable_bush": "#49623C",
+    "rail": "#A77D56",
+    "hole": "#30363D",
+    "locked_ruin": "#8D739F",
+}
+DUMP = "https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/26587c9757d9535ce568b651de28e1196ff90b94/ALL_LEVELS/"
+
+
+def table_records(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    records = []
+    for row in rows[2:]:
+        if row.get("Name"):
+            records.append(row)
+    return records
+
+
+def load_level(topology: dict, override: Path | None) -> dict:
+    if override:
+        return json.loads(override.read_text(encoding="utf-8"))
+    url = DUMP + urllib.parse.quote(topology["source"]["level"])
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return json.loads(response.read())
+
+
+def object_name(records: list[dict[str, str]], data_id: int, class_id: int) -> str:
+    index = data_id - class_id * 1_000_000
+    if 0 <= index < len(records):
+        return records[index].get("Name") or f"#{data_id}"
+    return f"#{data_id}"
+
+
+def footprint(records: list[dict[str, str]], data_id: int, class_id: int) -> tuple[int, int, str]:
+    index = data_id - class_id * 1_000_000
+    if not 0 <= index < len(records):
+        return 1, 1, f"#{data_id}"
+    row = records[index]
+    return max(1, int(row.get("Width") or 1)), max(1, int(row.get("Height") or 1)), row.get("Name") or f"#{data_id}"
+
+
+def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]]) -> str:
+    cells = topology["map"]["cells"]
+    width, height = topology["map"]["width"], topology["map"]["height"]
+    board_w, board_h = width * CELL, height * CELL
+    x0, y0 = PAD, PAD + 52
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{board_w + PAD * 2}" height="{board_h + PAD * 2 + 88}" viewBox="0 0 {board_w + PAD * 2} {board_h + PAD * 2 + 88}">',
+        '<rect width="100%" height="100%" fill="#F3F5F2"/>',
+        f'<text x="{PAD}" y="29" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#26352B">{html.escape(topology["district"].replace("_", " ").title())} — actual layout</text>',
+        f'<text x="{PAD}" y="45" font-family="Arial,sans-serif" font-size="10" fill="#58665D">50×50 source cells · buildings {len(level.get("buildings", []))} · traps {len(level.get("traps", []))}</text>',
+        f'<rect x="{x0-1}" y="{y0-1}" width="{board_w+2}" height="{board_h+2}" fill="#fff" stroke="#34443A" stroke-width="1"/>',
+        f'<g transform="rotate(90 {x0 + board_w/2:g} {y0 + board_h/2:g})">',
+    ]
+    for y, row in enumerate(cells):
+        for x, kind in enumerate(row):
+            fill = COLORS[kind]
+            stroke = "#5E7D50" if kind == "grass" else "#26352B"
+            parts.append(
+                f'<rect x="{x0+x*CELL}" y="{y0+y*CELL}" width="{CELL}" height="{CELL}" '
+                f'fill="{fill}" stroke="{stroke}" stroke-opacity=".35" stroke-width=".35"/>'
+            )
+
+    # Objects use the same source x/y coordinates as the topology (x right, y down).
+    for item in level.get("buildings", []):
+        w, h, name = footprint(buildings, int(item["data"]), 63)
+        x, y = int(item["x"]), int(item["y"])
+        px, py = x0 + x * CELL, y0 + y * CELL
+        is_wall = name.lower() == "wall" or (w == 1 and h == 1 and int(item["data"]) == 63000002)
+        fill = "#343B42" if is_wall else "#E7EAF0"
+        stroke = "#111820" if is_wall else "#244C79"
+        parts.append(
+            f'<rect x="{px+0.7:g}" y="{py+0.7:g}" width="{w*CELL-1.4:g}" height="{h*CELL-1.4:g}" '
+            f'rx="1.5" fill="{fill}" fill-opacity=".92" stroke="{stroke}" stroke-width="1.1">'
+            f'<title>{html.escape(name)} ({w}×{h}) at ({x},{y})</title></rect>'
+        )
+        if not is_wall and w * h >= 4:
+            label = html.escape(name.replace(" ", "\n")[:18])
+            parts.append(
+                f'<text x="{px+w*CELL/2:g}" y="{py+h*CELL/2+2:g}" text-anchor="middle" '
+                f'font-family="Arial,sans-serif" font-size="5.8" font-weight="700" fill="#1C2A36">{label}</text>'
+            )
+
+    for item in level.get("traps", []):
+        w, h, name = footprint(traps, int(item["data"]), 67)
+        x, y = int(item["x"]), int(item["y"])
+        px, py = x0 + x * CELL, y0 + y * CELL
+        parts.append(
+            f'<rect x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
+            f'rx="3" fill="#D75C43" fill-opacity=".72" stroke="#702D24" stroke-width="1.3" stroke-dasharray="2 1">'
+            f'<title>{html.escape(name)} ({w}×{h}) at ({x},{y})</title></rect>'
+        )
+        parts.append(
+            f'<circle cx="{px+w*CELL/2:g}" cy="{py+h*CELL/2:g}" r="2.4" fill="#FFF4E8" stroke="#702D24" stroke-width=".7"/>'
+        )
+    parts.append("</g>")
+
+    # Deployment zone marker is placed after rotation so its source cell is unambiguous in metadata.
+    parts.append(
+        f'<text x="{PAD}" y="{y0+board_h+25}" font-family="Arial,sans-serif" font-size="10" fill="#34443A">'
+        'Blue outlines: buildings · dark blocks: walls · red dashed: traps · gold: initial deployment zone</text>'
+    )
+    parts.append(
+        f'<text x="{PAD}" y="{y0+board_h+42}" font-family="Arial,sans-serif" font-size="9" fill="#718077">'
+        'Hover an object for its table name, footprint and source coordinate. Map rotated 90° clockwise like district SVGs.</text>'
+    )
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", required=True, type=Path, help="path to sibling clash-battle-engine checkout")
+    parser.add_argument("--district", default="golem_quarry")
+    parser.add_argument("--level", type=Path, help="optional local starting_<district>.json")
+    parser.add_argument("--output", type=Path, help="output SVG; defaults to viz/<district>_layout.svg")
+    args = parser.parse_args()
+
+    root = Path(__file__).resolve().parents[1]
+    topology_path = root / "district_topologies" / f"{args.district}_topology.json"
+    topology = json.loads(topology_path.read_text(encoding="utf-8"))
+    level = load_level(topology, args.level)
+    logic = args.engine.resolve() / ".tools/game-runtime/19.32.4/assets/logic"
+    buildings = table_records(logic / "capital_buildings.csv")
+    traps = table_records(logic / "capital_traps.csv")
+    svg = render(topology, level, buildings, traps)
+    output = args.output or root / "viz" / f"{args.district}_layout.svg"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(svg, encoding="utf-8")
+    print(f"Generated: {output}")
+    print(f"Buildings: {len(level.get('buildings', []))}; traps: {len(level.get('traps', []))}; obstacles: {len(level.get('obstacles', []))}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
