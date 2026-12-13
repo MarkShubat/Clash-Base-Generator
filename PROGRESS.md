@@ -22,12 +22,18 @@
 - Топология из открытого дампа; парсер хранит исходные координаты, поворот делает только SVG.
 - Зона высадки = `DeployArea*` + `CAPITAL_BUILDING_NO_DEPLOY_MARGIN`.
 
+## Правила проекта (с 2026-12-13)
+- Команды и скрипты дают короткий вывод, который удобно переслать в чат; подробности пишутся в файлы.
+- С живой игрой взаимодействуем по минимуму, используем только её APK.
+- Эталонные данные для проверки движка берём из репозитория `NathanNT/clash-battle-engine`.
+- Структуру подачи очереди боя для Столицы выясняем сами (по аналогии с `cmd` в эталонном `attack.json`, таблицам APK и `libg.so`).
+
 ## Следующий шаг (человек)
 1. Скачать APK 19.32.4 (universal) в `data/raw/apk/coc-19.32.4.apk`:
    https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/
 2. `python tools/00_check_apk.py`
 3. `python tools/01_inventory.py data/raw/apk/coc-19.32.4.apk` (перезапишет `config/game_version.json` с хэшами `libg.so`).
-4. Прислать вывод п. 2 и `data/interim/summary.txt`.
+4. Прислать вывод пп. 2 и 3 из консоли.
 
 Затем: окружение upstream (Docker, Android x86-64 userland API 34) и эталонный реплей.
 

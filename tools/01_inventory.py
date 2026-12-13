@@ -146,6 +146,10 @@ def main():
     summary = f"Версия: {game['version_name']} (code {game['version_code']})\n" + summarize(entries)
     (interim / "summary.txt").write_text(summary, encoding="utf-8")
     print(f"Готово. Записей: {len(entries)}. Версия: {game['version_name']}")
+    for lib in game["libg"]:
+        print(f"{lib['path']}  {lib['sha256']}")
+    if not game["libg"]:
+        print("ВНИМАНИЕ: libg.so не найдена")
     print(f"Сводка: {interim / 'summary.txt'}")
 
 
