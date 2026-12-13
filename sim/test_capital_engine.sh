@@ -5,7 +5,7 @@ source "$(dirname "$0")/env.sh"
 
 [ -n "$ENGINE" ] || { echo "Не найден ../clash-battle-engine; обнови fork и проверь sim/check_env.sh"; exit 1; }
 [ -f "$ENGINE/tools/village-viewer/test_native_trial.py" ] || { echo "В checkout движка нет test_native_trial.py. Нужен upstream HEAD 6f16943 или новее."; exit 1; }
-[ -d "$ENGINE/.tools/game-runtime/19.32.4/game_database" ] || { echo "Нет подготовленной базы 19.32.4. Сначала выполни bash sim/verify.sh."; exit 1; }
+[ -d "$ENGINE/extracts/derived/game-data-19.32.4/game_database" ] || { echo "Нет подготовленной базы 19.32.4. Сначала выполни bash sim/verify.sh."; exit 1; }
 
 if [ -n "${CLASH_TRIAL_SERIAL:-}" ]; then
   export CLASH_TRIAL_SERIAL
