@@ -73,6 +73,34 @@ The listed inventory totals **57 defenses + 17 traps + 16 houses + 1 barracks + 
 
 The source's `levels[].districtHallRequired` field gates defense/trap upgrade levels. Houses have only a level-1 record in this dataset, so they correctly remain level 1 even at DH5. This is consistent with the `Slanted House L1` and `Wooden House L1` labels seen in our current SVG.
 
+## Delta against the current starting-layout render
+
+The user-checked Golem Quarry starting JSON currently renders as 83 buildings and 5 traps. The observed composition is: 60 walls; 2 Cannons; 1 each of Air Defense, Blast Bow, Crusher, Hidden Mega Tesla, Mountain Golem Quarry, Multi Cannon and Rapid Rockets; 2 Multi Mortars; 3 Spear Throwers; 2 Slanted Houses; 4 Wooden Houses; 1 District Hall; plus 2 Air Bombs, 3 Log Traps and 1 Mine / Zap Trap (see the SVG's object tooltips for the exact labels).
+
+Compared with the DH5 inventory above, the expected additional placements are:
+
+| Object | Additional copies |
+|---|---:|
+| Cannon | 13 |
+| Air Defense | 8 |
+| Blast Bow | 2 |
+| Crusher | 1 |
+| Multi Cannon | 2 |
+| Multi Mortar | 2 |
+| Rapid Rockets | 2 |
+| Rocket Artillery | 3 |
+| Spear Thrower | 9 |
+| Wall | 100 |
+| Wooden House | 4 |
+| Slanted House | 2 |
+| Small Hut | 4 |
+| Log Trap | 3 |
+| Mine | 4 |
+| Zap Trap | 5 |
+| **Total** | **164** |
+
+Thus the package inventory implies 152 additional building entries and 12 additional trap entries compared with the current starting-layout render. This arithmetic assumes the current SVG counts and the external inventory refer to the same object categories. It gives us a strong count-based completeness check once a placement source is found.
+
 ## Important Mountain Golem clarification
 
 The package models Mountain Golem as a standalone Clan Capital troop (`data/clan-capital/troops/mountain-golem.json`) and its building as a separate barracks record (`data/clan-capital/army-buildings/barracks/mountain-golem-quarry.json`). The barracks record has one available instance in Golem Quarry at each District Hall level.
