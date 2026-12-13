@@ -79,9 +79,23 @@ The package models Mountain Golem as a standalone Clan Capital troop (`data/clan
 
 This agrees with our runtime CSV observation: `capital_characters.csv` contains `Mountain Golem` (ID 76000027), while `capital_squads.csv` has no `Mountain Golem Squad`. Do not require a fictitious squad entry. This does **not** yet establish the exact battle-document troop composition or deployment encoding; inspect the native command contract before changing that part of the probe.
 
+## Coordinate-source investigation
+
+A real community DH5 layout is publicly available on [ClashBuilder](https://clashbuilder.com/index.php/clan-capital-bases/ch7/golem-quarry). Its detail page identifies the layout as Golem Quarry DH5, and exposes both a full layout screenshot and an in-game share link:
+
+- Layout: [Golem Quarry Level 5 Layout with Link 2026 - CH7 #16](https://clashbuilder.com/index.php/clan-capital-bases/ch7/golem-quarry/ch7-golem-quarry-base-2287)
+- Screenshot: [full layout image](https://clashbuilder.com/storage/base-layouts/main/cc-best-golem-quarry-level-5-layout-for-clashofclans-1.webp)
+- Share link: `https://link.clashofclans.com/en/?action=OpenLayout&id=TH5:CC:6:AAAADQAAAAKsQTsvfrFSz5oWUaJ0hr1n`
+
+The screenshot is a useful real-world visual reference and can be manually reconstructed against our grid if we decide to use this community layout as a provisional test map. The share link contains an opaque server-side layout identifier; the public landing page does not expose a JSON placement list. The page labels it as a user-created defense layout, not the game's original starting layout.
+
+[AllClash also publishes a Golem Quarry DH5 screenshot](https://www.allclash.com/golem-quarry-level-5-layout-january-2025/), but its current copy links are PRO-gated. Its full overview page includes screenshots for all nine district maximum levels.
+
+The [coc.tools Golem Quarry page](https://coc.tools/cc?d=golem-quarry) independently lists the same DH5 defensive inventory and counts, and confirms the Mountain Golem Quarry barracks. This is a useful independent cross-check of the package-derived inventory.
+
 ## What it does not provide
 
-- No per-player or max-level district layout coordinates.
+- No machine-readable placement coordinates. The community screenshot is visual-only; the in-game share link resolves through the game and its opaque identifier is not a placement JSON export.
 - No placements for the buildings that are unlocked later.
 - No guarantee that the current package's wiki-derived values exactly match APK 19.32.4.
 - No substitute for the game dump when resolving runtime class IDs, data indices, or battle serialization.
