@@ -43,6 +43,19 @@ CLASH_TRIAL_SERIAL=emulator-5554 bash sim/test_capital_engine.sh
 
 The wrapper runs the upstream test_native_trial.py suite from the engine checkout. It does not duplicate upstream bridge source in this repository; our project keeps the pinned engine checkout as a sibling dependency, matching the existing sim/env.sh setup.
 
+## Локальный результат (2026-12-13)
+
+Пользовательский запуск `bash sim/test_capital_engine.sh` на целевом runtime 19.32.4 завершился с exit code 0:
+
+```text
+Ran 9 tests in 5.634s
+OK
+```
+
+Прошли все 9 тестов upstream: `test_carry_damage_and_spell`, `test_entire_editor_collection`, `test_every_deployable_card`, `test_firing_directions_and_short_native_pulses`, `test_outpost_restores_only_the_survivor`, `test_powers_change_native_combat`, `test_raid_and_board_switch_in_one_worker`, `test_reject_invalid_placements_and_requests`, `test_split_replay_matches_a_single_native_pass`.
+
+Это подтверждает upstream Capital/Builder Base trial fixtures и проверяемые ими механизмы на локальном runtime. Наш Golem Quarry DH5 layout и end-to-end последовательность двух Raid Weekend атак через `resume_district()` остаются следующими отдельными проверками.
+
 ## Interpretation
 
 - A passing suite demonstrates that the updated native bridge accepts the upstream Capital/Builder Base trial fixtures in the prepared local 19.32.4 runtime.
