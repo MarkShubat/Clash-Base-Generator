@@ -34,7 +34,7 @@ Output: `viz/golem_quarry_max_layout.svg`. The renderer supports all nine distri
 
 The level JSON and footprint/upgrade tables come from the same pinned public data-assets commit recorded in `docs/topology_source.md` (dump `v18.200.9`), unless `--level PATH` and/or `--logic-dir PATH` are supplied. This deliberately avoids mixing object indices from the old topology dump with the 19.32.4 runtime tables.
 
-The terrain and layout use the same source x/y coordinates; the whole map is rotated 90° clockwise only for SVG display, matching the district maps. Hover objects for their name, applied level, footprint and source coordinate. The blue cross marks a cell selected from the topology's `deployment_zone`.
+The terrain and layout use the same source x/y coordinates; the whole map is rotated 90° clockwise only for SVG display, matching the district maps. Hover objects for their name, applied level, footprint and source coordinate. The blue cross marks a cell selected from the topology's `deployment_zone`. Building and trap images are loaded from `assets/capital/`; see `assets/capital/README.md` for the replaceable per-object sprite naming convention. Until a custom sprite is supplied, the renderer uses the category placeholder.
 
 **Coordinate alignment was visually confirmed by the user for the Golem Quarry level-1 layout.** The maximum-level rendering changes upgrade levels only; it must preserve the same object positions and footprints.
 
@@ -44,7 +44,7 @@ The terrain and layout use the same source x/y coordinates; the whole map is rot
 bash sim/capital_probe.sh --district golem_quarry
 ```
 
-The probe raises all district buildings and traps to their effective maximum levels, bounded by the district cap and each object's own maximum in the active runtime. It resolves the exact `Mountain Golem Squad` and `Mountain Golem` records from `capital_characters.csv`, checks their maximum levels, and sets the squad's `unit_upgrades[].cnt` to maximum level minus one. For Golem Quarry the expected Mountain Golem level is 5.
+The probe raises all district buildings and traps to their effective maximum levels, bounded by the district cap and each object's own maximum in the active runtime. The runtime CSV contains `Mountain Golem` (ID 76000027) but no `Mountain Golem Squad`. The external `clash-of-clans-data` dataset independently models Mountain Golem as a standalone troop and its barracks as a separate building. The probe must not require a non-existent squad row. Its current diagnostic path uses the Mountain Golem character ID as the deployment/unit ID and sets `unit_upgrades[].cnt` to maximum level minus one; this is a test hypothesis for the native command contract, not yet a confirmed serialization rule. For Golem Quarry the expected Mountain Golem level is 5. See `docs/clash_data_audit.md`.
 
 Detailed output: `data/interim/capital_probe.json`. The current probe still uses the existing reference replay harness and is diagnostic only; an actor appearing in the result and changes to building HP must be checked independently.
 
