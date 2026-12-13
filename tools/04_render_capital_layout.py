@@ -28,6 +28,7 @@ COLORS = {
     "locked_ruin": "#8D739F",
 }
 DUMP = "https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/26587c9757d9535ce568b651de28e1196ff90b94/ALL_LEVELS/"
+LOGIC = "https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/26587c9757d9535ce568b651de28e1196ff90b94/v18.200.9/logic/"
 
 
 def table_records(path: Path) -> list[dict[str, str]]:
@@ -152,8 +153,8 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--engine", required=True, type=Path, help="path to sibling clash-battle-engine checkout")
     parser.add_argument("--district", default="golem_quarry")
+    parser.add_argument("--logic-dir", type=Path, help="local v18.200.9 logic CSV directory; downloads pinned tables if omitted")
     parser.add_argument("--level", type=Path, help="optional local starting_<district>.json")
     parser.add_argument("--output", type=Path, help="output SVG; defaults to viz/<district>_layout.svg")
     args = parser.parse_args()
@@ -162,7 +163,13 @@ def main() -> int:
     topology_path = root / "district_topologies" / f"{args.district}_topology.json"
     topology = json.loads(topology_path.read_text(encoding="utf-8"))
     level = load_level(topology, args.level)
-    logic = args.engine.resolve() / ".tools/game-runtime/19.32.4/assets/logic"
+    logic = args.logic_dir or root / "data/interim/layout_logic_v18.200.9"
+    logic.mkdir(parents=True, exist_ok=True)
+    for filename in ("capital_buildings.csv", "capital_traps.csv"):
+        table_path = logic / filename
+        if not table_path.is_file():
+            with urllib.request.urlopen(LOGIC + filename, timeout=60) as response:
+                table_path.write_bytes(response.read())
     buildings = table_records(logic / "capital_buildings.csv")
     traps = table_records(logic / "capital_traps.csv")
     svg, deploy_cell = render(topology, level, buildings, traps)
