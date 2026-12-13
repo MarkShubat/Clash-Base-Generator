@@ -30,8 +30,9 @@
   - [x] сравнить нерелятивные relocation symbols; подтвердить Android/Bionic-зависимости
   - [x] зафиксировать решение: ABI пока не выбирать до исследования runtime и загрузочного теста в Android/Bionic-среде
   - [x] compatibility spike на 19.32.4: native harness подготовлен, Home Village reference replay и no-deployment control прошли на машине пользователя (2026-12-13)
-  - [~] самим выяснить структуру очереди боя Столицы (без захвата из игры)
-  - [ ] установить Capital battle path и передачу persistent-состояния между последовательными атаками на один район
+  - [x] изучен upstream Capital queue/army/order contract (`native_trial.py`)
+  - [x] в upstream присутствуют Capital district battle path и `resume_district()` для persistent damage
+  - [ ] подтвердить эти механизмы локальным runtime acceptance test и двумя последовательными атаками
 - [~] 1.3 Источник топологии (`docs/topology_source.md`)
   - [x] источник, коммит и версия дампа записаны
   - [ ] версия дампа сопоставлена с версией APK
