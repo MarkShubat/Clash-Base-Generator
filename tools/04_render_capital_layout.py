@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import csv
 import html
 import json
 import re
-import os
+import mimetypes
 from pathlib import Path
 import urllib.parse
 import urllib.request
@@ -91,14 +92,17 @@ def asset_slug(name: str) -> str:
 
 
 def asset_href(asset_root: Path, output_dir: Path, category: str, name: str) -> str:
+    """Return a self-contained data URI so the exported SVG has no sidecar dependency."""
     folder = asset_root / category
     slug = asset_slug(name)
-    for suffix in (".png", ".webp", ".jpg", ".jpeg", ".svg"):
-        candidate = folder / f"{slug}{suffix}"
-        if candidate.is_file():
-            return urllib.parse.quote(Path(os.path.relpath(candidate, output_dir)).as_posix())
-    fallback = folder / "_placeholder.svg"
-    return urllib.parse.quote(Path(os.path.relpath(fallback, output_dir)).as_posix())
+    candidates = [folder / f"{slug}{suffix}" for suffix in (".png", ".webp", ".jpg", ".jpeg", ".svg")]
+    candidates.append(folder / "_placeholder.svg")
+    candidate = next((path for path in candidates if path.is_file()), None)
+    if candidate is None:
+        return ""
+    mime = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+    encoded = base64.b64encode(candidate.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
 
 
 def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]], district_cap: int, asset_root: Path, output_dir: Path) -> tuple[str, tuple[int, int]]:
@@ -138,8 +142,9 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
         )
         if not is_wall:
             href = asset_href(asset_root, output_dir, "buildings", name)
-            parts.append(
-                f'<image href="{href}" x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
+            if href:
+                parts.append(
+                    f'<image href="{href}" x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
                 f'preserveAspectRatio="xMidYMid meet"><title>{title}</title></image>'
             )
 
@@ -154,8 +159,9 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
             f'<title>{title}</title></rect>'
         )
         href = asset_href(asset_root, output_dir, "traps", name)
-        parts.append(
-            f'<image href="{href}" x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
+        if href:
+            parts.append(
+                f'<image href="{href}" x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
             f'preserveAspectRatio="xMidYMid meet"><title>{title}</title></image>'
         )
 
