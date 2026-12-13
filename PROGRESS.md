@@ -8,7 +8,7 @@
 
 ## Текущий этап
 
-Этап 2.0 (спайк Clan Capital): upstream автор добавил нативный Capital/Builder Base battle path в NathanNT/clash-battle-engine; наш fork MarkShubat/clash-battle-engine fast-forward обновлён до 6f169432dece3418b4b1c2862ca298cb229bd646 (2026-12-13). Код и acceptance tests найдены; локальный прогон Capital suite на нашей машине ещё предстоит. Наш sim/test_capital_engine.sh запускает upstream test_native_trial.py через соседний checkout движка. Mountain Golem probe остаётся отдельной диагностикой. План — docs/capital_experiment.md и новый docs/capital_engine_bridge.md.
+Этап 2.0 (спайк Clan Capital): upstream автор добавил нативный Capital/Builder Base battle path в NathanNT/clash-battle-engine; наш fork MarkShubat/clash-battle-engine fast-forward обновлён до 6f169432dece3418b4b1c2862ca298cb229bd646 (2026-12-13). Локальный upstream acceptance suite `test_native_trial.py` успешно пройден: 9/9 тестов на runtime 19.32.4. `sim/test_capital_engine.sh` запускает suite через соседний checkout движка. Mountain Golem probe остаётся отдельной диагностикой.
 
 Окружение 2.1 проверено: эталонный Home Village replay воспроизводится.
 
@@ -35,7 +35,9 @@
 - Подтверждён эталонный бой **Home Village**: 3 звезды, 100%, finalTick 1316.
 - В upstream native_trial.py теперь присутствует отдельный Capital/Builder Base path: сборка district board, Capital roster и orders; replay_document.c загружает capital_district и district HP; resume_district() восстанавливает состояние района для следующей атаки.
 - Upstream добавил test_native_trial.py с проверками 45 каталоговых раскладок, deployable cards, spell carry, damage resume и нескольких волн. Это подтверждает наличие реализации и тестового контракта в коде, но не прохождение тестов на нашей машине.
-- Успех эталонного replay — контрольная точка для среды и общего harness, не завершение feasibility spike 2.0.
+- Локальный Capital/Builder Base acceptance suite: `Ran 9 tests in 5.634s`, `OK`, exit code 0. Проверены 45-layout editor collection, deployable cards, spell/damage carry, board switching, combat powers, firing directions, invalid requests и split replay.
+- Это подтверждает работу upstream Capital/Builder Base trial path на подготовленном локальном runtime 19.32.4. Это ещё не проверка нашего DH5 layout и не полноценная проверка `resume_district()` в двух последовательных атаках Raid Weekend.
+- Успех Home Village replay и Capital acceptance suite подтверждают базовую среду и upstream bridge fixtures, но не завершение всей feasibility работы 2.0.
 
 ## Что есть в проекте
 
@@ -68,17 +70,16 @@
 ## Следующий шаг
 
 1. Убедиться, что локальный sibling checkout ../clash-battle-engine обновлён до 6f16943 (git pull --ff-only origin main).
-2. После уже выполненного sim/verify.sh запустить bash sim/test_capital_engine.sh; это первый реальный acceptance test Capital/Builder Base на нашей libg.so.
-3. Разобрать полный результат upstream suite; если тесты проходят, собрать наш Golem Quarry DH5 layout в формате native_trial.layout() и проверить одну атаку.
-4. Проверить resume_district() на двух последовательных атаках и отдельно проверить остаточный HP/уничтоженные здания/ловушки.
-5. Только после проверки upstream flow адаптировать наш capital_probe.sh/генератор армии к подтверждённому контракту; не переносить старые гипотезы о Mountain Golem без сверки с registry.
-6. Остальные независимые задачи: inventory DH5 vs pinned tables и bash sim/check_env.sh.
+1. Acceptance suite пройден (9/9); больше не требуется повторять базовую upstream fixture-проверку без изменений runtime/движка.
+2. Собрать наш Golem Quarry DH5 layout в формате `native_trial.layout()` и проверить одну атаку.
+3. Проверить две последовательные атаки на одном DH5 layout с переносом HP/уничтоженных зданий и ловушек через `resume_district()`.
+4. После этого адаптировать генератор армии к подтверждённому registry/contract; не переносить старые гипотезы о Mountain Golem без сверки с registry.
+5. Остальные независимые задачи: inventory DH5 vs pinned tables и `bash sim/check_env.sh`.
 
 ## Блокеры / неизвестное
 
-- Реальный результат Capital/Builder Base acceptance suite на локальном runtime ещё не получен.
-- Требуется проверить, что подготовленные local database/bundle соответствуют pinned 19.32.4 и новому worker.
-- После первого успешного Capital run отдельно подтвердить корректность damage persistence и Raid Weekend semantics.
+- Наш DH5 layout ещё не прогнан через native Capital simulation.
+- Нужна отдельная end-to-end проверка двух последовательных атак с `resume_district()` и Raid Weekend damage persistence semantics.
 
 ## Notes
 - `district_topologies/turned_90/` — старые файлы, не используются.
