@@ -63,7 +63,7 @@ def footprint(records: list[dict[str, str]], data_id: int, class_id: int) -> tup
     return max(1, int(row.get("Width") or 1)), max(1, int(row.get("Height") or 1)), row.get("Name") or f"#{data_id}"
 
 
-def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]]) -> str:
+def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]]) -> tuple[str, tuple[int, int]]:
     cells = topology["map"]["cells"]
     width, height = topology["map"]["width"], topology["map"]["height"]
     board_w, board_h = width * CELL, height * CELL
@@ -117,6 +117,24 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
         parts.append(
             f'<circle cx="{px+w*CELL/2:g}" cy="{py+h*CELL/2:g}" r="2.4" fill="#FFF4E8" stroke="#702D24" stroke-width=".7"/>'
         )
+    zone = [(x, y) for y, row in enumerate(cells) for x, kind in enumerate(row) if kind == "deployment_zone"]
+    placed_buildings = level.get("buildings", [])
+    if not zone or not placed_buildings:
+        raise ValueError("Cannot select a deployment cell: topology zone or buildings are empty")
+    _, deploy_cell, _ = min(
+        (abs(x - int(b["x"])) + abs(y - int(b["y"])), (x, y), b)
+        for x, y in zone for b in placed_buildings
+    )
+    dx, dy = deploy_cell
+    cx, cy = x0 + (dx + 0.5) * CELL, y0 + (dy + 0.5) * CELL
+    parts.append(
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="5.2" fill="#F5F7FF" stroke="#1D4ED8" stroke-width="2.2">'
+        f'<title>Selected valid deployment cell ({dx},{dy})</title></circle>'
+    )
+    parts.append(
+        f'<path d="M {cx-8:g} {cy:g} H {cx+8:g} M {cx:g} {cy-8:g} V {cy+8:g}" '
+        'stroke="#1D4ED8" stroke-width="1.5"/>'
+    )
     parts.append("</g>")
 
     # Deployment zone marker is placed after rotation so its source cell is unambiguous in metadata.
@@ -129,7 +147,7 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
         'Hover an object for its table name, footprint and source coordinate. Map rotated 90° clockwise like district SVGs.</text>'
     )
     parts.append("</svg>")
-    return "\n".join(parts) + "\n"
+    return "\n".join(parts) + "\n", deploy_cell
 
 
 def main() -> int:
@@ -147,12 +165,13 @@ def main() -> int:
     logic = args.engine.resolve() / ".tools/game-runtime/19.32.4/assets/logic"
     buildings = table_records(logic / "capital_buildings.csv")
     traps = table_records(logic / "capital_traps.csv")
-    svg = render(topology, level, buildings, traps)
+    svg, deploy_cell = render(topology, level, buildings, traps)
     output = args.output or root / "viz" / f"{args.district}_layout.svg"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(svg, encoding="utf-8")
     print(f"Generated: {output}")
     print(f"Buildings: {len(level.get('buildings', []))}; traps: {len(level.get('traps', []))}; obstacles: {len(level.get('obstacles', []))}")
+    print(f"Selected deployment cell: x={deploy_cell[0]}, y={deploy_cell[1]} (valid deployment_zone)")
     return 0
 
 
