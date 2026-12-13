@@ -7,7 +7,14 @@ if [ -z "${ENGINE:-}" ]; then
   done
 fi
 ENGINE="${ENGINE:-}"
-NDK="${ANDROID_NDK:-$(ls -d "$SDK"/ndk/30* "$HOME"/Android/android-ndk-r30* 2>/dev/null | head -1)}"
+NDK="${ANDROID_NDK:-}"
+if [ -z "$NDK" ]; then
+  for candidate in "$SDK"/ndk/30* "$HOME"/Android/android-ndk-r30*; do
+    [ -d "$candidate" ] || continue
+    NDK="$candidate"
+    break
+  done
+fi
 APK="$ROOT/data/raw/apk/coc-19.32.4.apk"
 LOGS="$ROOT/data/interim"
 mkdir -p "$LOGS"
