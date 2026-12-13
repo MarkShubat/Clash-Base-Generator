@@ -8,7 +8,7 @@
 
 ## Текущий этап
 
-Этап 2.0 (спайк Clan Capital): пробный бой `sim/capital_probe.sh` подготовлен, на настоящей `libg.so` ещё не запускался. Эксперименты продолжаются в ветке `capital-engine-experiments`, созданной от `capital-probe-current`; Mountain Golem — первый тестовый юнит, не отдельная ветка. Добавлены визуализатор исходной расстановки поверх топологии и тесты к нему. План — `docs/capital_experiment.md`; разбор исходного спайка — `docs/spike_report.md`.
+Этап 2.0 (спайк Clan Capital): пробный бой `sim/capital_probe.sh` подготовлен, на настоящей `libg.so` ещё не запускался. Эксперименты продолжаются в ветке `capital-engine-experiments`, созданной от `capital-probe-current`; Mountain Golem — первый тестовый юнит, не отдельная ветка. Добавлены визуализатор и боевой пробник с максимальными уровнями всех объектов; уровни районов: Capital Peak 10, остальные 5, кроме Skeleton Park и Goblin Mines (4). Геометрию Golem Quarry уровня 1 пользователь сверил с игрой — совпадение полное. План — `docs/capital_experiment.md`; разбор исходного спайка — `docs/spike_report.md`.
 
 Окружение 2.1 проверено: эталонный Home Village replay воспроизводится.
 
@@ -64,8 +64,8 @@
 ## Следующий шаг
 
 1. На ветке `capital-engine-experiments` запустить `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
-2. Сгенерировать `viz/golem_quarry_layout.svg` командой `bash sim/render_capital_layout.sh --district golem_quarry` и сверить здания, стены, ловушки и выбранную клетку высадки с игрой.
-3. После визуальной сверки запустить `bash sim/capital_probe.sh --district golem_quarry`; прислать короткий вывод и `data/interim/capital_probe.json`.
+2. Сгенерировать `viz/golem_quarry_max_layout.svg` командой `bash sim/render_capital_layout.sh --district golem_quarry`; проверить, что геометрия сохранилась, а уровни объектов выставлены в 5.
+3. Запустить `bash sim/capital_probe.sh --district golem_quarry`; ожидаемый уровень Mountain Golem — 5. Прислать короткий вывод и `data/interim/capital_probe.json`.
 4. По результату определить, появился ли Mountain Golem и изменились ли HP зданий; только затем исследовать поведение и следующий боевой тик.
 5. Осталось с 2.1: `bash sim/check_env.sh`. Последовательные атаки не реализуем, пока не подтверждена одна.
 
