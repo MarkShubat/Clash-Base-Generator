@@ -21,33 +21,57 @@ The array is indexed by District Hall level (index 0 = DH1). A separate `levels[
 
 The dataset's `district-hall.json` states that Golem Quarry unlocks at Capital Hall 7 and its DH5 unlock requirement is Capital Hall 10. Our target profile for Golem Quarry therefore corresponds to CH10 / DH5.
 
-## Verified Golem Quarry DH5 examples
+## Verified Golem Quarry DH5 inventory
 
-The following values were read directly from the package's individual JSON records:
+The following counts were retrieved from the individual Clan Capital JSON records in the package. Zero means that the object type is not available in Golem Quarry according to this dataset.
 
-| Object | DH5 count |
-|---|---:|
-| Cannon | 15 |
-| Blast Bow | 3 |
-| Air Defense | 9 |
-| Spear Thrower | 12 |
-| Multi Cannon | 3 |
-| Multi Mortar | 4 |
-| Rapid Rockets | 3 |
-| Rocket Artillery | 3 |
-| Hidden Mega Tesla | 1 |
-| Crusher | 2 |
-| Air Bombs | 2 |
-| Wooden House | 8 |
-| Slanted House | 4 |
-| Small Hut | 4 |
-| Mine | 5 |
-| Log Trap | 6 |
-| Zap Trap | 6 |
-| Mountain Golem Quarry (barracks) | 1 |
-| Wall | 160 |
+### Defenses
 
-These are inventory counts from the external dataset, not a reconstruction of placement coordinates. The list is a working subset, not yet a complete audited manifest. In particular, verify all object categories and reconcile the inventory with the 19.32.4 logic CSVs before using it as a strict assertion.
+| Object | Count | Footprint |
+|---|---:|---:|
+| Cannon | 15 | 2×2 |
+| Air Defense | 9 | 2×2 |
+| Air Bombs | 2 | 2×2 |
+| Bomb Tower | 0 | 2×2 |
+| Crusher | 2 | 2×2 |
+| Giant Cannon | 0 | 3×3 |
+| Hidden Mega Tesla | 1 | 2×2 |
+| Inferno Tower | 0 | 3×3 |
+| Mini-Minion Hive | 0 | 3×3 |
+| Multi Cannon | 3 | 2×2 |
+| Multi Mortar | 4 | 2×2 |
+| Raid Cart Post | 0 | 3×3 |
+| Rapid Rockets | 3 | 2×2 |
+| Reflector | 0 | 2×2 |
+| Rocket Artillery | 3 | 3×3 |
+| Spear Thrower | 12 | 2×2 |
+| Super Dragon Post | 0 | 3×3 |
+| Super Giant Post | 0 | 3×3 |
+| Super Wizard Tower | 0 | 2×2 |
+| Blast Bow | 3 | 4×4 |
+| Goblin Thrower | 0 | 3×3 |
+| **Defense subtotal** | **57** | |
+
+### Traps, houses and other structures
+
+| Object | Count | Footprint | Level data |
+|---|---:|---:|---|
+| Mine | 5 | 1×1 | DH5 cap 5 |
+| Mega Mine | 0 | 2×2 | DH5 cap 5 |
+| Log Trap | 6 | 2×2 | DH5 cap 5 |
+| Zap Trap | 6 | 1×1 | DH5 cap 5 |
+| Spear Trap | 0 | 2×2 | DH5 cap 4 |
+| Wooden House | 8 | 3×3 | fixed level 1 |
+| Slanted House | 4 | 3×3 | fixed level 1 |
+| Small Hut | 4 | 2×2 | fixed level 1 |
+| Goblin Hall | 0 | 3×3 | not available in Golem Quarry |
+| Mountain Golem Quarry barracks | 1 | 5×5 | DH5 |
+| District Hall | 1 | 4×4 | level 5 at CH10 |
+| Wall | 160 | 1×1 | DH5 |
+
+The listed inventory totals **57 defenses + 17 traps + 16 houses + 1 barracks + 1 District Hall + 160 walls = 252 placed objects**, excluding obstacles, ruins and decorations. This total is a useful reconciliation target for a max-level layout inventory, not proof of coordinates or of exact placement legality.
+
+The source's `levels[].districtHallRequired` field gates defense/trap upgrade levels. Houses have only a level-1 record in this dataset, so they correctly remain level 1 even at DH5. This is consistent with the `Slanted House L1` and `Wooden House L1` labels seen in our current SVG.
 
 ## Important Mountain Golem clarification
 
