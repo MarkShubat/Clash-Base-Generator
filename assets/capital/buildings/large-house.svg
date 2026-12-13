@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Large House sprite placeholder</title>
+  <rect x="5" y="5" width="118" height="118" rx="15" fill="#18251c" stroke="#9ac66c" stroke-width="3"/>
+  <path d="M22 93L64 25L106 93Z" fill="#9ac66c" fill-opacity=".22" stroke="#9ac66c" stroke-width="3"/>
+  <text x="64" y="76" text-anchor="middle" font-family="Arial" font-size="26" font-weight="bold" fill="#f0f4eb">LH</text>
+  <text x="64" y="111" text-anchor="middle" font-family="Arial" font-size="9" fill="#dbe6d8">Large House</text>
+</svg>

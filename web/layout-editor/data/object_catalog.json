@@ -1,0 +1,619 @@
+{
+  "source": {
+    "repository": "Enjoyop2/Clash-of-Clans-data-assets",
+    "commit": "26587c9757d9535ce568b651de28e1196ff90b94",
+    "version": "v18.200.9"
+  },
+  "imageSource": {
+    "repository": "chiefpansancolt/clash-of-clans-data",
+    "commit": "7afaa0375e5865c04021836a3a4192ffcfea092d",
+    "path": "images/clan-capital"
+  },
+  "buildings": [
+    {
+      "name": "Capital Hall",
+      "kind": "building",
+      "dataId": 63000000,
+      "width": 6,
+      "height": 6,
+      "maxLevel": 10,
+      "asset": "capital-hall"
+    },
+    {
+      "name": "District Hall",
+      "kind": "building",
+      "dataId": 63000001,
+      "width": 4,
+      "height": 4,
+      "maxLevel": 5,
+      "asset": "district-hall"
+    },
+    {
+      "name": "Wall",
+      "kind": "building",
+      "dataId": 63000002,
+      "width": 1,
+      "height": 1,
+      "maxLevel": 5,
+      "asset": "wall"
+    },
+    {
+      "name": "Player House",
+      "kind": "building",
+      "dataId": 63000003,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 1,
+      "asset": "player-house"
+    },
+    {
+      "name": "Army Camp",
+      "kind": "building",
+      "dataId": 63000004,
+      "width": 4,
+      "height": 4,
+      "maxLevel": 5,
+      "asset": "army-camp"
+    },
+    {
+      "name": "Spell Storage",
+      "kind": "building",
+      "dataId": 63000005,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "spell-storage"
+    },
+    {
+      "name": "Super Barbarian Barracks",
+      "kind": "building",
+      "dataId": 63000006,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "super-barbarian-barracks"
+    },
+    {
+      "name": "Sneaky Archer Barracks",
+      "kind": "building",
+      "dataId": 63000007,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "sneaky-archer-barracks"
+    },
+    {
+      "name": "Super Giant Barracks",
+      "kind": "building",
+      "dataId": 63000008,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "super-giant-barracks"
+    },
+    {
+      "name": "Battle Ram Barracks",
+      "kind": "building",
+      "dataId": 63000009,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "battle-ram-barracks"
+    },
+    {
+      "name": "Minion Barracks",
+      "kind": "building",
+      "dataId": 63000010,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "minion-barracks"
+    },
+    {
+      "name": "Super Wizard Barracks",
+      "kind": "building",
+      "dataId": 63000011,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "super-wizard-barracks"
+    },
+    {
+      "name": "Rocket Balloon Barracks",
+      "kind": "building",
+      "dataId": 63000012,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "rocket-balloon-barracks"
+    },
+    {
+      "name": "Skeleton Barrel Barracks",
+      "kind": "building",
+      "dataId": 63000013,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "skeleton-barrel-barracks"
+    },
+    {
+      "name": "Flying Fortress Barracks",
+      "kind": "building",
+      "dataId": 63000014,
+      "width": 4,
+      "height": 4,
+      "maxLevel": 5,
+      "asset": "flying-fortress-barracks"
+    },
+    {
+      "name": "Raid Cart Barracks",
+      "kind": "building",
+      "dataId": 63000015,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "raid-cart-barracks"
+    },
+    {
+      "name": "Super PEKKA Barracks",
+      "kind": "building",
+      "dataId": 63000016,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "super-pekka-barracks"
+    },
+    {
+      "name": "Hog Rider Barracks",
+      "kind": "building",
+      "dataId": 63000017,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "hog-rider-barracks"
+    },
+    {
+      "name": "Super Dragon Barracks",
+      "kind": "building",
+      "dataId": 63000018,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "super-dragon-barracks"
+    },
+    {
+      "name": "Mountain Golem Barracks",
+      "kind": "building",
+      "dataId": 63000019,
+      "width": 5,
+      "height": 5,
+      "maxLevel": 5,
+      "asset": "mountain-golem-barracks"
+    },
+    {
+      "name": "Heal Spell Factory",
+      "kind": "building",
+      "dataId": 63000020,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "heal-spell-factory"
+    },
+    {
+      "name": "Jump Spell Factory",
+      "kind": "building",
+      "dataId": 63000021,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "jump-spell-factory"
+    },
+    {
+      "name": "Lightning Spell Factory",
+      "kind": "building",
+      "dataId": 63000022,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "lightning-spell-factory"
+    },
+    {
+      "name": "Rage Spell Factory",
+      "kind": "building",
+      "dataId": 63000023,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "rage-spell-factory"
+    },
+    {
+      "name": "Frost Spell Factory",
+      "kind": "building",
+      "dataId": 63000024,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "frost-spell-factory"
+    },
+    {
+      "name": "Cannon",
+      "kind": "building",
+      "dataId": 63000025,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "cannon"
+    },
+    {
+      "name": "Spear Thrower",
+      "kind": "building",
+      "dataId": 63000026,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "spear-thrower"
+    },
+    {
+      "name": "Air Defense",
+      "kind": "building",
+      "dataId": 63000027,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "air-defense"
+    },
+    {
+      "name": "Multi Cannon",
+      "kind": "building",
+      "dataId": 63000028,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "multi-cannon"
+    },
+    {
+      "name": "Bomb Tower",
+      "kind": "building",
+      "dataId": 63000029,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "bomb-tower"
+    },
+    {
+      "name": "Multi Mortar",
+      "kind": "building",
+      "dataId": 63000030,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "multi-mortar"
+    },
+    {
+      "name": "Super Wizard Tower",
+      "kind": "building",
+      "dataId": 63000031,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "super-wizard-tower"
+    },
+    {
+      "name": "Air Bombs",
+      "kind": "building",
+      "dataId": 63000032,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "air-bombs"
+    },
+    {
+      "name": "Rapid Rockets",
+      "kind": "building",
+      "dataId": 63000033,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "rapid-rockets"
+    },
+    {
+      "name": "Crusher",
+      "kind": "building",
+      "dataId": 63000034,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "crusher"
+    },
+    {
+      "name": "Mega Tesla",
+      "kind": "building",
+      "dataId": 63000035,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "mega-tesla"
+    },
+    {
+      "name": "Giant Cannon",
+      "kind": "building",
+      "dataId": 63000036,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "giant-cannon"
+    },
+    {
+      "name": "Rocket Artillery",
+      "kind": "building",
+      "dataId": 63000037,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "rocket-artillery"
+    },
+    {
+      "name": "Inferno Tower",
+      "kind": "building",
+      "dataId": 63000038,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "inferno-tower"
+    },
+    {
+      "name": "Blast Bow",
+      "kind": "building",
+      "dataId": 63000039,
+      "width": 4,
+      "height": 4,
+      "maxLevel": 5,
+      "asset": "blast-bow"
+    },
+    {
+      "name": "Super Giant Post",
+      "kind": "building",
+      "dataId": 63000040,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "super-giant-post"
+    },
+    {
+      "name": "Siege Cart Post",
+      "kind": "building",
+      "dataId": 63000041,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "siege-cart-post"
+    },
+    {
+      "name": "Super Dragon Post",
+      "kind": "building",
+      "dataId": 63000042,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 5,
+      "asset": "super-dragon-post"
+    },
+    {
+      "name": "Small Cabin",
+      "kind": "building",
+      "dataId": 63000043,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 1,
+      "asset": "small-cabin"
+    },
+    {
+      "name": "Small Hut",
+      "kind": "building",
+      "dataId": 63000044,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 1,
+      "asset": "small-hut"
+    },
+    {
+      "name": "Slanted House",
+      "kind": "building",
+      "dataId": 63000045,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 1,
+      "asset": "slanted-house"
+    },
+    {
+      "name": "Thatched Hut",
+      "kind": "building",
+      "dataId": 63000046,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 1,
+      "asset": "thatched-hut"
+    },
+    {
+      "name": "Wooden House",
+      "kind": "building",
+      "dataId": 63000047,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 1,
+      "asset": "wooden-house"
+    },
+    {
+      "name": "Wooden Cabin",
+      "kind": "building",
+      "dataId": 63000048,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 1,
+      "asset": "wooden-cabin"
+    },
+    {
+      "name": "Large House",
+      "kind": "building",
+      "dataId": 63000049,
+      "width": 4,
+      "height": 4,
+      "maxLevel": 1,
+      "asset": "large-house"
+    },
+    {
+      "name": "Large House2",
+      "kind": "building",
+      "dataId": 63000050,
+      "width": 4,
+      "height": 4,
+      "maxLevel": 1,
+      "asset": "large-house2"
+    },
+    {
+      "name": "Mini-Minion Hive",
+      "kind": "building",
+      "dataId": 63000051,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 4,
+      "asset": "mini-minion-hive"
+    },
+    {
+      "name": "Inferno Dragon Barracks",
+      "kind": "building",
+      "dataId": 63000052,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 4,
+      "asset": "inferno-dragon-barracks"
+    },
+    {
+      "name": "Graveyard Spell Factory",
+      "kind": "building",
+      "dataId": 63000053,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 4,
+      "asset": "graveyard-spell-factory"
+    },
+    {
+      "name": "Reflector",
+      "kind": "building",
+      "dataId": 63000054,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 4,
+      "asset": "reflector"
+    },
+    {
+      "name": "Goblin Thrower",
+      "kind": "building",
+      "dataId": 63000055,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 4,
+      "asset": "goblin-thrower"
+    },
+    {
+      "name": "Mega Sparky Barracks",
+      "kind": "building",
+      "dataId": 63000056,
+      "width": 4,
+      "height": 4,
+      "maxLevel": 4,
+      "asset": "mega-sparky-barracks"
+    },
+    {
+      "name": "Super Miner Barracks",
+      "kind": "building",
+      "dataId": 63000057,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 4,
+      "asset": "super-miner-barracks"
+    },
+    {
+      "name": "Endless Haste Spell Factory",
+      "kind": "building",
+      "dataId": 63000058,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 4,
+      "asset": "endless-haste-spell-factory"
+    },
+    {
+      "name": "Goblin Hut",
+      "kind": "building",
+      "dataId": 63000059,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 1,
+      "asset": "goblin-hut"
+    },
+    {
+      "name": "Goblin Post",
+      "kind": "building",
+      "dataId": 63000060,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 1,
+      "asset": "goblin-post"
+    },
+    {
+      "name": "Goblin Hall",
+      "kind": "building",
+      "dataId": 63000061,
+      "width": 3,
+      "height": 3,
+      "maxLevel": 1,
+      "asset": "goblin-hall"
+    }
+  ],
+  "traps": [
+    {
+      "name": "Mine",
+      "kind": "trap",
+      "dataId": 67000000,
+      "width": 1,
+      "height": 1,
+      "maxLevel": 5,
+      "asset": "mine"
+    },
+    {
+      "name": "Mega Mine",
+      "kind": "trap",
+      "dataId": 67000001,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "mega-mine"
+    },
+    {
+      "name": "Log Trap",
+      "kind": "trap",
+      "dataId": 67000002,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 5,
+      "asset": "log-trap"
+    },
+    {
+      "name": "Zap Trap",
+      "kind": "trap",
+      "dataId": 67000003,
+      "width": 1,
+      "height": 1,
+      "maxLevel": 5,
+      "asset": "zap-trap"
+    },
+    {
+      "name": "Spear Trap",
+      "kind": "trap",
+      "dataId": 67000004,
+      "width": 2,
+      "height": 2,
+      "maxLevel": 4,
+      "asset": "spear-trap"
+    }
+  ]
+}
