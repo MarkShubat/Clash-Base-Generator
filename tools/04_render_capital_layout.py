@@ -7,6 +7,8 @@ import copy
 import csv
 import html
 import json
+import re
+import os
 from pathlib import Path
 import urllib.parse
 import urllib.request
@@ -84,7 +86,22 @@ def apply_max_levels(level: dict, buildings: list[dict[str, str]], traps: list[d
     return result
 
 
-def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]], district_cap: int) -> tuple[str, tuple[int, int]]:
+def asset_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def asset_href(asset_root: Path, output_dir: Path, category: str, name: str) -> str:
+    folder = asset_root / category
+    slug = asset_slug(name)
+    for suffix in (".png", ".webp", ".jpg", ".jpeg", ".svg"):
+        candidate = folder / f"{slug}{suffix}"
+        if candidate.is_file():
+            return urllib.parse.quote(Path(os.path.relpath(candidate, output_dir)).as_posix())
+    fallback = folder / "_placeholder.svg"
+    return urllib.parse.quote(Path(os.path.relpath(fallback, output_dir)).as_posix())
+
+
+def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]], district_cap: int, asset_root: Path, output_dir: Path) -> tuple[str, tuple[int, int]]:
     cells = topology["map"]["cells"]
     width, height = topology["map"]["width"], topology["map"]["height"]
     board_w, board_h = width * CELL, height * CELL
@@ -113,29 +130,33 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
         is_wall = name.lower() == "wall" or int(item["data"]) == 63000002
         fill = "#343B42" if is_wall else "#E7EAF0"
         stroke = "#111820" if is_wall else "#244C79"
+        title = f'{html.escape(name)} L{int(item["lvl"])+1} ({w}×{h}) at ({x},{y})'
         parts.append(
             f'<rect x="{px+0.7:g}" y="{py+0.7:g}" width="{w*CELL-1.4:g}" height="{h*CELL-1.4:g}" '
             f'rx="1.5" fill="{fill}" fill-opacity=".92" stroke="{stroke}" stroke-width="1.1">'
-            f'<title>{html.escape(name)} L{int(item["lvl"])+1} ({w}×{h}) at ({x},{y})</title></rect>'
+            f'<title>{title}</title></rect>'
         )
-        if not is_wall and w * h >= 4:
-            label = html.escape(name[:18])
+        if not is_wall:
+            href = asset_href(asset_root, output_dir, "buildings", name)
             parts.append(
-                f'<text x="{px+w*CELL/2:g}" y="{py+h*CELL/2+2:g}" text-anchor="middle" '
-                f'font-family="Arial,sans-serif" font-size="5.8" font-weight="700" fill="#1C2A36">{label}</text>'
+                f'<image href="{href}" x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
+                f'preserveAspectRatio="xMidYMid meet"><title>{title}</title></image>'
             )
 
     for item in level.get("traps", []):
         w, h, name = footprint(traps, int(item["data"]), 67)
         x, y = int(item["x"]), int(item["y"])
         px, py = x0 + x * CELL, y0 + y * CELL
+        title = f'{html.escape(name)} L{int(item["lvl"])+1} ({w}×{h}) at ({x},{y})'
         parts.append(
             f'<rect x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
-            f'rx="3" fill="#D75C43" fill-opacity=".72" stroke="#702D24" stroke-width="1.3" stroke-dasharray="2 1">'
-            f'<title>{html.escape(name)} L{int(item["lvl"])+1} ({w}×{h}) at ({x},{y})</title></rect>'
+            f'rx="3" fill="#D75C43" fill-opacity=".35" stroke="#702D24" stroke-width="1.3" stroke-dasharray="2 1">'
+            f'<title>{title}</title></rect>'
         )
+        href = asset_href(asset_root, output_dir, "traps", name)
         parts.append(
-            f'<circle cx="{px+w*CELL/2:g}" cy="{py+h*CELL/2:g}" r="2.4" fill="#FFF4E8" stroke="#702D24" stroke-width=".7"/>'
+            f'<image href="{href}" x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
+            f'preserveAspectRatio="xMidYMid meet"><title>{title}</title></image>'
         )
 
     zone = [(x, y) for y, row in enumerate(cells) for x, kind in enumerate(row) if kind == "deployment_zone"]
@@ -191,9 +212,10 @@ def main() -> int:
     traps = table_records(logic / "capital_traps.csv", "Level")
     district_cap = DISTRICT_MAX_LEVEL[args.district]
     level = apply_max_levels(source_level, buildings, traps, district_cap)
-    svg, deploy_cell = render(topology, level, buildings, traps, district_cap)
     output = args.output or root / "viz" / f"{args.district}_max_layout.svg"
     output.parent.mkdir(parents=True, exist_ok=True)
+    asset_root = root / "assets/capital"
+    svg, deploy_cell = render(topology, level, buildings, traps, district_cap, asset_root, output.parent)
     output.write_text(svg, encoding="utf-8")
     print(f"Generated: {output}")
     print(f"District max level: {district_cap}")
