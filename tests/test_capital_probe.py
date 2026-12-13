@@ -27,6 +27,8 @@ def test_slots_and_ids(tmp_path):
 
 
 def test_district_max_level_profile():
+    assert probe.UNIT == "Mountain Golem"
+    assert not hasattr(probe, "SQUAD")
     assert probe.DISTRICT_MAX_LEVEL == {
         "capital_peak": 10,
         "barbarian_camp": 5,
