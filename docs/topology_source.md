@@ -19,3 +19,7 @@
 python scripts/extract_topology.py <dump_dir> v18.200.9 "<dump_dir>/ALL_LEVELS/<файл уровня>" <район> district_topologies/<район>_topology.json
 python scripts/generate_topology_svg.py
 ```
+
+## Уровни объектов в экспериментах
+
+Файлы `ALL_LEVELS/starting_<район>.json` используются как источник геометрии и расстановки, но их `lvl: 0` — базовый уровень объектов. В боевых сценариях и визуализациях экспериментальной ветки уровни повышаются отдельно по `capital_buildings.csv`, `capital_traps.csv` и `capital_characters.csv`, с ограничением максимальным уровнем района: Capital Peak 10; Barbarian Camp, Wizard Valley, Balloon Lagoon, Builder's Workshop, Dragon Cliffs и Golem Quarry 5; Skeleton Park и Goblin Mines 4. Для каждого объекта дополнительно соблюдается его собственный максимум из таблицы. Полный профиль и кодирование уровней описаны в `docs/capital_experiment.md`.
