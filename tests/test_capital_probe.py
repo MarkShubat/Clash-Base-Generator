@@ -23,6 +23,21 @@ def test_slots_and_ids(tmp_path):
     table = tmp_path / "t.csv"
     table.write_text('"Name","Level"\n"String","int"\n"A","1"\n"","2"\n"B","1"\n', encoding="utf-8")
     assert probe.read_table(table, 7) == {"A": 7000000, "B": 7000001}
+    assert probe.read_max_levels(table, "Level") == {"A": 2, "B": 1}
+
+
+def test_district_max_level_profile():
+    assert probe.DISTRICT_MAX_LEVEL == {
+        "capital_peak": 10,
+        "barbarian_camp": 5,
+        "wizard_valley": 5,
+        "balloon_lagoon": 5,
+        "builders_workshop": 5,
+        "dragon_cliffs": 5,
+        "golem_quarry": 5,
+        "skeleton_park": 4,
+        "goblin_mines": 4,
+    }
 
 
 def test_document_and_aim():
@@ -32,9 +47,10 @@ def test_document_and_aim():
     assert topology["map"]["cells"][deploy[1] // 512][deploy[0] // 512] == "deployment_zone"
     reference = {"attacker": {"name": "a"}, "level": {"wave_num": 1, "buildings": [1]}}
     level = probe.merged_level(reference["level"], {"buildings": [2]})
-    doc = probe.document(reference, level, [], 100, units=[5])
+    doc = probe.document(reference, level, [], 100, units=[5], unit_upgrade_levels={5: 5})
     assert doc["level"]["buildings"] == [2] and doc["level"]["wave_num"] == 1
     assert doc["attacker"]["units"] == [{"id": 5, "cnt": 2}]
+    assert doc["attacker"]["unit_upgrades"] == [{"id": 5, "cnt": 4}]
 
 
 def test_summarize():
