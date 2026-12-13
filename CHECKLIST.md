@@ -27,7 +27,7 @@
   - [x] (19.32.18, справочно) определить ABI и SHA-256 всех `libg.so` в APK 19.32.18; сравнить ARM64 и x86_64 (см. разделы 9–12 `docs/battle_contract.md`)
   - [x] сравнить нерелятивные relocation symbols; подтвердить Android/Bionic-зависимости
   - [x] зафиксировать решение: ABI пока не выбирать до исследования runtime и загрузочного теста в Android/Bionic-среде
-  - [ ] compatibility spike: адаптировать/проверить минимальный native harness на 19.32.4 без портирования (сначала загрузка таблиц и Home Village reference/no-op)
+  - [x] compatibility spike на 19.32.4: native harness подготовлен, Home Village reference replay и no-deployment control прошли на машине пользователя (2026-12-13)
   - [ ] самим выяснить структуру очереди боя Столицы (без захвата из игры)
   - [ ] установить Capital battle path и передачу persistent-состояния между последовательными атаками на один район
 - [~] 1.3 Источник топологии (`docs/topology_source.md`)
