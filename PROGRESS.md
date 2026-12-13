@@ -68,7 +68,7 @@
 1. Подтвердить локально последние изменения: `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
 2. Перегенерировать `viz/golem_quarry_max_layout.svg`; renderer теперь использует заменяемые изображения из `assets/capital/` вместо белых прямоугольников.
 3. Запустить обновлённый `bash sim/capital_probe.sh --district golem_quarry`: обязательная запись `Mountain Golem Squad` удалена; проба использует character ID 76000027 как диагностическую гипотезу, которую ещё нужно проверить по результату движка.
-4. Полностью инвентаризировать `clash-data` для Golem Quarry DH5, сверить количества и уровни с pinned game tables, затем отдельно искать реальные max-level coordinates / snapshots.
+4. Сверить полный инвентарь Golem Quarry DH5 (252 объекта по внешним данным) с pinned game tables. Проверить, можно ли использовать community DH5 screenshot как временную тестовую раскладку: `docs/clash_data_audit.md` содержит ClashBuilder screenshot/share link и ограничения источника.
 5. По результату пробника определить, появился ли Mountain Golem и изменились ли HP зданий; последовательные атаки не реализуем, пока не подтверждена одна.
 6. Осталось с 2.1: `bash sim/check_env.sh`.
 
