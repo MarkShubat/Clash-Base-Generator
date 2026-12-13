@@ -21,8 +21,8 @@ ANCHOR = "const char *name = native_chars(&entry->path);\n"
 DUMP_LINE = '        fprintf(stderr, "SLOT %d %d %s\\n", entry->slot, entry->kind, name);\n'
 PLACE_ATTACKER, CAST_SPELL = 7962, 7495
 END_TICK = 600
-# Имена из дампа v18.200.9; если в 19.32.4 их нет, скрипт скажет об этом.
-SQUAD, UNIT, SPELL = "Super Barbarian Squad", "Super Barbarian", "Capital Lightning"
+# Mountain Golem ищется в таблицах именно того runtime, на котором идёт проба.
+SQUAD, UNIT, SPELL = "Mountain Golem Squad", "Mountain Golem", "Capital Lightning"
 
 
 def patch_source(text):
@@ -181,10 +181,15 @@ def main():
               if (logic / f"{name}.csv").is_file()}
     characters, spells = tables["capital_characters"], tables.get("capital_spells", {})
     names = {data: name for table in tables.values() for name, data in table.items()}
+    golem_candidates = {name: data for name, data in characters.items()
+                        if "mountain" in name.lower() and "golem" in name.lower()}
     ids = {SQUAD: characters.get(SQUAD), UNIT: characters.get(UNIT), SPELL: spells.get(SPELL)}
     unknown = sorted({item["data"] for key in ("buildings", "traps") for item in district.get(key, [])
                       if item["data"] not in names})
+    print("Mountain Golem candidates:", golem_candidates or "нет в capital_characters")
     print("ID:", ids, "| неизвестных объектов района:", len(unknown))
+    if not ids[SQUAD] or not ids[UNIT]:
+        raise SystemExit("В capital_characters не найдены точные записи Mountain Golem Squad / Mountain Golem; см. candidates выше")
 
     reference = json.loads((engine / "examples/reference-19.32.4/attack.json").read_bytes())
     deploy, target = aim(topology, district["buildings"])
@@ -212,10 +217,11 @@ def main():
             level = candidate
     if level is None:
         raise SystemExit("Уровень Столицы не загрузился ни в одном варианте")
-    for label, name in (("отряд", SQUAD), ("одиночный юнит", UNIT)):
-        if ids[name]:
-            doc = document(reference, level, [command(PLACE_ATTACKER, ids[name], *deploy)], END_TICK, units=[ids[name]])
-            probe(label, doc, ticks, actor_ticks)
+    # Один вызов команды высадки — один Mountain Golem; cnt=2 оставляет резерв,
+    # чтобы движок не завершил бой сразу после исчерпания доступных команд.
+    doc = document(reference, level, [command(PLACE_ATTACKER, ids[SQUAD], *deploy)],
+                    END_TICK, units=[ids[SQUAD]])
+    probe("Mountain Golem (одна высадка)", doc, ticks, actor_ticks)
     if ids[SPELL]:
         doc = document(reference, level, [command(CAST_SPELL, ids[SPELL], *target)], END_TICK, spells=[ids[SPELL]])
         probe("заклинание", doc, ticks)
