@@ -66,12 +66,17 @@
 
 ## Следующий шаг
 
-1. Подтвердить локально последние изменения: `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
-2. Перегенерировать `viz/golem_quarry_max_layout.svg`; renderer теперь встраивает изображения из `assets/capital/` непосредственно в SVG. Проверить, что SVG открывается с иконками даже отдельно от репозитория.
-3. Запустить обновлённый `bash sim/capital_probe.sh --district golem_quarry`: обязательная запись `Mountain Golem Squad` удалена; проба использует character ID 76000027 как диагностическую гипотезу, которую ещё нужно проверить по результату движка.
-4. Сверить полный инвентарь Golem Quarry DH5 (252 объекта по внешним данным) с pinned game tables. Текущий SVG — 83 building entries + 5 traps из стартового JSON; 164 объекта по внешнему инвентарю пока не размещены. Проверить community DH5 screenshot как временную тестовую раскладку: `docs/clash_data_audit.md` содержит ClashBuilder screenshot/share link и ограничения источника.
-5. По результату пробника определить, появился ли Mountain Golem и изменились ли HP зданий; последовательные атаки не реализуем, пока не подтверждена одна.
-6. Осталось с 2.1: `bash sim/check_env.sh`.
+Текущий активный подэтап в отдельной ветке `capital-layout-editor` — локальное тестирование редактора до подключения к симуляции:
+
+1. Выполнить `git pull --ff-only origin capital-layout-editor`.
+2. Установить зависимости при необходимости: `python -m pip install -r requirements-layout-editor.txt`.
+3. Запустить `python -m http.server 8000` из корня репозитория и открыть `http://localhost:8000/web/layout-editor/`.
+4. Проверить все девять районов: загрузку топологии, отображение каталога и SVG, поиск, drag/drop и click-to-place, перемещение, поворот, удаление, undo/clear.
+5. Проверить запреты размещения: за границами карты, на deployment zone, воде/скалах/руинах, с выходом footprint за допустимую траву и с перекрытием других объектов.
+6. Проверить import/export: экспортировать JSON, импортировать его обратно, убедиться, что здания/ловушки сохранились, а препятствия/руины/декорации исходного уровня не потерялись. Если загрузка source level не удалась, зафиксировать warning и не считать файл полноценным simulator input.
+7. Прислать результаты и ошибки; затем добавить автоматические browser/logic tests и только после этого проверить hand-off экспортированного JSON в симулятор.
+
+Параллельная ветка `capital-engine-experiments` остаётся отдельной: после теста редактора вернуться к пробе `sim/capital_probe.sh` и исследованию Capital battle path. Результат Home Village reference replay не считать доказательством Capital combat.
 
 ## Блокеры / неизвестное
 
@@ -85,10 +90,14 @@
 
 ## Web layout editor (experimental branch)
 
-- Created isolated branch `capital-layout-editor` from `capital-engine-experiments`.
-- Added a static browser-based editor for all nine 50×50 district topologies.
-- Catalog generator covers all 62 building records and 5 trap records from pinned v18.200.9 tables; obstacles are excluded.
-- Placement validation: map bounds, buildable grass only, deployment-zone exclusion and no footprint overlaps.
-- Export preserves source level obstacles/ruins/decorations when the pinned source JSON can be fetched, replacing only buildings/traps.
-- SVG placeholder generator preserves existing user artwork and fills missing object assets.
-- MVP awaits local browser testing and end-to-end simulation hand-off verification.
+- Isolated branch: `capital-layout-editor`, based on `capital-engine-experiments`.
+- Latest asset upload: `7be4ddf` (`Add traced Clan Capital sprite assets`).
+- Static browser editor implemented for all nine 50×50 district topologies.
+- Catalog: 62 buildings + 5 traps from pinned v18.200.9 logic tables; obstacles are excluded from the palette.
+- Placement checks cover map bounds, complete footprints on buildable grass, deployment-zone exclusion and object overlap.
+- Editor operations implemented: palette search, drag/drop, click-to-place, move, rotate, delete, undo, clear, import JSON and export JSON.
+- Export replaces only `buildings[]` and `traps[]` in the district source level JSON; obstacles, ruins/compounds and decorations are retained when the pinned source JSON is available. If it cannot be loaded, the editor warns that the export is incomplete.
+- Asset catalog has an SVG for every one of the 67 catalog objects. 64 are traced game artwork; three unresolved source images remain labeled placeholders: Player House, Large House and Large House2.
+- The repository contains 70 SVG files (67 per-object files, two generic fallback placeholders and one unused legacy `hidden-mega-tesla.svg`; the active catalog uses `mega-tesla.svg`). The `assets/capital/` tree is 5,910,133 bytes (~5.64 MiB).
+- Generator pins both logic tables and upstream image source commits; it preserves hand-authored SVGs by default.
+- Not yet verified: local browser behavior, complete import/export roundtrip, and whether exported layouts are accepted by the battle harness. MVP placement checks do not yet enforce district unlocks or object-count limits.
