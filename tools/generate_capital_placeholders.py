@@ -113,7 +113,12 @@ def is_replaceable_placeholder(path):
     if not path.exists():
         return True
     content = path.read_text(encoding="utf-8", errors="ignore").lower()
-    return "placeholder" in content or "replace art" in content
+    return (
+        "placeholder" in content
+        or "replace art" in content
+        or 'fill="#18251c"' in content
+        or "m22 93l64 25l106 93z" in content
+    )
 
 def trace_png(png_bytes, destination, temp_dir):
     source = temp_dir / "source.png"
