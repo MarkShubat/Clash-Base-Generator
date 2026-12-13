@@ -23,7 +23,9 @@
 - [~] 1.2A Контракт боевого движка (`docs/battle_contract.md`)
   - [x] исследовательская структура и границы A/B/C описаны
   - [x] изучен внешний reference adapter для Home Village 19.32.4; результаты помечены как ориентир, не как контракт Clan Capital
-  - [x] проведён аудит `NathanNT/clash-battle-engine`; harness пригоден как архитектурная основа, Capital combat не подтверждён (`docs/open_source_engine_audit.md`)
+  - [x] первоначальный аудит upstream зафиксирован; его вывод о неподтверждённом Capital относится к старому HEAD 383138d
+  - [x] автор upstream добавил Capital/Builder Base native flow; форк MarkShubat/clash-battle-engine fast-forward до 6f16943
+  - [~] локально подтвердить Capital runtime path через bash sim/test_capital_engine.sh
   - [x] (19.32.18, справочно) определить ABI и SHA-256 всех `libg.so` в APK 19.32.18; сравнить ARM64 и x86_64 (см. разделы 9–12 `docs/battle_contract.md`)
   - [x] сравнить нерелятивные relocation symbols; подтвердить Android/Bionic-зависимости
   - [x] зафиксировать решение: ABI пока не выбирать до исследования runtime и загрузочного теста в Android/Bionic-среде
@@ -47,10 +49,12 @@
 
 ## Этап 2. Оригинальный движок headless
 - [~] 2.0 Спайк осуществимости Clan Capital (решает судьбу этапа)
-  - [x] формат очереди `cmd` и вход `level` разобраны по коду upstream (`docs/spike_report.md`)
-  - [x] пробный бой `sim/capital_probe.sh` написан, тесты без libg.so
-  - [ ] запуск на libg.so 19.32.4
-  - [ ] эталонный бой Столицы и замер боёв/сек
+  - [x] формат очереди cmd и вход level разобраны по коду upstream (docs/spike_report.md)
+  - [x] upstream добавил native_trial.py, Capital district loader, troop/spell order compiler и resume_district()
+  - [x] upstream добавил test_native_trial.py для 45 каталоговых layouts, army cards, spell carry и multi-wave damage
+  - [x] локальный wrapper sim/test_capital_engine.sh добавлен в проект
+  - [ ] прогнать upstream Capital/Builder Base acceptance suite на libg.so 19.32.4
+  - [ ] проверить наш DH5 layout, одну атаку и последовательный перенос повреждений
 - [~] 2.1 Окружение запуска
   - [x] скрипты `sim/`: проверка, установка, экспорт userland, запуск эталонного боя
   - [ ] `sim/check_env.sh`: полный отчёт окружения ещё не запускался

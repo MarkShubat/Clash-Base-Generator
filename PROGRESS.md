@@ -8,7 +8,7 @@
 
 ## Текущий этап
 
-Этап 2.0 (спайк Clan Capital): пробный бой `sim/capital_probe.sh` подготовлен, на настоящей `libg.so` ещё не запускался. Эксперименты продолжаются в ветке `capital-engine-experiments`, созданной от `capital-probe-current`; Mountain Golem — первый тестовый юнит, не отдельная ветка. Добавлены визуализатор и боевой пробник с максимальными уровнями всех объектов; уровни районов: Capital Peak 10, остальные 5, кроме Skeleton Park и Goblin Mines (4). Геометрию Golem Quarry уровня 1 пользователь сверил с игрой — совпадение полное. План — `docs/capital_experiment.md`; разбор исходного спайка — `docs/spike_report.md`.
+Этап 2.0 (спайк Clan Capital): upstream автор добавил нативный Capital/Builder Base battle path в NathanNT/clash-battle-engine; наш fork MarkShubat/clash-battle-engine fast-forward обновлён до 6f169432dece3418b4b1c2862ca298cb229bd646 (2026-12-13). Код и acceptance tests найдены; локальный прогон Capital suite на нашей машине ещё предстоит. Наш sim/test_capital_engine.sh запускает upstream test_native_trial.py через соседний checkout движка. Mountain Golem probe остаётся отдельной диагностикой. План — docs/capital_experiment.md и новый docs/capital_engine_bridge.md.
 
 Окружение 2.1 проверено: эталонный Home Village replay воспроизводится.
 
@@ -33,7 +33,8 @@
 
 - Подтверждена работоспособность Android/Bionic runtime setup и upstream native replay harness на целевой сборке 19.32.4.
 - Подтверждён эталонный бой **Home Village**: 3 звезды, 100%, finalTick 1316.
-- Это не доказывает поддержку Clan Capital. Capital battle path, входной контракт Столицы и persistent state между последовательными атаками всё ещё неизвестны.
+- В upstream native_trial.py теперь присутствует отдельный Capital/Builder Base path: сборка district board, Capital roster и orders; replay_document.c загружает capital_district и district HP; resume_district() восстанавливает состояние района для следующей атаки.
+- Upstream добавил test_native_trial.py с проверками 45 каталоговых раскладок, deployable cards, spell carry, damage resume и нескольких волн. Это подтверждает наличие реализации и тестового контракта в коде, но не прохождение тестов на нашей машине.
 - Успех эталонного replay — контрольная точка для среды и общего harness, не завершение feasibility spike 2.0.
 
 ## Что есть в проекте
@@ -43,7 +44,7 @@
 - SVG renderer uses replaceable sprites under `assets/capital/buildings/` and `assets/capital/traps/`; the images are now embedded as data URIs so generated SVGs are self-contained. See `assets/capital/README.md`.
 - Added placeholders for Rocket Artillery, Small Hut and the runtime-table name `Mega Tesla` (the clash-data record calls it Hidden Mega Tesla).
 - External Clan Capital inventory source audited in `docs/clash_data_audit.md`; it provides per-District-Hall building/trap counts and level gates, but no placement coordinates.
-- Аудит upstream: `docs/open_source_engine_audit.md`. В проверенной версии `NathanNT/clash-battle-engine` готовый Capital combat flow не обнаружен и не опровергнут.
+- Аудит upstream: `docs/open_source_engine_audit.md`. Первоначальный вывод «Capital flow не обнаружен» относился к HEAD 383138d от 11 декабря и теперь исторический; обновление автора 6f16943 добавило Capital/Builder Base native flow.
 - Контракт исследования: `docs/battle_contract.md`; отдельно рассматриваются серверные данные, runtime-структуры и результаты движка.
 - Старый APK 19.32.18 — только справочный. Не смешивать его бинарники/таблицы с комплектом 19.32.4.
 
@@ -66,18 +67,18 @@
 
 ## Следующий шаг
 
-1. Подтвердить локально последние изменения: `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
-2. Перегенерировать `viz/golem_quarry_max_layout.svg`; renderer теперь встраивает изображения из `assets/capital/` непосредственно в SVG. Проверить, что SVG открывается с иконками даже отдельно от репозитория.
-3. Запустить обновлённый `bash sim/capital_probe.sh --district golem_quarry`: обязательная запись `Mountain Golem Squad` удалена; проба использует character ID 76000027 как диагностическую гипотезу, которую ещё нужно проверить по результату движка.
-4. Сверить полный инвентарь Golem Quarry DH5 (252 объекта по внешним данным) с pinned game tables. Текущий SVG — 83 building entries + 5 traps из стартового JSON; 164 объекта по внешнему инвентарю пока не размещены. Проверить community DH5 screenshot как временную тестовую раскладку: `docs/clash_data_audit.md` содержит ClashBuilder screenshot/share link и ограничения источника.
-5. По результату пробника определить, появился ли Mountain Golem и изменились ли HP зданий; последовательные атаки не реализуем, пока не подтверждена одна.
-6. Осталось с 2.1: `bash sim/check_env.sh`.
+1. Убедиться, что локальный sibling checkout ../clash-battle-engine обновлён до 6f16943 (git pull --ff-only origin main).
+2. После уже выполненного sim/verify.sh запустить bash sim/test_capital_engine.sh; это первый реальный acceptance test Capital/Builder Base на нашей libg.so.
+3. Разобрать полный результат upstream suite; если тесты проходят, собрать наш Golem Quarry DH5 layout в формате native_trial.layout() и проверить одну атаку.
+4. Проверить resume_district() на двух последовательных атаках и отдельно проверить остаточный HP/уничтоженные здания/ловушки.
+5. Только после проверки upstream flow адаптировать наш capital_probe.sh/генератор армии к подтверждённому контракту; не переносить старые гипотезы о Mountain Golem без сверки с registry.
+6. Остальные независимые задачи: inventory DH5 vs pinned tables и bash sim/check_env.sh.
 
 ## Блокеры / неизвестное
 
-- Принимает ли движок район и очередь Столицы — покажет `capital_probe.sh`.
-- Что переносится между атаками и как это сериализуется.
-- Локальный HEAD форка `clash-battle-engine` не зафиксирован.
+- Реальный результат Capital/Builder Base acceptance suite на локальном runtime ещё не получен.
+- Требуется проверить, что подготовленные local database/bundle соответствуют pinned 19.32.4 и новому worker.
+- После первого успешного Capital run отдельно подтвердить корректность damage persistence и Raid Weekend semantics.
 
 ## Notes
 - `district_topologies/turned_90/` — старые файлы, не используются.
