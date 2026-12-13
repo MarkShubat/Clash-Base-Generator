@@ -27,7 +27,7 @@ DISTRICT_MAX_LEVEL = {
     "golem_quarry": 5, "skeleton_park": 4, "goblin_mines": 4,
 }
 # Mountain Golem ищется в таблицах именно того runtime, на котором идёт проба.
-SQUAD, UNIT, SPELL = "Mountain Golem Squad", "Mountain Golem", "Capital Lightning"
+UNIT, SPELL = "Mountain Golem", "Capital Lightning"
 
 
 def patch_source(text):
@@ -219,14 +219,14 @@ def main():
     names = {data: name for table in tables.values() for name, data in table.items()}
     golem_candidates = {name: data for name, data in characters.items()
                         if "mountain" in name.lower() and "golem" in name.lower()}
-    ids = {SQUAD: characters.get(SQUAD), UNIT: characters.get(UNIT), SPELL: spells.get(SPELL)}
+    ids = {UNIT: characters.get(UNIT), SPELL: spells.get(SPELL)}
     unknown = sorted({item["data"] for key in ("buildings", "traps") for item in district.get(key, [])
                       if item["data"] not in names})
     print("Район:", args.district, "| максимальный уровень:", district_cap)
     print("Mountain Golem candidates:", golem_candidates or "нет в capital_characters")
     print("ID:", ids, "| неизвестных объектов района:", len(unknown))
-    if not ids[SQUAD] or not ids[UNIT]:
-        raise SystemExit("В capital_characters не найдены точные записи Mountain Golem Squad / Mountain Golem; см. candidates выше")
+    if not ids[UNIT]:
+        raise SystemExit("В capital_characters не найдена запись Mountain Golem; см. candidates выше")
 
     building_max = read_max_levels(logic / "capital_buildings.csv", "BuildingLevel")
     trap_max = read_max_levels(logic / "capital_traps.csv", "Level")
@@ -234,12 +234,9 @@ def main():
     spell_max = read_max_levels(logic / "capital_spells.csv", "Level") if (logic / "capital_spells.csv").is_file() else {}
     apply_object_max_levels(district.get("buildings", []), 63, building_max, names, district_cap, "building")
     apply_object_max_levels(district.get("traps", []), 67, trap_max, names, district_cap, "trap")
-    if SQUAD not in character_max or UNIT not in character_max:
-        raise SystemExit("В capital_characters не найдены уровни Mountain Golem Squad / Mountain Golem")
-    golem_level = min(character_max[SQUAD], district_cap)
-    golem_character_level = min(character_max[UNIT], district_cap)
-    if golem_level != golem_character_level:
-        raise SystemExit(f"Mountain Golem Squad/character levels differ: {golem_level}/{golem_character_level}")
+    if UNIT not in character_max:
+        raise SystemExit("В capital_characters не найдены уровни Mountain Golem")
+    golem_level = min(character_max[UNIT], district_cap)
     print("Mountain Golem level:", golem_level, "| unit_upgrades cnt:", golem_level - 1)
 
     reference = json.loads((engine / "examples/reference-19.32.4/attack.json").read_bytes())
@@ -275,10 +272,10 @@ def main():
             level = candidate
     if level is None:
         raise SystemExit("Уровень Столицы не загрузился ни в одном варианте")
-    # Один вызов команды высадки — один Mountain Golem; cnt=2 оставляет резерв,
-    # чтобы движок не завершил бой сразу после исчерпания доступных команд.
-    doc = document(reference, level, [command(PLACE_ATTACKER, ids[SQUAD], *deploy)],
-                    END_TICK, units=[ids[SQUAD]], unit_upgrade_levels={ids[SQUAD]: golem_level})
+    # clash-data models Mountain Golem as a standalone troop (no Squad row exists).
+    # Using the character ID here is a diagnostic hypothesis for PLACE_ATTACKER.
+    doc = document(reference, level, [command(PLACE_ATTACKER, ids[UNIT], *deploy)],
+                    END_TICK, units=[ids[UNIT]], unit_upgrade_levels={ids[UNIT]: golem_level})
     probe("Mountain Golem (одна высадка)", doc, ticks, actor_ticks)
     if ids[SPELL]:
         spell_level = min(spell_max.get(SPELL, 1), district_cap)
