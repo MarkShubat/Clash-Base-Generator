@@ -27,11 +27,14 @@ Every `DeployArea*` rectangle in `capital_districts.csv` is expanded by `CAPITAL
 
 ## Web layout editor
 
-Generate the full object catalog and missing SVG placeholders, then start a local static server from the repository root:
+Install the image conversion dependencies, generate the object catalog and trace the Capital PNG artwork into SVG assets, then start a local static server from the repository root:
 
 ```bash
+python -m pip install -r requirements-layout-editor.txt
 python tools/generate_capital_placeholders.py
 python -m http.server 8000
 ```
 
 Open [http://localhost:8000/web/layout-editor/](http://localhost:8000/web/layout-editor/). The editor supports all nine district topologies, drag-and-drop placement, footprint validation, rotation, undo, import and game-style JSON export. Details: [docs/layout_editor.md](docs/layout_editor.md).
+
+The asset generator uses PNG artwork from [chiefpansancolt/clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data), pinned to a source commit. Marked placeholders are replaced; hand-authored SVGs are preserved unless `--force` is passed.
