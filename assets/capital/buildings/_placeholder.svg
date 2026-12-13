@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Replace with a Clan Capital building sprite</title>
+  <rect x="5" y="5" width="118" height="118" rx="12" fill="#d9e0d2" stroke="#71806b" stroke-width="4" stroke-dasharray="7 5"/>
+  <path d="M25 57 64 25 103 57V103H25Z" fill="#9a7652" stroke="#5b4735" stroke-width="4"/>
+  <path d="M17 59 64 19 111 59" fill="none" stroke="#5b4735" stroke-width="8" stroke-linejoin="round"/>
+  <rect x="52" y="72" width="24" height="31" rx="3" fill="#d8c6a5" stroke="#5b4735" stroke-width="3"/>
+  <text x="64" y="116" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" font-weight="700" fill="#26352b">ADD ART</text>
+</svg>
