@@ -68,3 +68,19 @@ The bundled **Open DH5 example** loads the upstream author's Golem Quarry DH5 pl
 The export intentionally omits obstacles and decorative state. It contains only the district board needed by the generator. The 50×50 terrain topology is not serialized: the native engine resolves the district terrain from `board.id` and its own pinned game database. It is a `layout()` input fragment, not a complete `simulate()` request: the army and attack orders are supplied by the battle-generation stage. Levels are always the effective maximum for the selected district (`min(catalogue max, district cap)`). The original game-style export remains available separately.
 
 The upstream example is attributed to [NathanNT/clash-battle-engine](https://github.com/NathanNT/clash-battle-engine/blob/main/tools/village-viewer/web/public-plans.json) and its source page: https://clancapitalbases.com/capital-hall-10/golem-quarry-level5/golemquarry5-base1/. It is a reconstructed public layout, not an attack recording.
+
+
+## Golem Quarry DH5 fixture archive
+
+All variants of the author's Golem Quarry DH5 plan live together under
+`web/layout-editor/examples/golem_quarry_dh5/`:
+
+- `invalid/golem_quarry_dh5.json` — untouched upstream author reconstruction. Keep its known 4 terrain-conflicting placements (11 footprint cells) as a negative fixture; never repair this source file in place.
+- `render/` — game-style level JSON exported by **Export game JSON**, used as input for the Python layout renderer. Store the generated `golem_quarry_render_layout.json` here after saving it from the browser.
+- `engine/` — `kind: capital` board fragment exported by **Export engine layout**, consumed by `native_trial.layout()`. Store `golem_quarry_native_layout.json` here.
+
+The editor's browser download dialog cannot choose a repository path itself: save each export into its matching folder. Export filenames are now distinct: `<district>_render_layout.json` and `<district>_native_layout.json`.
+
+## Trap direction coordinate contract
+
+The map SVG is rotated 90° clockwise for display while placement coordinates remain in source coordinates. Log Trap mode values in imported JSON and exported files are source-coordinate directions. Inside the editor, the four directions are represented in display coordinates: source `se → sw`, `sw → nw`, `nw → ne`, `ne → se`. Import applies this clockwise transform; both game JSON and native engine exports apply the inverse transform. The direction glyph is counter-rotated inside the rotated SVG group so it remains legible and reflects the editor's displayed direction. Mine and Mega Mine `ground/air` modes are invariant and are not transformed.
