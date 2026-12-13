@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Log Trap sprite placeholder</title>
+  <rect x="5" y="5" width="118" height="118" rx="12" fill="#f2d5c9" stroke="#a64b37" stroke-width="4" stroke-dasharray="7 5"/>
+  <path d="M64 20 108 64 64 108 20 64Z" fill="#c96d4f" stroke="#733b2c" stroke-width="5"/>
+  <circle cx="64" cy="64" r="18" fill="#f8e9dc" stroke="#733b2c" stroke-width="4"/>
+  <path d="M64 35V49M64 79V93M35 64H49M79 64H93" stroke="#733b2c" stroke-width="5" stroke-linecap="round"/>
+  <text x="64" y="117" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="700" fill="#542d24">Log Trap</text>
+</svg>
