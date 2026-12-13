@@ -55,6 +55,7 @@
   - [x] upstream добавил test_native_trial.py для 45 каталоговых layouts, army cards, spell carry и multi-wave damage
   - [x] локальный wrapper sim/test_capital_engine.sh добавлен в проект
   - [x] прогнать upstream Capital/Builder Base acceptance suite на libg.so 19.32.4 (9/9 passed, 2026-12-13)
+  - [x] сохранить в проекте 30 авторских Capital layout examples с районами, уровнями и source URLs; включая Golem Quarry DH5
   - [ ] проверить наш DH5 layout, одну атаку и последовательный перенос повреждений
 - [~] 2.1 Окружение запуска
   - [x] скрипты `sim/`: проверка, установка, экспорт userland, запуск эталонного боя

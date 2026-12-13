@@ -56,6 +56,12 @@ OK
 
 Это подтверждает upstream Capital/Builder Base trial fixtures и проверяемые ими механизмы на локальном runtime. Наш Golem Quarry DH5 layout и end-to-end последовательность двух Raid Weekend атак через `resume_district()` остаются следующими отдельными проверками.
 
+## Авторские примеры расстановок
+
+В `examples/capital/public-plans.json` сохранены 30 Capital-планов из upstream `tools/village-viewer/web/public-plans.json` (снимок 2026-12-13). Сопутствующий `examples/capital/README.md` описывает формат, происхождение и ограничения. В частности, `Golem Quarry 5 - 1` относится к `GolemQuarryDistrict`, DH5; исходная публичная страница: https://clancapitalbases.com/capital-hall-10/golem-quarry-level5/golemquarry5-base1/.
+
+Это реконструкции расстановок из публичных источников, а не реальные replay/attack logs. Они полезны как board fixtures, но не заменяют проверку нашей базы и не должны напрямую передаваться в `native_trial.simulate()` без адаптации к его board/catalogue contract.
+
 ## Interpretation
 
 - A passing suite demonstrates that the updated native bridge accepts the upstream Capital/Builder Base trial fixtures in the prepared local 19.32.4 runtime.

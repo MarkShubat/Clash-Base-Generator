@@ -39,6 +39,12 @@
 - Это подтверждает работу upstream Capital/Builder Base trial path на подготовленном локальном runtime 19.32.4. Это ещё не проверка нашего DH5 layout и не полноценная проверка `resume_district()` в двух последовательных атаках Raid Weekend.
 - Успех Home Village replay и Capital acceptance suite подтверждают базовую среду и upstream bridge fixtures, но не завершение всей feasibility работы 2.0.
 
+## Примеры районов от автора движка
+
+- В `examples/capital/public-plans.json` сохранены все 30 Clan Capital layouts из публичной галереи upstream (снимок `tools/village-viewer/web/public-plans.json`, 2026-12-13).
+- Для ближайшего теста есть `Golem Quarry 5 - 1` (`GolemQuarryDistrict`, DH5), источник: https://clancapitalbases.com/capital-hall-10/golem-quarry-level5/golemquarry5-base1/.
+- Это восстановленные из публичных layout-источников примеры, а не реальные attack recordings. Перед тестом сверить состав и геометрию; преобразовать editor project в board contract `native_trial.simulate()`.
+
 ## Что есть в проекте
 
 - Топология и начальная зона высадки всех 9 районов, подтверждены пользователем; источник — дамп v18.200.9, `docs/topology_source.md`.
