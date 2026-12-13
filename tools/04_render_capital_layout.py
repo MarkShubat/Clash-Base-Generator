@@ -34,7 +34,7 @@ def table_records(path: Path) -> list[dict[str, str]]:
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.DictReader(stream))
     records = []
-    for row in rows[2:]:
+    for row in rows[1:]:
         if row.get("Name"):
             records.append(row)
     return records
