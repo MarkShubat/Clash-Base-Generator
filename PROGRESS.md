@@ -40,7 +40,8 @@
 
 - Топология и начальная зона высадки всех 9 районов, подтверждены пользователем; источник — дамп v18.200.9, `docs/topology_source.md`.
 - Инструменты APK: `tools/00_check_apk.py`, `01_inventory.py`, `02_classify.py`.
-- SVG renderer uses replaceable sprites under `assets/capital/buildings/` and `assets/capital/traps/`; see `assets/capital/README.md`.
+- SVG renderer uses replaceable sprites under `assets/capital/buildings/` and `assets/capital/traps/`; the images are now embedded as data URIs so generated SVGs are self-contained. See `assets/capital/README.md`.
+- Added placeholders for Rocket Artillery, Small Hut and the runtime-table name `Mega Tesla` (the clash-data record calls it Hidden Mega Tesla).
 - External Clan Capital inventory source audited in `docs/clash_data_audit.md`; it provides per-District-Hall building/trap counts and level gates, but no placement coordinates.
 - Аудит upstream: `docs/open_source_engine_audit.md`. В проверенной версии `NathanNT/clash-battle-engine` готовый Capital combat flow не обнаружен и не опровергнут.
 - Контракт исследования: `docs/battle_contract.md`; отдельно рассматриваются серверные данные, runtime-структуры и результаты движка.
@@ -66,9 +67,9 @@
 ## Следующий шаг
 
 1. Подтвердить локально последние изменения: `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
-2. Перегенерировать `viz/golem_quarry_max_layout.svg`; renderer теперь использует заменяемые изображения из `assets/capital/` вместо белых прямоугольников.
+2. Перегенерировать `viz/golem_quarry_max_layout.svg`; renderer теперь встраивает изображения из `assets/capital/` непосредственно в SVG. Проверить, что SVG открывается с иконками даже отдельно от репозитория.
 3. Запустить обновлённый `bash sim/capital_probe.sh --district golem_quarry`: обязательная запись `Mountain Golem Squad` удалена; проба использует character ID 76000027 как диагностическую гипотезу, которую ещё нужно проверить по результату движка.
-4. Сверить полный инвентарь Golem Quarry DH5 (252 объекта по внешним данным) с pinned game tables. Проверить, можно ли использовать community DH5 screenshot как временную тестовую раскладку: `docs/clash_data_audit.md` содержит ClashBuilder screenshot/share link и ограничения источника.
+4. Сверить полный инвентарь Golem Quarry DH5 (252 объекта по внешним данным) с pinned game tables. Текущий SVG — 83 building entries + 5 traps из стартового JSON; 164 объекта по внешнему инвентарю пока не размещены. Проверить community DH5 screenshot как временную тестовую раскладку: `docs/clash_data_audit.md` содержит ClashBuilder screenshot/share link и ограничения источника.
 5. По результату пробника определить, появился ли Mountain Golem и изменились ли HP зданий; последовательные атаки не реализуем, пока не подтверждена одна.
 6. Осталось с 2.1: `bash sim/check_env.sh`.
 
