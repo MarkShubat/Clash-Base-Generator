@@ -32,6 +32,19 @@ TRACE_CONFIG = vtracer.Config(
     path_precision=2,
 )
 
+# The logic-table display names do not always match the image repository slugs.
+# These aliases were checked against the pinned source repository tree.
+SOURCE_ALIASES = {
+    "Flying Fortress Barracks": ["army-buildings/barracks/flying-fortress-yard"],
+    "Super PEKKA Barracks": ["army-buildings/barracks/power-pekka-barracks"],
+    "Hog Rider Barracks": ["army-buildings/barracks/hog-raider-barracks"],
+    "Mountain Golem Barracks": ["army-buildings/barracks/mountain-golem-quarry"],
+    "Mega Tesla": ["defenses/hidden-mega-tesla"],
+    "Siege Cart Post": ["defenses/raid-cart-post"],
+    "Mega Sparky Barracks": ["army-buildings/barracks/mega-sparky-workshop"],
+    "Goblin Post": ["other/houses/goblin-outpost"],
+}
+
 def records(filename, level_col, class_id, kind):
     path = ROOT / "data/interim/layout_logic_v18.200.9" / filename
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -65,8 +78,11 @@ def source_directories(obj):
     slug = obj["asset"]
     if obj["kind"] == "trap":
         return [f"traps/{slug}"]
-    # The source repository separates Capital objects by their visual family.
-    return [
+
+    # Prefer verified aliases where the logic-table name differs from the
+    # source repository's visual asset slug, then retain generic slug lookup.
+    directories = list(SOURCE_ALIASES.get(obj["name"], []))
+    directories.extend([
         f"defenses/{slug}",
         f"army-buildings/barracks/{slug}",
         f"army-buildings/spell-factories/{slug}",
@@ -76,7 +92,8 @@ def source_directories(obj):
         f"other/houses/{slug}",
         f"other/{slug}",
         f"walls/{slug}",
-    ]
+    ])
+    return list(dict.fromkeys(directories))
 
 def download_source_image(obj):
     for directory in source_directories(obj):
