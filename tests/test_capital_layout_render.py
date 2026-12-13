@@ -74,9 +74,20 @@ def test_render_marks_deployment_and_max_levels(tmp_path):
     }
     building_rows = [{"Name": "Capital Hall", "Width": "2", "Height": "2", "_max_level": "10"}]
     trap_rows = [{"Name": "Mine", "Width": "1", "Height": "1", "_max_level": "5"}]
-    svg, deploy = layout.render(topology, level, building_rows, trap_rows, 5, tmp_path / "assets/capital", tmp_path)
+    asset_root = tmp_path / "assets/capital"
+    (asset_root / "buildings").mkdir(parents=True)
+    (asset_root / "traps").mkdir(parents=True)
+    (asset_root / "buildings/_placeholder.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><rect width="8" height="8"/></svg>',
+        encoding="utf-8",
+    )
+    (asset_root / "traps/_placeholder.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><circle cx="4" cy="4" r="3"/></svg>',
+        encoding="utf-8",
+    )
+    svg, deploy = layout.render(topology, level, building_rows, trap_rows, 5, asset_root, tmp_path)
     assert deploy == (1, 0)
     assert "Capital Hall L5" in svg and "Mine L5" in svg
     assert "Selected valid deployment cell (1,0)" in svg
-    assert "assets/capital/buildings/_placeholder.svg" in svg
-    assert "assets/capital/traps/_placeholder.svg" in svg
+    assert 'href="data:image/svg+xml;base64,' in svg
+    assert "../assets/capital/" not in svg
