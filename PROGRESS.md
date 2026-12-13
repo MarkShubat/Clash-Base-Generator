@@ -68,17 +68,17 @@ Golem Quarry DH5 авторский пример разобран: 214 placement
 
 ## Следующий шаг
 
-Текущий активный подэтап в ветке `capital-engine-editor` — ручная проверка ориентации ловушек и подготовка экспортов к native trial:
+Текущий активный подэтап в ветке `capital-engine-editor` — сохранение проверенных экспортов Golem Quarry DH5 и подготовка native trial:
 
 1. Выполнить `git pull --ff-only origin capital-engine-editor`.
 2. Установить зависимости при необходимости: `python -m pip install -r requirements-layout-editor.txt`.
 3. Запустить `python -m http.server 8000` из корня репозитория и открыть `http://localhost:8000/web/layout-editor/`.
 4. Проверить все девять районов: загрузку топологии, отображение каталога и SVG, поиск, drag/drop и click-to-place, перемещение, поворот, удаление, undo/clear.
 5. Проверить запреты размещения: за границами карты, на deployment zone, воде/скалах/руинах, с выходом footprint за допустимую траву и с перекрытием других объектов.
-6. Проверить Log Trap: все 4 направления в редакторе визуально повернуты на 90° по часовой относительно исходного; после game/native export и повторного импорта направления должны вернуться без дрейфа. Mine и Mega Mine ground/air не должны меняться.
-7. Сохранить game-style export в `web/layout-editor/examples/golem_quarry_dh5/render/`, native export — в `.../engine/`; исходник в `invalid/` не изменять.
-8. Проверить import/export: экспортировать JSON, импортировать его обратно, убедиться, что здания/ловушки сохранились, а препятствия/руины/декорации исходного уровня не потерялись. Если загрузка source level не удалась, зафиксировать warning и не считать файл полноценным simulator input.
-9. Прислать результаты и ошибки; затем добавить автоматические browser/logic tests и только после этого проверить hand-off экспортированного JSON в симулятор.
+6. Ручная проверка режимов ловушек завершена пользователем: все 4 направления Log Trap корректно отображаются с поворотом 90° CW и сохраняются при export/import; Mine и Mega Mine ground/air также работают без изменения.
+7. Сохранить проверенный game-style export в `web/layout-editor/examples/golem_quarry_dh5/render/`, native export — в `.../engine/`; исходник в `invalid/` не изменять.
+8. Проверить структуру обоих файлов и соответствие контрактам renderer/native adapter. Исходная база содержит 4 terrain conflicts / 11 cells, поэтому не маркировать native export как валидный до исправления placements и повторной проверки.
+9. После сохранения экспортов выполнить native hand-off test; отдельно запланировать полный browser QA редактора для остальных операций и девяти районов.
 
 Параллельная ветка `capital-engine-experiments` остаётся отдельной: после теста редактора вернуться к пробе `sim/capital_probe.sh` и исследованию Capital battle path. Результат Home Village reference replay не считать доказательством Capital combat.
 
@@ -112,6 +112,6 @@ Golem Quarry DH5 авторский пример разобран: 214 placement
 - Ветка: `capital-engine-editor`; последние подтверждённые trap mode controls: Log Trap (4 направления), Mine (ground/air), Mega Mine (ground/air). Air Bombs — обычное здание без режима.
 - Fixture архивируется в `web/layout-editor/examples/golem_quarry_dh5/`: `invalid/` (авторский оригинал), `render/` (game-style JSON для SVG renderer), `engine/` (native `kind: capital` board).
 - Импорт/экспорт редактора вручную проверен пользователем на авторском файле: 214 объектов; source/export JSON placements идентичны. Автоматический тест fixture проверяет 214 объектов и 11 terrain-conflict cells.
-- Новая логика Log Trap mode: source JSON → UI clockwise transform; UI → source inverse transform на обоих экспортах. Mine/Mega Mine modes invariant. Browser verification этого преобразования ещё не выполнена.
+- Новая логика Log Trap mode: source JSON → UI clockwise transform; UI → source inverse transform на обоих экспортах. Пользователь вручную подтвердил корректность всех четырёх направлений и export/import round-trip. Mine/Mega Mine ground/air также проверены и не меняются.
 - Папка `engine/` пока содержит только README с инструкцией. Фактический пользовательский экспорт из `~/Загрузки/golem_quarry_native_layout.json` ещё не добавлен. Старый baseline native fixture остаётся в `examples/capital/` для regression-проверки исходной реконструкции.
 - Не считать исходную авторскую базу валидной: 4 terrain conflicts / 11 cells. Любые исправленные placements — отдельный repaired/experimental вариант, не замена original.
