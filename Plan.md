@@ -54,16 +54,16 @@ clash-base-generator/
 
 **Цель этапа:** версионированные `stats.json`, `districts_geometry.json`, `layouts_default.json` и воспроизводимый пайплайн. Топология районов берётся из открытого дампа игры, баланс — из закреплённого APK. Начинаем с **одного района-пилота**, остальные — после пилота.
 
-**Закрепление версии.** Одна версия APK и одна версия `libg.so` на весь проект (в Столице давно не было обновлений). Версия, sha256 APK и sha256 `libg.so` — в `config/game_version.json`. Данные из открытых репозиториев сверяются с APK; при расхождении приоритет у APK*.
+**Закрепление версии: 19.32.4 (code 190032005), sha256 APK — в `config/game_version.json`.** Одна версия APK и одна версия `libg.so` на весь проект (в Столице давно не было обновлений). Версия, sha256 APK и sha256 `libg.so` — в `config/game_version.json`. Данные из открытых репозиториев сверяются с APK; при расхождении приоритет у APK*.
 
-**Уже сделано (2026-12-12):** топология (рельеф и начальная зона высадки) всех 9 районов — `extract_topology.py`, `district_topologies/`, `generate_topology_svg.py`, `district_svgs/`; источник — `docs/topology_source.md`. Скрипты пока лежат в корне, а не в `tools/`. Статусы — в `CHECKLIST.md`.
+**Уже сделано (2026-12-12):** топология (рельеф и начальная зона высадки) всех 9 районов — `scripts/extract_topology.py`, `district_topologies/`, `scripts/generate_topology_svg.py`, `district_svgs/`; источник — `docs/topology_source.md`. Скрипты лежат в `scripts/`. Статусы — в `CHECKLIST.md`.
 
 ### 1.0 Скелет проекта и окружение
 - Структура из раздела 0, `.gitignore`, `requirements.txt` (`zstandard`, `pandas`, `jsonschema`, `pytest`, `matplotlib`), `README` в одну строку. Python 3.11+, venv.
 - **DoD:** `pytest` запускается (0 тестов, без ошибок); `python -c "import zstandard, pandas, jsonschema"` проходит.
 
 ### 1.1 Распаковка APK и инвентаризация
-- APK в `data/raw/game.apk` (split-APK — все части в `data/raw/apk/`). `tools/01_inventory.py` → `data/interim/inventory.json` (путь, размер, sha256, первые 16 байт hex). Версия и sha256 → `config/game_version.json`. Нативные библиотеки (`libg.so`) отмечаются отдельно, нужна ли ARM-версия или есть x86*.
+- APK в `data/raw/apk/coc-19.32.4.apk` (split-APK — все части в `data/raw/apk/`). `tools/01_inventory.py` → `data/interim/inventory.json` (путь, размер, sha256, первые 16 байт hex). Версия и sha256 → `config/game_version.json`. Нативные библиотеки (`libg.so`) отмечаются отдельно, нужна ли ARM-версия или есть x86*.
 - **DoD:** число записей совпадает с `unzip -l` (±0); `game_version.json` заполнен.
 
 ### 1.2 Предварительная классификация файлов APK

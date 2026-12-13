@@ -16,6 +16,6 @@
 
 ## Запуск
 ```
-python extract_topology.py <dump_dir> v18.200.9 "<dump_dir>/ALL_LEVELS/<файл уровня>" <район> district_topologies/<район>_topology.json
-python generate_topology_svg.py
+python scripts/extract_topology.py <dump_dir> v18.200.9 "<dump_dir>/ALL_LEVELS/<файл уровня>" <район> district_topologies/<район>_topology.json
+python scripts/generate_topology_svg.py
 ```
