@@ -5,3 +5,4 @@ viz/icons/
 .venv/
 __pycache__/
 .pytest_cache/
+pathes/

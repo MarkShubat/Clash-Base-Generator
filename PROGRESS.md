@@ -30,13 +30,15 @@
 - Эталонные данные для проверки движка берём из репозитория `NathanNT/clash-battle-engine`.
 - Структуру подачи очереди боя для Столицы выясняем сами (по аналогии с `cmd` в эталонном `attack.json`, таблицам APK и `libg.so`).
 
-## Следующий шаг (человек)
-1. `bash sim/check_env.sh`, прислать вывод.
-2. Поставить недостающее: Docker, Android SDK (platform-tools, emulator, образ API 34 Google APIs x86_64), NDK r30.
-3. Один раз запустить эмулятор офлайн и выполнить `tools/clash-replay/export_bionic.py`.
-4. `tools/clash-replay/verify_reference.py --apk ... --ndk ... --resident-runtime ...`.
+- Патчи пользователь кладёт в `pathes/` в корне проекта (в git не попадает), применять: `git am pathes/<имя>.patch`.
 
-NDK нужен: в репозитории движка есть `replay-worker`, но нет `libclash_sim.so`.
+## Следующий шаг (человек)
+1. Docker и Java: команды `sudo dnf ...` (Fedora, SELinux Enforcing).
+2. `bash sim/setup_android.sh` — SDK, эмулятор, NDK r30.
+3. `bash sim/export_userland.sh` — библиотеки Android (эмулятор офлайн).
+4. `bash sim/verify.sh` — эталонный бой; прислать последнюю строку.
+
+Скрипты 2–4 проверены только на синтаксис, на реальной машине ещё не запускались.
 
 ## Блокеры / вопросы
 - Окружение Android x86-64/Bionic ещё не подготовлено.
