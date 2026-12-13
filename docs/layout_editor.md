@@ -65,6 +65,6 @@ The bundled **Open DH5 example** loads the upstream author's Golem Quarry DH5 pl
 }
 ```
 
-The export intentionally omits obstacles and decorative state. It contains only the district board needed by the generator. It is a `layout()` input fragment, not a complete `simulate()` request: the army and attack orders are supplied by the battle-generation stage. Levels are always the effective maximum for the selected district (`min(catalogue max, district cap)`). The original game-style export remains available separately.
+The export intentionally omits obstacles and decorative state. It contains only the district board needed by the generator. The 50×50 terrain topology is not serialized: the native engine resolves the district terrain from `board.id` and its own pinned game database. It is a `layout()` input fragment, not a complete `simulate()` request: the army and attack orders are supplied by the battle-generation stage. Levels are always the effective maximum for the selected district (`min(catalogue max, district cap)`). The original game-style export remains available separately.
 
 The upstream example is attributed to [NathanNT/clash-battle-engine](https://github.com/NathanNT/clash-battle-engine/blob/main/tools/village-viewer/web/public-plans.json) and its source page: https://clancapitalbases.com/capital-hall-10/golem-quarry-level5/golemquarry5-base1/. It is a reconstructed public layout, not an attack recording.
