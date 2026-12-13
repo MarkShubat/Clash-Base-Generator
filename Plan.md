@@ -24,31 +24,7 @@
 
 ### Структура репозитория
 
-```
-clash-base-generator/
-├── CONCEPT.md            # концепт (как есть)
-├── Plan.md               # этот файл
-├── PROGRESS.md           # состояние, читается первым
-├── CHECKLIST.md          # статусы всех пунктов плана
-├── config/
-│   ├── offsets.json      # оффсеты libg.so + sha256 библиотеки
-│   ├── game_version.json # версия APK, дата, хэш
-│   └── districts/        # <district_id>.json — район-специфика
-├── docs/                 # topology_source.md, battle_contract.md, harness.md, spike_report.md, two_attacks.md
-├── data/
-│   ├── raw/              # распакованный APK (в .gitignore)
-│   ├── interim/          # декомпрессированные CSV и отчёты (в .gitignore)
-│   └── processed/        # stats.json, districts_geometry.json (в git)
-├── schemas/              # JSON Schema для processed-данных
-├── tools/                # скрипты Этапа 1 (Python)
-├── sim/                  # harness вокруг оригинального движка (Этап 2)
-├── calib/                # калибровка (Этап 3)
-├── scenarios/            # пул атак (Этап 4)
-├── gen/                  # MAP-Elites (Этап 5)
-├── viz/                  # визуализатор (Python)
-├── tests/                # pytest + golden
-└── output/               # итоговые базы (топ-5)
-```
+Фактическая структура — в `README.md`. Каталоги `calib/`, `scenarios/`, `gen/`, `output/`, `schemas/` создаются, когда в них появляется содержимое.
 
 ---
 
@@ -114,6 +90,8 @@ clash-base-generator/
 ---
 
 ## ЭТАП 2. Оригинальный боевой движок как оракул (headless)
+
+> Обновление 2026-12: мост для Столицы есть у `NathanNT/clash-battle-engine`, актуальный контракт — `docs/engine.md`. Пункты ниже про оффсеты и roundtrip нужны, только если моста не хватит.
 
 **Решение пользователя:** собственный движок не пишем. Боёвка идёт на оригинальном нативном коде из закреплённого APK (`libg.so`), запущенном без графики. Входы (база, армия, заклинания) и выходы известны из открытых данных* и проверяются эмпирически. Оффсеты ищет человек в Ghidra; считаются константами для закреплённой версии.
 

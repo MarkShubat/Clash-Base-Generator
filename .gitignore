@@ -6,3 +6,5 @@ viz/icons/
 __pycache__/
 .pytest_cache/
 pathes/
+viz/
+*.bundle

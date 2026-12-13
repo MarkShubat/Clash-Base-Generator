@@ -20,13 +20,13 @@ Open http://localhost:8000/web/layout-editor/. Do not open the HTML file directl
 - Obstacles and decorative objects are excluded from the palette.
 - Drag from the palette or select an item and click a cell. Placed objects can be moved, rotated, deleted, undone, imported and exported.
 - Placement requires the entire footprint to fit on `grass`. Deployment-zone cells, water, mountains, holes, ruins and other terrain are not buildable. Buildings/traps cannot overlap.
-- This first MVP validates geometry, not game-side object-count limits or whether every catalog item is unlocked in every district. Those rules need a separate source/verification pass.
+- The editor validates geometry only, not object-count limits or whether a catalog item is unlocked in the district.
 - New objects receive the effective district maximum level: min(object table maximum, district cap).
 - Export replaces `buildings[]` and `traps[]` in the selected district's source level JSON while preserving other fields, including obstacles, compounds/ruins and decorations.
 
 ## Real Capital artwork
 
-The asset generator downloads Capital PNGs from [chiefpansancolt/clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data), pinned to commit `7afaa0375e5865c04021836a3a4192ffcfea092d), normalizes them to RGBA with Pillow and traces them to SVG using VTracer. It chooses the highest available source level not exceeding the object's catalog maximum.
+The asset generator downloads Capital PNGs from [chiefpansancolt/clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data), pinned to commit `7afaa0375e5865c04021836a3a4192ffcfea092d`, normalizes them to RGBA with Pillow and traces them to SVG using VTracer. It chooses the highest available source level not exceeding the object's catalog maximum.
 
 - Install dependencies with `python -m pip install -r requirements-layout-editor.txt`.
 - Existing marked placeholders are replaced with traced art.
@@ -36,50 +36,17 @@ The asset generator downloads Capital PNGs from [chiefpansancolt/clash-of-clans-
 
 The source images are third-party project assets; retain the upstream attribution and license notices when redistributing the generated artwork.
 
-## Important limitation
+## Source level dependency
 
-The source level JSON is fetched from the pinned public data-assets repository by the browser. If that request fails, the editor still permits construction, but the export will not include obstacle/ruin metadata and must not yet be treated as a complete simulator input. The first end-to-end hand-off test must verify IDs, coordinates and level schema against the local simulator.
+**Export game JSON** fetches the pinned source level from the public data-assets repository. If that request fails, the export has no obstacle/ruin metadata. The engine export does not depend on it: obstacles come from `data/processed/obstacles.json`.
 
+## Engine format
 
-## Native Capital trial format
+The editor imports the author's `clash-playground-village` project, a `native_trial` board (`kind` + `board`) and game-style level JSON (`buildings[]` / `traps[]`). Imported objects are raised to the district maximum level.
 
-The editor imports three JSON forms:
+**Export engine layout** writes the board for the engine, including the district obstacles. It is refused while there are terrain conflicts or the hall is wrong (Capital Hall on Capital Peak, District Hall elsewhere). Check any file with `python3 tools/layout.py FILE`; the input contract is in [engine.md](engine.md).
 
-- the author's `clash-playground-village` project format;
-- a `native_trial` board fragment (`kind` + `board.id` + `board.items`);
-- the existing game-style level JSON (`buildings[]` / `traps[]`).
-
-The bundled **Open DH5 example** loads the upstream author's Golem Quarry DH5 plan. Named objects are mapped to the pinned editor catalogue, coordinates are preserved, and all imported placements are normalized to the effective district maximum level. Import checks bounds and overlaps, but deliberately does not reject the author's placements on cells our local topology labels as non-grass: those 11 cells are shown with amber outlines and counted in the status summary. This is a source/topology discrepancy to investigate, not something the importer silently repairs. Moving or placing objects manually still requires clear grass.
-
-**Export engine layout** writes the board fragment consumed by `native_trial.layout()`:
-
-```json
-{
-  "kind": "capital",
-  "board": {
-    "id": "GolemQuarryDistrict",
-    "items": [
-      {"key": "Cannon", "x": 10, "y": 10, "level": 5}
-    ]
-  }
-}
-```
-
-The export intentionally omits obstacles and decorative state. It contains only the district board needed by the generator. The 50×50 terrain topology is not serialized: the native engine resolves the district terrain from `board.id` and its own pinned game database. It is a `layout()` input fragment, not a complete `simulate()` request: the army and attack orders are supplied by the battle-generation stage. Levels are always the effective maximum for the selected district (`min(catalogue max, district cap)`). The original game-style export remains available separately.
-
-The upstream example is attributed to [NathanNT/clash-battle-engine](https://github.com/NathanNT/clash-battle-engine/blob/main/tools/village-viewer/web/public-plans.json) and its source page: https://clancapitalbases.com/capital-hall-10/golem-quarry-level5/golemquarry5-base1/. It is a reconstructed public layout, not an attack recording.
-
-
-## Golem Quarry DH5 fixture archive
-
-All variants of the author's Golem Quarry DH5 plan live together under
-`web/layout-editor/examples/golem_quarry_dh5/`:
-
-- `invalid/golem_quarry_dh5.json` — untouched upstream author reconstruction. Keep its known 4 terrain-conflicting placements (11 footprint cells) as a negative fixture; never repair this source file in place.
-- `render/` — game-style level JSON exported by **Export game JSON**, used as input for the Python layout renderer. Store the generated `golem_quarry_render_layout.json` here after saving it from the browser.
-- `engine/` — `kind: capital` board fragment exported by **Export engine layout**, consumed by `native_trial.layout()`. Store `golem_quarry_native_layout.json` here.
-
-The editor's browser download dialog cannot choose a repository path itself: save each export into its matching folder. Export filenames are now distinct: `<district>_render_layout.json` and `<district>_native_layout.json`.
+**Open example** loads `examples/golem_quarry/valid.board.json`.
 
 ## Trap direction coordinate contract
 
