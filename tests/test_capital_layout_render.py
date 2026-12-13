@@ -55,7 +55,7 @@ def test_apply_max_levels_respects_district_cap_and_object_cap():
     assert source["buildings"][0]["lvl"] == 0  # source JSON is not mutated
 
 
-def test_render_marks_deployment_and_max_levels():
+def test_render_marks_deployment_and_max_levels(tmp_path):
     topology = {
         "district": "test",
         "map": {
