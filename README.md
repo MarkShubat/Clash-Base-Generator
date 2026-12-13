@@ -24,3 +24,14 @@ The SVG renderer rotates the map **90° clockwise for display**. It does not mod
 ## Initial deployment zones
 
 Every `DeployArea*` rectangle in `capital_districts.csv` is expanded by `CAPITAL_BUILDING_NO_DEPLOY_MARGIN` cells (from `globals.csv`), clipped to the 50×50 map and marked `deployment_zone` on grass cells only.
+
+## Web layout editor
+
+Generate the full object catalog and missing SVG placeholders, then start a local static server from the repository root:
+
+```bash
+python tools/generate_capital_placeholders.py
+python -m http.server 8000
+```
+
+Open [http://localhost:8000/web/layout-editor/](http://localhost:8000/web/layout-editor/). The editor supports all nine district topologies, drag-and-drop placement, footprint validation, rotation, undo, import and game-style JSON export. Details: [docs/layout_editor.md](docs/layout_editor.md).
