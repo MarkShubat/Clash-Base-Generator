@@ -1,6 +1,6 @@
 # PROGRESS
 
-**Обновлено:** 2026-12-13  
+**Обновлено:** 2026-12-14  
 **Целевая версия игры:** 19.32.4 (code 190032005)  
 **SHA-256 APK:** `99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0`
 
@@ -8,7 +8,9 @@
 
 ## Текущий этап
 
-Этап 2.0 (спайк Clan Capital): пробный бой `sim/capital_probe.sh` подготовлен, на настоящей `libg.so` ещё не запускался. Эксперименты продолжаются в ветке `capital-engine-experiments`, созданной от `capital-probe-current`; Mountain Golem — первый тестовый юнит, не отдельная ветка. Добавлены визуализатор и боевой пробник с максимальными уровнями всех объектов; уровни районов: Capital Peak 10, остальные 5, кроме Skeleton Park и Goblin Mines (4). Геометрию Golem Quarry уровня 1 пользователь сверил с игрой — совпадение полное. План — `docs/capital_experiment.md`; разбор исходного спайка — `docs/spike_report.md`.
+Активный пользовательский трек — редактор и hand-off Clan Capital layouts, ветка `capital-engine-editor`. Native Home Village harness baseline на 19.32.4 проверен, но Capital combat path всё ещё не подтверждён.
+
+Golem Quarry DH5 авторский пример разобран: 214 placements; локальный import/export редактора сохранил все 214 объектов и исходные координаты без изменений. В исходной авторской реконструкции остаются 4 terrain-conflicting объекта / 11 footprint cells (Cannon (15,16), Spear Throwers (6,6), (8,30), (11,30)); это отрицательный fixture, а не исправленная игровая база. Создан архив вариантов в `web/layout-editor/examples/golem_quarry_dh5/{invalid,render,engine}/`.
 
 Окружение 2.1 проверено: эталонный Home Village replay воспроизводится.
 
@@ -66,15 +68,17 @@
 
 ## Следующий шаг
 
-Текущий активный подэтап в отдельной ветке `capital-layout-editor` — локальное тестирование редактора до подключения к симуляции:
+Текущий активный подэтап в ветке `capital-engine-editor` — ручная проверка ориентации ловушек и подготовка экспортов к native trial:
 
-1. Выполнить `git pull --ff-only origin capital-layout-editor`.
+1. Выполнить `git pull --ff-only origin capital-engine-editor`.
 2. Установить зависимости при необходимости: `python -m pip install -r requirements-layout-editor.txt`.
 3. Запустить `python -m http.server 8000` из корня репозитория и открыть `http://localhost:8000/web/layout-editor/`.
 4. Проверить все девять районов: загрузку топологии, отображение каталога и SVG, поиск, drag/drop и click-to-place, перемещение, поворот, удаление, undo/clear.
 5. Проверить запреты размещения: за границами карты, на deployment zone, воде/скалах/руинах, с выходом footprint за допустимую траву и с перекрытием других объектов.
-6. Проверить import/export: экспортировать JSON, импортировать его обратно, убедиться, что здания/ловушки сохранились, а препятствия/руины/декорации исходного уровня не потерялись. Если загрузка source level не удалась, зафиксировать warning и не считать файл полноценным simulator input.
-7. Прислать результаты и ошибки; затем добавить автоматические browser/logic tests и только после этого проверить hand-off экспортированного JSON в симулятор.
+6. Проверить Log Trap: все 4 направления в редакторе визуально повернуты на 90° по часовой относительно исходного; после game/native export и повторного импорта направления должны вернуться без дрейфа. Mine и Mega Mine ground/air не должны меняться.
+7. Сохранить game-style export в `web/layout-editor/examples/golem_quarry_dh5/render/`, native export — в `.../engine/`; исходник в `invalid/` не изменять.
+8. Проверить import/export: экспортировать JSON, импортировать его обратно, убедиться, что здания/ловушки сохранились, а препятствия/руины/декорации исходного уровня не потерялись. Если загрузка source level не удалась, зафиксировать warning и не считать файл полноценным simulator input.
+9. Прислать результаты и ошибки; затем добавить автоматические browser/logic tests и только после этого проверить hand-off экспортированного JSON в симулятор.
 
 Параллельная ветка `capital-engine-experiments` остаётся отдельной: после теста редактора вернуться к пробе `sim/capital_probe.sh` и исследованию Capital battle path. Результат Home Village reference replay не считать доказательством Capital combat.
 
@@ -101,3 +105,13 @@
 - The repository contains 70 SVG files (67 per-object files, two generic fallback placeholders and one unused legacy `hidden-mega-tesla.svg`; the active catalog uses `mega-tesla.svg`). The `assets/capital/` tree is 5,910,133 bytes (~5.64 MiB).
 - Generator pins both logic tables and upstream image source commits; it preserves hand-authored SVGs by default.
 - Not yet verified: local browser behavior, complete import/export roundtrip, and whether exported layouts are accepted by the battle harness. MVP placement checks do not yet enforce district unlocks or object-count limits.
+
+
+## Обновление 2026-12-14 — редактор / Golem Quarry DH5
+
+- Ветка: `capital-engine-editor`; последние подтверждённые trap mode controls: Log Trap (4 направления), Mine (ground/air), Mega Mine (ground/air). Air Bombs — обычное здание без режима.
+- Fixture архивируется в `web/layout-editor/examples/golem_quarry_dh5/`: `invalid/` (авторский оригинал), `render/` (game-style JSON для SVG renderer), `engine/` (native `kind: capital` board).
+- Импорт/экспорт редактора вручную проверен пользователем на авторском файле: 214 объектов; source/export JSON placements идентичны. Автоматический тест fixture проверяет 214 объектов и 11 terrain-conflict cells.
+- Новая логика Log Trap mode: source JSON → UI clockwise transform; UI → source inverse transform на обоих экспортах. Mine/Mega Mine modes invariant. Browser verification этого преобразования ещё не выполнена.
+- Engine fixture в новом каталоге — копия ранее имевшегося native fixture; экспорт пользователя из `~/Загрузки/golem_quarry_native_layout.json` пока не синхронизирован с репозиторием. После ручной проверки сохранить фактический export в `engine/golem_quarry_native_layout.json`.
+- Не считать исходную авторскую базу валидной: 4 terrain conflicts / 11 cells. Любые исправленные placements — отдельный repaired/experimental вариант, не замена original.
