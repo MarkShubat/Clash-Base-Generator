@@ -21,6 +21,11 @@ ANCHOR = "const char *name = native_chars(&entry->path);\n"
 DUMP_LINE = '        fprintf(stderr, "SLOT %d %d %s\\n", entry->slot, entry->kind, name);\n'
 PLACE_ATTACKER, CAST_SPELL = 7962, 7495
 END_TICK = 600
+DISTRICT_MAX_LEVEL = {
+    "capital_peak": 10, "barbarian_camp": 5, "wizard_valley": 5,
+    "balloon_lagoon": 5, "builders_workshop": 5, "dragon_cliffs": 5,
+    "golem_quarry": 5, "skeleton_park": 4, "goblin_mines": 4,
+}
 # Mountain Golem ищется в таблицах именно того runtime, на котором идёт проба.
 SQUAD, UNIT, SPELL = "Mountain Golem Squad", "Mountain Golem", "Capital Lightning"
 
@@ -51,6 +56,32 @@ def read_table(path, table_class):
             else table_class * 1_000_000 + index for index, row in enumerate(records)}
 
 
+def read_max_levels(path, level_column):
+    """Maximum available level per named record; blank-name rows continue prior records."""
+    with open(path, encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    levels = {}
+    current = None
+    for row in rows[1:]:  # CSV's second physical row contains column types.
+        name = row.get("Name", "").strip()
+        value = row.get(level_column, "").strip()
+        if name:
+            current = name
+            levels[current] = int(value or 1)
+        elif current and value:
+            levels[current] = max(levels[current], int(value))
+    return levels
+
+
+def apply_object_max_levels(items, table_class, max_levels, reverse_names, district_cap, label):
+    for item in items:
+        data_id = int(item["data"])
+        name = reverse_names.get(data_id)
+        if name not in max_levels:
+            raise SystemExit(f"Нет max-level записи для {label} {data_id} ({name or 'unknown'})")
+        item["lvl"] = min(max_levels[name], district_cap) - 1
+
+
 def merged_level(home, district):
     """Уровень эталона, в котором объекты деревни заменены объектами района."""
     level = dict(home)
@@ -60,13 +91,15 @@ def merged_level(home, district):
     return level
 
 
-def document(reference, level, commands, end_tick, units=(), spells=()):
-    """Боевой документ. Запас 2 шт. при высадке 1, чтобы бой не кончился до end_tick."""
+def document(reference, level, commands, end_tick, units=(), spells=(), unit_upgrade_levels=None, spell_upgrade_levels=None):
+    """Боевой документ. Upgrade cnt=0 означает уровень 1; cnt=N-1 задаёт уровень N."""
     attacker = dict(reference["attacker"])
+    unit_upgrade_levels = unit_upgrade_levels or {}
+    spell_upgrade_levels = spell_upgrade_levels or {}
     attacker["units"] = [{"id": item, "cnt": 2} for item in units]
-    attacker["unit_upgrades"] = [{"id": item, "cnt": 0} for item in units]
+    attacker["unit_upgrades"] = [{"id": item, "cnt": max(0, int(unit_upgrade_levels.get(item, 1)) - 1)} for item in units]
     attacker["spells"] = [{"id": item, "cnt": 2} for item in spells]
-    attacker["spell_upgrades"] = [{"id": item, "cnt": 0} for item in spells]
+    attacker["spell_upgrades"] = [{"id": item, "cnt": max(0, int(spell_upgrade_levels.get(item, 1)) - 1)} for item in spells]
     return {**reference, "level": level, "attacker": attacker, "cmd": commands, "end_tick": end_tick}
 
 
@@ -175,6 +208,9 @@ def main():
     print("таблицы:", len(slots), "| классы Столицы:", capital or "нет")
     if capital.get("capital_buildings") != 63 or "capital_characters" not in capital:
         raise SystemExit("Ожидались capital_buildings=63 и capital_characters; см. data/interim/capital_slots.json")
+    district_cap = DISTRICT_MAX_LEVEL.get(args.district)
+    if district_cap is None:
+        raise SystemExit(f"Нет максимального уровня района для {args.district}")
 
     logic = bundle / "assets/logic"
     tables = {name: read_table(logic / f"{name}.csv", number) for name, number in capital.items()
@@ -186,14 +222,34 @@ def main():
     ids = {SQUAD: characters.get(SQUAD), UNIT: characters.get(UNIT), SPELL: spells.get(SPELL)}
     unknown = sorted({item["data"] for key in ("buildings", "traps") for item in district.get(key, [])
                       if item["data"] not in names})
+    print("Район:", args.district, "| максимальный уровень:", district_cap)
     print("Mountain Golem candidates:", golem_candidates or "нет в capital_characters")
     print("ID:", ids, "| неизвестных объектов района:", len(unknown))
     if not ids[SQUAD] or not ids[UNIT]:
         raise SystemExit("В capital_characters не найдены точные записи Mountain Golem Squad / Mountain Golem; см. candidates выше")
 
+    building_max = read_max_levels(logic / "capital_buildings.csv", "BuildingLevel")
+    trap_max = read_max_levels(logic / "capital_traps.csv", "Level")
+    character_max = read_max_levels(logic / "capital_characters.csv", "TroopLevel")
+    spell_max = read_max_levels(logic / "capital_spells.csv", "Level") if (logic / "capital_spells.csv").is_file() else {}
+    apply_object_max_levels(district.get("buildings", []), 63, building_max, names, district_cap, "building")
+    apply_object_max_levels(district.get("traps", []), 67, trap_max, names, district_cap, "trap")
+    golem_level = min(character_max.get(SQUAD, 1), district_cap)
+    golem_character_level = min(character_max.get(UNIT, 1), district_cap)
+    if golem_level != golem_character_level:
+        raise SystemExit(f"Mountain Golem Squad/character levels differ: {golem_level}/{golem_character_level}")
+    print("Mountain Golem level:", golem_level, "| unit_upgrades cnt:", golem_level - 1)
+
     reference = json.loads((engine / "examples/reference-19.32.4/attack.json").read_bytes())
     deploy, target = aim(topology, district["buildings"])
-    report = {"slots": slots, "ids": ids, "unknown": unknown, "deploy": deploy, "target": target, "probes": {}}
+    report = {
+        "slots": slots, "ids": ids, "unknown": unknown, "deploy": deploy, "target": target,
+        "district": args.district, "districtMaxLevel": district_cap,
+        "mountainGolemLevel": golem_level,
+        "buildingLevels": sorted({int(item["lvl"]) + 1 for item in district.get("buildings", [])}),
+        "trapLevels": sorted({int(item["lvl"]) + 1 for item in district.get("traps", [])}),
+        "probes": {},
+    }
 
     def probe(name, doc, ticks=(), actor_ticks=()):
         try:
@@ -220,10 +276,12 @@ def main():
     # Один вызов команды высадки — один Mountain Golem; cnt=2 оставляет резерв,
     # чтобы движок не завершил бой сразу после исчерпания доступных команд.
     doc = document(reference, level, [command(PLACE_ATTACKER, ids[SQUAD], *deploy)],
-                    END_TICK, units=[ids[SQUAD]])
+                    END_TICK, units=[ids[SQUAD]], unit_upgrade_levels={ids[SQUAD]: golem_level})
     probe("Mountain Golem (одна высадка)", doc, ticks, actor_ticks)
     if ids[SPELL]:
-        doc = document(reference, level, [command(CAST_SPELL, ids[SPELL], *target)], END_TICK, spells=[ids[SPELL]])
+        spell_level = min(spell_max.get(SPELL, 1), district_cap)
+        doc = document(reference, level, [command(CAST_SPELL, ids[SPELL], *target)], END_TICK,
+                       spells=[ids[SPELL]], spell_upgrade_levels={ids[SPELL]: spell_level})
         probe("заклинание", doc, ticks)
 
 
