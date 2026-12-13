@@ -15,6 +15,7 @@ Open http://localhost:8000/web/layout-editor/. Do not open the HTML file directl
 ## MVP behavior
 
 - Supports all nine district topologies (50×50 source coordinates).
+- The editor renders the original topology 90° clockwise inside the SVG viewport to match the district map artwork. Placement state and collision checks remain in the original source-coordinate grid; pointer input is inverse-mapped, and export writes the original x/y coordinates. The legacy `district_topologies/turned_90/` JSON files are deliberately not used because they can be stale relative to the canonical topology.
 - Catalog generator reads pinned v18.200.9 `capital_buildings.csv` and `capital_traps.csv`: currently 62 building records and 5 trap records.
 - Obstacles and decorative objects are excluded from the palette.
 - Drag from the palette or select an item and click a cell. Placed objects can be moved, rotated, deleted, undone, imported and exported.
