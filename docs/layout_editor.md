@@ -39,3 +39,32 @@ The source images are third-party project assets; retain the upstream attributio
 ## Important limitation
 
 The source level JSON is fetched from the pinned public data-assets repository by the browser. If that request fails, the editor still permits construction, but the export will not include obstacle/ruin metadata and must not yet be treated as a complete simulator input. The first end-to-end hand-off test must verify IDs, coordinates and level schema against the local simulator.
+
+
+## Native Capital trial format
+
+The editor imports three JSON forms:
+
+- the author's `clash-playground-village` project format;
+- a `native_trial` board fragment (`kind` + `board.id` + `board.items`);
+- the existing game-style level JSON (`buildings[]` / `traps[]`).
+
+The bundled **Open DH5 example** loads the upstream author's Golem Quarry DH5 plan. Named objects are mapped to the pinned editor catalogue, coordinates are preserved, and all imported placements are normalized to the effective district maximum level. Import checks bounds and overlaps, but deliberately does not reject the author's placements on cells our local topology labels as non-grass: those 11 cells are shown with amber outlines and counted in the status summary. This is a source/topology discrepancy to investigate, not something the importer silently repairs. Moving or placing objects manually still requires clear grass.
+
+**Export engine layout** writes the board fragment consumed by `native_trial.layout()`:
+
+```json
+{
+  "kind": "capital",
+  "board": {
+    "id": "GolemQuarryDistrict",
+    "items": [
+      {"key": "Cannon", "x": 10, "y": 10, "level": 5}
+    ]
+  }
+}
+```
+
+The export intentionally omits obstacles and decorative state. It contains only the district board needed by the generator. It is a `layout()` input fragment, not a complete `simulate()` request: the army and attack orders are supplied by the battle-generation stage. Levels are always the effective maximum for the selected district (`min(catalogue max, district cap)`). The original game-style export remains available separately.
+
+The upstream example is attributed to [NathanNT/clash-battle-engine](https://github.com/NathanNT/clash-battle-engine/blob/main/tools/village-viewer/web/public-plans.json) and its source page: https://clancapitalbases.com/capital-hall-10/golem-quarry-level5/golemquarry5-base1/. It is a reconstructed public layout, not an attack recording.
