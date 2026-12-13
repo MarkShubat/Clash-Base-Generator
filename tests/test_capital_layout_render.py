@@ -74,7 +74,9 @@ def test_render_marks_deployment_and_max_levels():
     }
     building_rows = [{"Name": "Capital Hall", "Width": "2", "Height": "2", "_max_level": "10"}]
     trap_rows = [{"Name": "Mine", "Width": "1", "Height": "1", "_max_level": "5"}]
-    svg, deploy = layout.render(topology, level, building_rows, trap_rows, 5)
+    svg, deploy = layout.render(topology, level, building_rows, trap_rows, 5, tmp_path / "assets/capital", tmp_path)
     assert deploy == (1, 0)
     assert "Capital Hall L5" in svg and "Mine L5" in svg
     assert "Selected valid deployment cell (1,0)" in svg
+    assert "../assets/capital/buildings/_placeholder.svg" in svg
+    assert "../assets/capital/traps/_placeholder.svg" in svg
