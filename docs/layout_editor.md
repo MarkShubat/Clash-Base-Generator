@@ -5,6 +5,7 @@
 From repository root:
 
 ```bash
+python -m pip install -r requirements-layout-editor.txt
 python tools/generate_capital_placeholders.py
 python -m http.server 8000
 ```
@@ -22,9 +23,17 @@ Open http://localhost:8000/web/layout-editor/. Do not open the HTML file directl
 - New objects receive the effective district maximum level: min(object table maximum, district cap).
 - Export replaces `buildings[]` and `traps[]` in the selected district's source level JSON while preserving other fields, including obstacles, compounds/ruins and decorations.
 
-## Placeholder assets
+## Real Capital artwork
 
-The generator writes `web/layout-editor/data/object_catalog.json` and a labeled SVG placeholder for every catalog item that does not already have an object-specific asset. Existing art is never overwritten. Replace placeholder SVGs with actual transparent SVGs as they become available.
+The asset generator downloads Capital PNGs from [chiefpansancolt/clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data), pinned to commit `7afaa0375e5865c04021836a3a4192ffcfea092d), normalizes them to RGBA with Pillow and traces them to SVG using VTracer. It chooses the highest available source level not exceeding the object's catalog maximum.
+
+- Install dependencies with `python -m pip install -r requirements-layout-editor.txt`.
+- Existing marked placeholders are replaced with traced art.
+- Hand-authored SVGs are preserved by default. Use `--force` only if you intentionally want to overwrite every per-object SVG.
+- If a source image is not found or tracing fails, the generator leaves/creates a labeled placeholder and reports the object in its summary.
+- The generated catalog records both the logic-table source and image-source commit for reproducibility.
+
+The source images are third-party project assets; retain the upstream attribution and license notices when redistributing the generated artwork.
 
 ## Important limitation
 
