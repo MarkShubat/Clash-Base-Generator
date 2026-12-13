@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Render a real Clan Capital starting layout over its 50x50 topology.
 
-The layout is read from the pinned public data dump (or --level), while
-footprints come from the matching libg.so runtime logic tables.
+The layout and footprints are read from the same pinned public data dump (or
+from local --level / --logic-dir overrides).
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
             f'<title>{html.escape(name)} ({w}×{h}) at ({x},{y})</title></rect>'
         )
         if not is_wall and w * h >= 4:
-            label = html.escape(name.replace(" ", "\n")[:18])
+            label = html.escape(name[:18])
             parts.append(
                 f'<text x="{px+w*CELL/2:g}" y="{py+h*CELL/2+2:g}" text-anchor="middle" '
                 f'font-family="Arial,sans-serif" font-size="5.8" font-weight="700" fill="#1C2A36">{label}</text>'
