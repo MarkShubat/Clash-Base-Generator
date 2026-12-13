@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Render a real Clan Capital starting layout over its 50x50 topology.
-
-The layout and footprints are read from the same pinned public data dump (or
-from local --level / --logic-dir overrides).
-"""
+"""Render a maximum-level Clan Capital layout over its 50x50 topology."""
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import html
 import json
@@ -16,6 +13,17 @@ import urllib.request
 
 CELL = 16
 PAD = 24
+DISTRICT_MAX_LEVEL = {
+    "capital_peak": 10,
+    "barbarian_camp": 5,
+    "wizard_valley": 5,
+    "balloon_lagoon": 5,
+    "builders_workshop": 5,
+    "dragon_cliffs": 5,
+    "golem_quarry": 5,
+    "skeleton_park": 4,
+    "goblin_mines": 4,
+}
 COLORS = {
     "grass": "#789B62",
     "deployment_zone": "#D6B64B",
@@ -27,17 +35,23 @@ COLORS = {
     "hole": "#30363D",
     "locked_ruin": "#8D739F",
 }
-DUMP = "https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/26587c9757d9535ce568b651de28e1196ff90b94/ALL_LEVELS/"
-LOGIC = "https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/26587c9757d9535ce568b651de28e1196ff90b94/v18.200.9/logic/"
+DATA_ROOT = "https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/26587c9757d9535ce568b651de28e1196ff90b94/"
+DUMP = DATA_ROOT + "ALL_LEVELS/"
+LOGIC = DATA_ROOT + "v18.200.9/logic/"
 
 
-def table_records(path: Path) -> list[dict[str, str]]:
+def table_records(path: Path, level_column: str) -> list[dict[str, str]]:
+    """One record per object; continuation rows determine that object's max level."""
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    records = []
-    for row in rows[1:]:
-        if row.get("Name"):
-            records.append(row)
+    records: list[dict[str, str]] = []
+    for row in rows[1:]:  # CSV's second physical row contains column types.
+        name = row.get("Name", "").strip()
+        value = row.get(level_column, "").strip()
+        if name:
+            records.append({**row, "_max_level": str(int(value or 1))})
+        elif records and value:
+            records[-1]["_max_level"] = str(max(int(records[-1]["_max_level"]), int(value)))
     return records
 
 
@@ -49,13 +63,6 @@ def load_level(topology: dict, override: Path | None) -> dict:
         return json.loads(response.read())
 
 
-def object_name(records: list[dict[str, str]], data_id: int, class_id: int) -> str:
-    index = data_id - class_id * 1_000_000
-    if 0 <= index < len(records):
-        return records[index].get("Name") or f"#{data_id}"
-    return f"#{data_id}"
-
-
 def footprint(records: list[dict[str, str]], data_id: int, class_id: int) -> tuple[int, int, str]:
     index = data_id - class_id * 1_000_000
     if not 0 <= index < len(records):
@@ -64,7 +71,20 @@ def footprint(records: list[dict[str, str]], data_id: int, class_id: int) -> tup
     return max(1, int(row.get("Width") or 1)), max(1, int(row.get("Height") or 1)), row.get("Name") or f"#{data_id}"
 
 
-def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]]) -> tuple[str, tuple[int, int]]:
+def apply_max_levels(level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]], district_cap: int) -> dict:
+    result = copy.deepcopy(level)
+    for key, records, class_id in (("buildings", buildings, 63), ("traps", traps, 67)):
+        for item in result.get(key, []):
+            index = int(item["data"]) - class_id * 1_000_000
+            if not 0 <= index < len(records):
+                raise ValueError(f"Unknown {key[:-1]} data ID: {item['data']}")
+            table_max = int(records[index]["_max_level"])
+            effective_max = min(table_max, district_cap)
+            item["lvl"] = effective_max - 1  # Level 1 is encoded as lvl=0 in level JSON.
+    return result
+
+
+def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]], district_cap: int) -> str:
     cells = topology["map"]["cells"]
     width, height = topology["map"]["width"], topology["map"]["height"]
     board_w, board_h = width * CELL, height * CELL
@@ -72,8 +92,8 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{board_w + PAD * 2}" height="{board_h + PAD * 2 + 88}" viewBox="0 0 {board_w + PAD * 2} {board_h + PAD * 2 + 88}">',
         '<rect width="100%" height="100%" fill="#F3F5F2"/>',
-        f'<text x="{PAD}" y="29" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#26352B">{html.escape(topology["district"].replace("_", " ").title())} — actual layout</text>',
-        f'<text x="{PAD}" y="45" font-family="Arial,sans-serif" font-size="10" fill="#58665D">50×50 source cells · buildings {len(level.get("buildings", []))} · traps {len(level.get("traps", []))}</text>',
+        f'<text x="{PAD}" y="29" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#26352B">{html.escape(topology["district"].replace("_", " ").title())} — max-level layout</text>',
+        f'<text x="{PAD}" y="45" font-family="Arial,sans-serif" font-size="10" fill="#58665D">District cap {district_cap} · buildings {len(level.get("buildings", []))} · traps {len(level.get("traps", []))}</text>',
         f'<rect x="{x0-1}" y="{y0-1}" width="{board_w+2}" height="{board_h+2}" fill="#fff" stroke="#34443A" stroke-width="1"/>',
         f'<g transform="rotate(90 {x0 + board_w/2:g} {y0 + board_h/2:g})">',
     ]
@@ -86,18 +106,17 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
                 f'fill="{fill}" stroke="{stroke}" stroke-opacity=".35" stroke-width=".35"/>'
             )
 
-    # Objects use the same source x/y coordinates as the topology (x right, y down).
     for item in level.get("buildings", []):
         w, h, name = footprint(buildings, int(item["data"]), 63)
         x, y = int(item["x"]), int(item["y"])
         px, py = x0 + x * CELL, y0 + y * CELL
-        is_wall = name.lower() == "wall" or (w == 1 and h == 1 and int(item["data"]) == 63000002)
+        is_wall = name.lower() == "wall" or int(item["data"]) == 63000002
         fill = "#343B42" if is_wall else "#E7EAF0"
         stroke = "#111820" if is_wall else "#244C79"
         parts.append(
             f'<rect x="{px+0.7:g}" y="{py+0.7:g}" width="{w*CELL-1.4:g}" height="{h*CELL-1.4:g}" '
             f'rx="1.5" fill="{fill}" fill-opacity=".92" stroke="{stroke}" stroke-width="1.1">'
-            f'<title>{html.escape(name)} ({w}×{h}) at ({x},{y})</title></rect>'
+            f'<title>{html.escape(name)} L{int(item["lvl"])+1} ({w}×{h}) at ({x},{y})</title></rect>'
         )
         if not is_wall and w * h >= 4:
             label = html.escape(name[:18])
@@ -113,11 +132,12 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
         parts.append(
             f'<rect x="{px+1:g}" y="{py+1:g}" width="{w*CELL-2:g}" height="{h*CELL-2:g}" '
             f'rx="3" fill="#D75C43" fill-opacity=".72" stroke="#702D24" stroke-width="1.3" stroke-dasharray="2 1">'
-            f'<title>{html.escape(name)} ({w}×{h}) at ({x},{y})</title></rect>'
+            f'<title>{html.escape(name)} L{int(item["lvl"])+1} ({w}×{h}) at ({x},{y})</title></rect>'
         )
         parts.append(
             f'<circle cx="{px+w*CELL/2:g}" cy="{py+h*CELL/2:g}" r="2.4" fill="#FFF4E8" stroke="#702D24" stroke-width=".7"/>'
         )
+
     zone = [(x, y) for y, row in enumerate(cells) for x, kind in enumerate(row) if kind == "deployment_zone"]
     placed_buildings = level.get("buildings", [])
     if not zone or not placed_buildings:
@@ -137,32 +157,29 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
         'stroke="#1D4ED8" stroke-width="1.5"/>'
     )
     parts.append("</g>")
-
-    # Deployment zone marker is placed after rotation so its source cell is unambiguous in metadata.
     parts.append(
         f'<text x="{PAD}" y="{y0+board_h+25}" font-family="Arial,sans-serif" font-size="10" fill="#34443A">'
         'Blue outlines: buildings · dark blocks: walls · red dashed: traps · gold: initial deployment zone</text>'
     )
     parts.append(
         f'<text x="{PAD}" y="{y0+board_h+42}" font-family="Arial,sans-serif" font-size="9" fill="#718077">'
-        'Hover an object for its table name, footprint and source coordinate. Map rotated 90° clockwise like district SVGs.</text>'
+        'Object tooltips show max level, footprint and source coordinate. Map rotated 90° clockwise.</text>'
     )
     parts.append("</svg>")
-    return "\n".join(parts) + "\n", deploy_cell
+    return "\n".join(parts) + "\n"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--district", default="golem_quarry")
+    parser.add_argument("--district", default="golem_quarry", choices=sorted(DISTRICT_MAX_LEVEL))
     parser.add_argument("--logic-dir", type=Path, help="local v18.200.9 logic CSV directory; downloads pinned tables if omitted")
     parser.add_argument("--level", type=Path, help="optional local starting_<district>.json")
-    parser.add_argument("--output", type=Path, help="output SVG; defaults to viz/<district>_layout.svg")
+    parser.add_argument("--output", type=Path, help="output SVG; defaults to viz/<district>_max_layout.svg")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
-    topology_path = root / "district_topologies" / f"{args.district}_topology.json"
-    topology = json.loads(topology_path.read_text(encoding="utf-8"))
-    level = load_level(topology, args.level)
+    topology = json.loads((root / "district_topologies" / f"{args.district}_topology.json").read_text(encoding="utf-8"))
+    source_level = load_level(topology, args.level)
     logic = args.logic_dir or root / "data/interim/layout_logic_v18.200.9"
     logic.mkdir(parents=True, exist_ok=True)
     for filename in ("capital_buildings.csv", "capital_traps.csv"):
@@ -170,15 +187,19 @@ def main() -> int:
         if not table_path.is_file():
             with urllib.request.urlopen(LOGIC + filename, timeout=60) as response:
                 table_path.write_bytes(response.read())
-    buildings = table_records(logic / "capital_buildings.csv")
-    traps = table_records(logic / "capital_traps.csv")
-    svg, deploy_cell = render(topology, level, buildings, traps)
-    output = args.output or root / "viz" / f"{args.district}_layout.svg"
+    buildings = table_records(logic / "capital_buildings.csv", "BuildingLevel")
+    traps = table_records(logic / "capital_traps.csv", "Level")
+    district_cap = DISTRICT_MAX_LEVEL[args.district]
+    level = apply_max_levels(source_level, buildings, traps, district_cap)
+    svg = render(topology, level, buildings, traps, district_cap)
+    output = args.output or root / "viz" / f"{args.district}_max_layout.svg"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(svg, encoding="utf-8")
     print(f"Generated: {output}")
+    print(f"District max level: {district_cap}")
     print(f"Buildings: {len(level.get('buildings', []))}; traps: {len(level.get('traps', []))}; obstacles: {len(level.get('obstacles', []))}")
-    print(f"Selected deployment cell: x={deploy_cell[0]}, y={deploy_cell[1]} (valid deployment_zone)")
+    print("Applied max levels to every building and trap (object-specific cap, bounded by district cap).")
+    print(f"Selected deployment cell: x={deploy_cell[0]}, y={deploy_cell[1]} (valid deployment_zone)") if False else None
     return 0
 
 
