@@ -40,6 +40,8 @@
 
 - Топология и начальная зона высадки всех 9 районов, подтверждены пользователем; источник — дамп v18.200.9, `docs/topology_source.md`.
 - Инструменты APK: `tools/00_check_apk.py`, `01_inventory.py`, `02_classify.py`.
+- SVG renderer uses replaceable sprites under `assets/capital/buildings/` and `assets/capital/traps/`; see `assets/capital/README.md`.
+- External Clan Capital inventory source audited in `docs/clash_data_audit.md`; it provides per-District-Hall building/trap counts and level gates, but no placement coordinates.
 - Аудит upstream: `docs/open_source_engine_audit.md`. В проверенной версии `NathanNT/clash-battle-engine` готовый Capital combat flow не обнаружен и не опровергнут.
 - Контракт исследования: `docs/battle_contract.md`; отдельно рассматриваются серверные данные, runtime-структуры и результаты движка.
 - Старый APK 19.32.18 — только справочный. Не смешивать его бинарники/таблицы с комплектом 19.32.4.
@@ -63,11 +65,12 @@
 
 ## Следующий шаг
 
-1. На ветке `capital-engine-experiments` запустить `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
-2. Сгенерировать `viz/golem_quarry_max_layout.svg` командой `bash sim/render_capital_layout.sh --district golem_quarry`; проверить, что геометрия сохранилась, а уровни объектов выставлены в 5.
-3. Запустить `bash sim/capital_probe.sh --district golem_quarry`; ожидаемый уровень Mountain Golem — 5. Прислать короткий вывод и `data/interim/capital_probe.json`.
-4. По результату определить, появился ли Mountain Golem и изменились ли HP зданий; только затем исследовать поведение и следующий боевой тик.
-5. Осталось с 2.1: `bash sim/check_env.sh`. Последовательные атаки не реализуем, пока не подтверждена одна.
+1. Подтвердить локально последние изменения: `pytest -q tests/test_capital_layout_render.py tests/test_capital_probe.py`.
+2. Перегенерировать `viz/golem_quarry_max_layout.svg`; renderer теперь использует заменяемые изображения из `assets/capital/` вместо белых прямоугольников.
+3. Запустить обновлённый `bash sim/capital_probe.sh --district golem_quarry`: обязательная запись `Mountain Golem Squad` удалена; проба использует character ID 76000027 как диагностическую гипотезу, которую ещё нужно проверить по результату движка.
+4. Полностью инвентаризировать `clash-data` для Golem Quarry DH5, сверить количества и уровни с pinned game tables, затем отдельно искать реальные max-level coordinates / snapshots.
+5. По результату пробника определить, появился ли Mountain Golem и изменились ли HP зданий; последовательные атаки не реализуем, пока не подтверждена одна.
+6. Осталось с 2.1: `bash sim/check_env.sh`.
 
 ## Блокеры / неизвестное
 
