@@ -234,8 +234,10 @@ def main():
     spell_max = read_max_levels(logic / "capital_spells.csv", "Level") if (logic / "capital_spells.csv").is_file() else {}
     apply_object_max_levels(district.get("buildings", []), 63, building_max, names, district_cap, "building")
     apply_object_max_levels(district.get("traps", []), 67, trap_max, names, district_cap, "trap")
-    golem_level = min(character_max.get(SQUAD, 1), district_cap)
-    golem_character_level = min(character_max.get(UNIT, 1), district_cap)
+    if SQUAD not in character_max or UNIT not in character_max:
+        raise SystemExit("В capital_characters не найдены уровни Mountain Golem Squad / Mountain Golem")
+    golem_level = min(character_max[SQUAD], district_cap)
+    golem_character_level = min(character_max[UNIT], district_cap)
     if golem_level != golem_character_level:
         raise SystemExit(f"Mountain Golem Squad/character levels differ: {golem_level}/{golem_character_level}")
     print("Mountain Golem level:", golem_level, "| unit_upgrades cnt:", golem_level - 1)
