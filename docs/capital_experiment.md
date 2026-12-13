@@ -22,6 +22,8 @@ All simulations and layout visualizations use the maximum level of each district
 
 For each building and trap, the source `starting_<district>.json` provides the layout and object positions. Its `lvl` field is raised from the level-1 baseline (`lvl=0`) to `min(district cap, object's highest level in the matching logic table) - 1`. The table's own maximum is respected; the district cap is not used to invent unavailable object levels. Obstacles and ruins have no upgrade level and remain unchanged.
 
+**Important limitation:** the current SVG renderer still starts from `starting_<district>.json` and only upgrades objects already present there. It does not yet add the additional copies/buildings unlocked at higher District Hall levels. The complete Golem Quarry DH5 inventory and coordinate-source research are tracked in `docs/clash_data_audit.md`; no missing object should be assigned an invented coordinate.
+
 Army upgrades use the battle document's `unit_upgrades[].cnt`: `cnt=0` is level 1, so level 5 is encoded as `cnt=4`. Spell upgrades follow the same convention through `spell_upgrades`. The probe reads the maximum available level from the active 19.32.4 runtime tables rather than hardcoding a troop ID or assuming every unit has the same cap.
 
 ## 1. Render and inspect the maximum-level layout
