@@ -561,3 +561,29 @@ GitHub Issue #2 `Clan Capital Support` остаётся открытым, ком
 - APK-анализ не начинать до отдельного явного сигнала пользователя; при таком сигнале соблюдать ранее согласованный план очистки только временного мусора с сохранением ценных артефактов и provenance.
 
 **Рабочая позиция:** не утверждаем, что Capital поддерживается; не утверждаем, что не поддерживается. Проверяем оригинальный native engine отдельно от интерфейса и producer adapters.
+
+
+## Upstream update: native Capital/Builder Base path added (2026-12-13)
+
+Автор ответил на Issue #2 и выпустил обновление. Проверенный новый upstream HEAD: 6f169432dece3418b4b1c2862ca298cb229bd646 (commit message: Run Clan Capital and Builder Base trials in libg and add a shared layout gallery). Наш fork MarkShubat/clash-battle-engine был fast-forward обновлён с 383138d до этого HEAD без force push; сравнение показало 6 новых коммитов и отсутствие commits только в форке.
+
+### Что изменилось
+
+- tools/village-viewer/native_trial.py добавляет отдельный producer для kind=capital и kind=builder: registry Capital districts/buildings/traps/troops/spells, board serialization, army and order compilation, spell carry, observations and scoring.
+- tools/clash-replay/replay_document.c распознаёт level.capital_district, проверяет district row IDs 70000000..70000008, загружает district record и district HP. Путь включён через CLASH_DISTRICT_REPLAY.
+- tools/clash-replay/clash_sim.h, clash_sim.py, replay_worker.c, standalone_replay.c, prepare_game.py и worker обновлены для новой версии bridge. Compatible workers advertise districtReplayVersion: 1.
+- resume_district() переносит оставшийся HP зданий и удаляет уничтоженные объекты из следующего raid document; traps также фильтруются по remaining state.
+- test_native_trial.py проверяет 45 catalog layouts, deployable cards, Capital spell carry, multi-raid damage resume, board switching and command/placement validation.
+- Upstream содержит 30 реконструкций Capital Peak и 15 Builder Base в общей галерее.
+
+### Что это доказывает и что ещё нет
+
+Код Capital path теперь реально существует в upstream, в отличие от предыдущего HEAD. Это снимает неопределённость «есть ли реализация в проекте автора». Но мы ещё не запускали обновлённый suite на локальной машине пользователя, поэтому нельзя заявлять, что все Capital tests уже проходят в нашем runtime или что результаты полностью соответствуют живой игре.
+
+Следующий шаг — bash sim/test_capital_engine.sh из корня Clash-Base-Generator после подготовки актуального bundle через bash sim/verify.sh. Детали и предпосылки: docs/capital_engine_bridge.md.
+
+Источники:
+- https://github.com/NathanNT/clash-battle-engine/commit/6f169432dece3418b4b1c2862ca298cb229bd646
+- https://github.com/NathanNT/clash-battle-engine/blob/6f169432dece3418b4b1c2862ca298cb229bd646/tools/village-viewer/native_trial.py
+- https://github.com/NathanNT/clash-battle-engine/blob/6f169432dece3418b4b1c2862ca298cb229bd646/tools/village-viewer/test_native_trial.py
+- https://github.com/NathanNT/clash-battle-engine/blob/6f169432dece3418b4b1c2862ca298cb229bd646/tools/clash-replay/replay_document.c

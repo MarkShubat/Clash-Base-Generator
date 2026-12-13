@@ -23,13 +23,16 @@
 - [~] 1.2A Контракт боевого движка (`docs/battle_contract.md`)
   - [x] исследовательская структура и границы A/B/C описаны
   - [x] изучен внешний reference adapter для Home Village 19.32.4; результаты помечены как ориентир, не как контракт Clan Capital
-  - [x] проведён аудит `NathanNT/clash-battle-engine`; harness пригоден как архитектурная основа, Capital combat не подтверждён (`docs/open_source_engine_audit.md`)
+  - [x] первоначальный аудит upstream зафиксирован; его вывод о неподтверждённом Capital относится к старому HEAD 383138d
+  - [x] автор upstream добавил Capital/Builder Base native flow; форк MarkShubat/clash-battle-engine fast-forward до 6f16943
+  - [x] локально подтвердить Capital runtime path через bash sim/test_capital_engine.sh (9/9 upstream acceptance tests, 19.32.4, 2026-12-13)
   - [x] (19.32.18, справочно) определить ABI и SHA-256 всех `libg.so` в APK 19.32.18; сравнить ARM64 и x86_64 (см. разделы 9–12 `docs/battle_contract.md`)
   - [x] сравнить нерелятивные relocation symbols; подтвердить Android/Bionic-зависимости
   - [x] зафиксировать решение: ABI пока не выбирать до исследования runtime и загрузочного теста в Android/Bionic-среде
   - [x] compatibility spike на 19.32.4: native harness подготовлен, Home Village reference replay и no-deployment control прошли на машине пользователя (2026-12-13)
-  - [~] самим выяснить структуру очереди боя Столицы (без захвата из игры)
-  - [ ] установить Capital battle path и передачу persistent-состояния между последовательными атаками на один район
+  - [x] изучен upstream Capital queue/army/order contract (`native_trial.py`)
+  - [x] в upstream присутствуют Capital district battle path и `resume_district()` для persistent damage
+  - [~] локально подтверждены Capital/Builder Base trial, damage carry, spell carry и split replay upstream acceptance tests (9/9); отдельный end-to-end `resume_district()` на двух последовательных атаках нашего DH5 layout ещё не выполнен
 - [~] 1.3 Источник топологии (`docs/topology_source.md`)
   - [x] источник, коммит и версия дампа записаны
   - [ ] версия дампа сопоставлена с версией APK
@@ -58,10 +61,13 @@
 
 ## Этап 2. Оригинальный движок headless
 - [~] 2.0 Спайк осуществимости Clan Capital (решает судьбу этапа)
-  - [x] формат очереди `cmd` и вход `level` разобраны по коду upstream (`docs/spike_report.md`)
-  - [x] пробный бой `sim/capital_probe.sh` написан, тесты без libg.so
-  - [ ] запуск на libg.so 19.32.4
-  - [ ] эталонный бой Столицы и замер боёв/сек
+  - [x] формат очереди cmd и вход level разобраны по коду upstream (docs/spike_report.md)
+  - [x] upstream добавил native_trial.py, Capital district loader, troop/spell order compiler и resume_district()
+  - [x] upstream добавил test_native_trial.py для 45 каталоговых layouts, army cards, spell carry и multi-wave damage
+  - [x] локальный wrapper sim/test_capital_engine.sh добавлен в проект
+  - [x] прогнать upstream Capital/Builder Base acceptance suite на libg.so 19.32.4 (9/9 passed, 2026-12-13)
+  - [x] сохранить в проекте 30 авторских Capital layout examples с районами, уровнями и source URLs; включая Golem Quarry DH5
+  - [ ] проверить наш DH5 layout, одну атаку и последовательный перенос повреждений
 - [~] 2.1 Окружение запуска
   - [x] скрипты `sim/`: проверка, установка, экспорт userland, запуск эталонного боя
   - [ ] `sim/check_env.sh`: полный отчёт окружения ещё не запускался
