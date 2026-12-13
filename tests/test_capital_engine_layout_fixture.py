@@ -7,8 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class GolemQuarryNativeLayoutFixtureTests(unittest.TestCase):
     def test_author_plan_maps_to_max_level_native_board(self):
-        plan = json.loads((ROOT / "web/layout-editor/examples/golem_quarry_dh5.json").read_text())
-        native = json.loads((ROOT / "examples/capital/golem_quarry_dh5.native-layout.json").read_text())
+        plan = json.loads((ROOT / "web/layout-editor/examples/golem_quarry_dh5/invalid/golem_quarry_dh5.json").read_text())
+        native = json.loads((ROOT / "web/layout-editor/examples/golem_quarry_dh5/engine/golem_quarry_native_layout.json").read_text())
         catalog = json.loads((ROOT / "web/layout-editor/data/object_catalog.json").read_text())
         topology = json.loads((ROOT / "district_topologies/golem_quarry_topology.json").read_text())
 
