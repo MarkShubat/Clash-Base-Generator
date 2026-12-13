@@ -78,5 +78,5 @@ def test_render_marks_deployment_and_max_levels():
     assert deploy == (1, 0)
     assert "Capital Hall L5" in svg and "Mine L5" in svg
     assert "Selected valid deployment cell (1,0)" in svg
-    assert "../assets/capital/buildings/_placeholder.svg" in svg
-    assert "../assets/capital/traps/_placeholder.svg" in svg
+    assert "assets/capital/buildings/_placeholder.svg" in svg
+    assert "assets/capital/traps/_placeholder.svg" in svg
