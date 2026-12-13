@@ -84,7 +84,7 @@ def apply_max_levels(level: dict, buildings: list[dict[str, str]], traps: list[d
     return result
 
 
-def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]], district_cap: int) -> str:
+def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: list[dict[str, str]], district_cap: int) -> tuple[str, tuple[int, int]]:
     cells = topology["map"]["cells"]
     width, height = topology["map"]["width"], topology["map"]["height"]
     board_w, board_h = width * CELL, height * CELL
@@ -166,7 +166,7 @@ def render(topology: dict, level: dict, buildings: list[dict[str, str]], traps: 
         'Object tooltips show max level, footprint and source coordinate. Map rotated 90° clockwise.</text>'
     )
     parts.append("</svg>")
-    return "\n".join(parts) + "\n"
+    return "\n".join(parts) + "\n", deploy_cell
 
 
 def main() -> int:
@@ -191,7 +191,7 @@ def main() -> int:
     traps = table_records(logic / "capital_traps.csv", "Level")
     district_cap = DISTRICT_MAX_LEVEL[args.district]
     level = apply_max_levels(source_level, buildings, traps, district_cap)
-    svg = render(topology, level, buildings, traps, district_cap)
+    svg, deploy_cell = render(topology, level, buildings, traps, district_cap)
     output = args.output or root / "viz" / f"{args.district}_max_layout.svg"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(svg, encoding="utf-8")
@@ -199,7 +199,7 @@ def main() -> int:
     print(f"District max level: {district_cap}")
     print(f"Buildings: {len(level.get('buildings', []))}; traps: {len(level.get('traps', []))}; obstacles: {len(level.get('obstacles', []))}")
     print("Applied max levels to every building and trap (object-specific cap, bounded by district cap).")
-    print(f"Selected deployment cell: x={deploy_cell[0]}, y={deploy_cell[1]} (valid deployment_zone)") if False else None
+    print(f"Selected deployment cell: x={deploy_cell[0]}, y={deploy_cell[1]} (valid deployment_zone)")
     return 0
 
 
