@@ -75,7 +75,7 @@ The source's `levels[].districtHallRequired` field gates defense/trap upgrade le
 
 ## Delta against the current starting-layout render
 
-The user-checked Golem Quarry starting JSON currently renders as 83 buildings and 5 traps. The observed composition is: 60 walls; 2 Cannons; 1 each of Air Defense, Blast Bow, Crusher, Hidden Mega Tesla, Mountain Golem Quarry, Multi Cannon and Rapid Rockets; 2 Multi Mortars; 3 Spear Throwers; 2 Slanted Houses; 4 Wooden Houses; 1 District Hall; plus 2 Air Bombs, 3 Log Traps and 1 Mine / Zap Trap (see the SVG's object tooltips for the exact labels).
+The user-checked Golem Quarry starting JSON currently renders as 83 buildings and 5 traps. The observed composition is: 60 walls; 2 Cannons; 1 each of Air Defense, Blast Bow, Crusher, Hidden Mega Tesla, Mountain Golem Quarry, Multi Cannon and Rapid Rockets; 2 Multi Mortars; 3 Spear Throwers; 2 Slanted Houses; 4 Wooden Houses; 1 District Hall; plus 2 Air Bombs; traps: 3 Log Traps, 1 Mine and 1 Zap Trap.
 
 Compared with the DH5 inventory above, the expected additional placements are:
 
