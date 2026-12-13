@@ -81,3 +81,14 @@
 
 ## Notes
 - `district_topologies/turned_90/` — старые файлы, не используются.
+
+
+## Web layout editor (experimental branch)
+
+- Created isolated branch `capital-layout-editor` from `capital-engine-experiments`.
+- Added a static browser-based editor for all nine 50×50 district topologies.
+- Catalog generator covers all 62 building records and 5 trap records from pinned v18.200.9 tables; obstacles are excluded.
+- Placement validation: map bounds, buildable grass only, deployment-zone exclusion and no footprint overlaps.
+- Export preserves source level obstacles/ruins/decorations when the pinned source JSON can be fetched, replacing only buildings/traps.
+- SVG placeholder generator preserves existing user artwork and fills missing object assets.
+- MVP awaits local browser testing and end-to-end simulation hand-off verification.
