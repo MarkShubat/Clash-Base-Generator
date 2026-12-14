@@ -50,8 +50,14 @@ def search(recipe, score, tries, jitter, seeds, workers, rng):
     """score возвращает новый 4-полевой fitness; старый формат из 3 полей тоже поддерживается."""
     evaluate = lambda variant, seed: normalize_score(score(variant, seed))
     zero = (0,) * len(recipe["orders"])
-    probe = [evaluate(recipe, SEED + i) for i in range(3)]
-    print(f"как есть, сиды {SEED}..{SEED + 2}: " + ", ".join(f"{s}* {p}% ({-r} отказов)" for s, p, r, _ in probe))
+    raw_probe = [score(recipe, SEED + i) for i in range(3)]
+    tracks_rejections = len(raw_probe[0]) == 4
+    probe = [normalize_score(value) for value in raw_probe]
+    if tracks_rejections:
+        probe_text = ", ".join(f"{s}* {p}% ({-r} отказов)" for s, p, r, _ in probe)
+    else:
+        probe_text = ", ".join(f"{value[0]}* {value[1]}%" for value in probe)
+    print(f"как есть, сиды {SEED}..{SEED + 2}: " + probe_text)
     if len(set(probe)) == 1:
         print("сид на итог не повлиял: перебираю только тайминги")
         seeds = 1
