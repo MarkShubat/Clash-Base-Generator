@@ -1,0 +1,232 @@
+{
+ "base": "gq_dh5_default_valid.json",
+ "base_sha256": "e40540be48eba455d987413af32a777db795e9db8aa90c9a069dfb467dd46368",
+ "selection_seeds": [
+  1284,
+  1285,
+  1286,
+  1287,
+  1288,
+  1289,
+  1290,
+  1291,
+  1292,
+  1293,
+  1294,
+  1295,
+  1296,
+  1297,
+  1298,
+  1299,
+  1300,
+  1301,
+  1302,
+  1303,
+  1304,
+  1305,
+  1306,
+  1307,
+  1308,
+  1309,
+  1310,
+  1311,
+  1312,
+  1313,
+  1314,
+  1315
+ ],
+ "check": {
+  "300000": {
+   "stars": 2,
+   "percent": 82,
+   "rejected": [],
+   "hp_left": 1518458.0
+  },
+  "300001": {
+   "stars": 2,
+   "percent": 82,
+   "rejected": [],
+   "hp_left": 1578287.0
+  },
+  "300002": {
+   "stars": 2,
+   "percent": 88,
+   "rejected": [],
+   "hp_left": 1455091.0
+  },
+  "300003": {
+   "stars": 2,
+   "percent": 83,
+   "rejected": [],
+   "hp_left": 1519230.0
+  },
+  "300004": {
+   "stars": 3,
+   "percent": 100,
+   "rejected": [],
+   "hp_left": 1465806.0
+  },
+  "300005": {
+   "stars": 2,
+   "percent": 80,
+   "rejected": [],
+   "hp_left": 1542506.0
+  },
+  "300006": {
+   "stars": 2,
+   "percent": 80,
+   "rejected": [],
+   "hp_left": 1541450.0
+  },
+  "300007": {
+   "stars": 3,
+   "percent": 100,
+   "rejected": [],
+   "hp_left": 1459046.0
+  },
+  "300008": {
+   "stars": 2,
+   "percent": 91,
+   "rejected": [],
+   "hp_left": 1451285.0
+  },
+  "300009": {
+   "stars": 2,
+   "percent": 88,
+   "rejected": [],
+   "hp_left": 1468343.0
+  },
+  "300010": {
+   "stars": 2,
+   "percent": 87,
+   "rejected": [],
+   "hp_left": 1493354.0
+  },
+  "300011": {
+   "stars": 2,
+   "percent": 90,
+   "rejected": [],
+   "hp_left": 1478106.0
+  },
+  "300012": {
+   "stars": 2,
+   "percent": 87,
+   "rejected": [],
+   "hp_left": 1492881.0
+  },
+  "300013": {
+   "stars": 2,
+   "percent": 99,
+   "rejected": [],
+   "hp_left": 1425828.0
+  },
+  "300014": {
+   "stars": 2,
+   "percent": 80,
+   "rejected": [],
+   "hp_left": 1546226.0
+  },
+  "300015": {
+   "stars": 2,
+   "percent": 82,
+   "rejected": [],
+   "hp_left": 1543768.52
+  },
+  "300016": {
+   "stars": 2,
+   "percent": 82,
+   "rejected": [],
+   "hp_left": 1543032.0
+  },
+  "300017": {
+   "stars": 2,
+   "percent": 82,
+   "rejected": [],
+   "hp_left": 1521522.0
+  },
+  "300018": {
+   "stars": 2,
+   "percent": 78,
+   "rejected": [],
+   "hp_left": 1602879.0
+  },
+  "300019": {
+   "stars": 3,
+   "percent": 100,
+   "rejected": [],
+   "hp_left": 1408303.0
+  },
+  "300020": {
+   "stars": 2,
+   "percent": 88,
+   "rejected": [],
+   "hp_left": 1473864.0
+  },
+  "300021": {
+   "stars": 2,
+   "percent": 87,
+   "rejected": [],
+   "hp_left": 1456327.0
+  },
+  "300022": {
+   "stars": 2,
+   "percent": 88,
+   "rejected": [],
+   "hp_left": 1486935.0
+  },
+  "300023": {
+   "stars": 2,
+   "percent": 80,
+   "rejected": [],
+   "hp_left": 1551065.0
+  },
+  "300024": {
+   "stars": 2,
+   "percent": 82,
+   "rejected": [],
+   "hp_left": 1516763.0
+  },
+  "300025": {
+   "stars": 2,
+   "percent": 80,
+   "rejected": [],
+   "hp_left": 1545730.0
+  },
+  "300026": {
+   "stars": 2,
+   "percent": 87,
+   "rejected": [],
+   "hp_left": 1506352.0
+  },
+  "300027": {
+   "stars": 2,
+   "percent": 98,
+   "rejected": [],
+   "hp_left": 1411875.0
+  },
+  "300028": {
+   "stars": 3,
+   "percent": 100,
+   "rejected": [],
+   "hp_left": 1447189.0
+  },
+  "300029": {
+   "stars": 2,
+   "percent": 80,
+   "rejected": [],
+   "hp_left": 1543947.0
+  },
+  "300030": {
+   "stars": 3,
+   "percent": 100,
+   "rejected": [],
+   "hp_left": 1470314.0
+  },
+  "300031": {
+   "stars": 2,
+   "percent": 90,
+   "rejected": [],
+   "hp_left": 1486037.0
+  }
+ }
+}
