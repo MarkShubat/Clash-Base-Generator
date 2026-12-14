@@ -14,6 +14,10 @@
 (`--jitter`, `--seeds`, `--workers`). Это случайный поиск, не полный перебор. Пять лучших вариантов -
 в `data/interim/brute/`; повторить один: тот же запуск без `--brute`, с `--seed N`.
 
+Коэволюция базы и атаки: `bash sim/coevolve.sh РЕЦЕПТЫ.json --base БАЗА.json --run ИМЯ --generations 5`;
+продолжение: те же `--run` без базы и рецептов. Параметры: `--help`. Лучшие найденные рецепты храним в
+`scenarios/<район>/checkpoints/` (`run_attack.sh` без аргументов их не запускает).
+
 Совместный поиск таймингов и координат (отдельный экспериментальный режим, не меняет `--brute`):
 `bash sim/search_placements.sh РЕЦЕПТ.json --base БАЗА.json --tries 500 --jitter 1 --placement-jitter 2 --seeds 16`.
 - `--jitter` — диапазон изменения времени в секундах;
