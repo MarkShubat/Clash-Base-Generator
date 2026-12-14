@@ -23,13 +23,14 @@ def save(path, document):
     temporary.replace(path)
 
 
-def engine_scorer(serve, pool, library, cards):
+def engine_battle(serve, pool, library, cards):
+    """battle(document, recipe, seed) -> (звёзды, %, номера отклонённых высадок рецепта, HP)."""
     native = serve.native_trial
     catalogue = serve.village_editor.catalogue()[0]
     actors = native.registry(serve.DATABASE)[2]
     end = native.native_tick(attack.LAST)
 
-    def score(document, recipe, seed):
+    def battle(document, recipe, seed):
         request = attack.request_for(layout.engine_board(document), recipe, cards, quiet=True)
         level, _, size, margin = native.layout(request, catalogue, serve.DATABASE)
         avatar, commands = native.compile_orders(request, library, serve.DATABASE, size, margin, attack.LAST)
@@ -40,7 +41,17 @@ def engine_scorer(serve, pool, library, cards):
                           (end,), **observations)
         rejected = attack.rejected_deployments(result, deployments, actors)
         left = sum(building["hp"] for building in result["frames"][-1]["buildings"])
-        return result["stars"], result["destruction"], -len(rejected), -left
+        return result["stars"], result["destruction"], tuple(rejected), left
+
+    return battle
+
+
+def engine_scorer(serve, pool, library, cards):
+    battle = engine_battle(serve, pool, library, cards)
+
+    def score(document, recipe, seed):
+        stars, percent, rejected, left = battle(document, recipe, seed)
+        return stars, percent, -len(rejected), -left
 
     return score
 
