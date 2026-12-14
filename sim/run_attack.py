@@ -88,6 +88,32 @@ def windows(orders):
     return found
 
 
+def explain(board, order, frames):
+    """Почему отклонена высадка: какие здания ещё стоят рядом к её тику и где ближайшая свободная точка."""
+    hp = {}
+    for frame in frames:
+        if frame[0] > order["at"]:
+            break
+        hp.update(dict(frame[1]))
+    standing = [item for i, item in enumerate(board["items"]) if hp.get(i, 1) > 0]
+    here = (cell(order["x"]), cell(order["y"]))
+    blockers = [f"{b['key']} ({b['x']},{b['y']})" for b in standing if here in layout.red_zone([b])]
+    if not blockers:
+        return "целых зданий рядом нет, причина другая"
+    red = layout.red_zone(standing)
+    slug = layout.DISTRICTS[board["id"]][0]
+    cells = layout.read_json(ROOT / f"district_topologies/{slug}_topology.json")["map"]["cells"]
+    points = []
+    for x in range(50):
+        for y in range(50):
+            if (x, y) not in red and cells[y][x] in ("grass", "deployment_zone"):
+                px = round(max(x - 0.5, min(x + 0.4, order["x"])), 1)
+                py = round(max(y - 0.5, min(y + 0.4, order["y"])), 1)
+                points.append(((px - order["x"]) ** 2 + (py - order["y"]) ** 2, px, py))
+    _, px, py = min(points)
+    return f"мешает {', '.join(blockers[:2])}; ближайшая свободная ({px},{py})"
+
+
 def first_appearances(result):
     """{имя юнита: (тик, x, y)} — где движок впервые поставил каждый тип атакующих."""
     found = {}
@@ -154,11 +180,16 @@ def main():
             final = simulate(request, LAST - WINDOW, LAST)
             (out_dir / f"{recipe['name']}.json").write_text(
                 json.dumps({"start": start, "final": final}), encoding="utf-8")
-            rejected = [recipe["orders"][i]["card"] for i in sorted({i for view in views for i in view["rejected"]})]
+            refused = {i: view for view in views for i in view["rejected"]}
+            rejected = [recipe["orders"][i]["card"] for i in sorted(refused)]
             alive = sum(1 for u in final["frames"][-1][2] if u[7] == 0 and u[4] > 0)
             score = final["score"]
             print(f"{recipe['name']}: отклонено {rejected or 0} | {score['stars']}* {score['percent']}% "
                   f"| живых в конце {alive}")
+            for i in sorted(refused):
+                order = recipe["orders"][i]
+                print(f"  #{i + 1} {order['at'] / 20:g}с {order['card']} ({order['x']},{order['y']}): "
+                      + explain(board_request["board"], order, refused[i]["frames"]))
             print("  появились: " + ", ".join(
                 f"{name} t{t} ({x},{y})" for name, (t, x, y) in first_appearances(start).items()))
 

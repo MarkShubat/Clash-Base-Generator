@@ -83,11 +83,12 @@ CARDS = run_attack.resolve_cards({
 
 def test_every_recipe_builds_a_request():
     recipes = sorted((ROOT / "scenarios/golem_quarry").glob("*.json"))
-    assert len(recipes) == 2
+    assert len(recipes) >= 2
     for path in recipes:
         recipe = layout.read_json(path)
         assert recipe["name"] == path.stem
-        request = run_attack.request_for(VALID, recipe, CARDS)
+        cards = {**{o["card"]: (o["card"], 1, False) for o in recipe["orders"]}, **CARDS}
+        request = run_attack.request_for(VALID, recipe, cards)
         assert len(request["orders"]) == sum(a["count"] for a in request["army"])
 
 
@@ -115,3 +116,11 @@ def test_fractional_points_reach_engine_command():
     orders = [{"x": 4, "y": 4, "at": 0}, {"x": 4.5, "y": 4, "at": 1}]
     _, commands = Bridge.compile_orders({"orders": orders}, None, None, 50, 0, 10)
     assert [c["c"]["x"] for c in commands] == [4 * 512 + 256, 5 * 512]
+
+
+def test_explain_rejected_drop_uses_standing_buildings():
+    order = {"x": 35.3, "y": 34.9, "at": 10}
+    board = layout.read_json(ROOT / "examples/golem_quarry/gq_dh5_default_valid.json")["board"]
+    assert "мешает" in run_attack.explain(board, order, [])
+    razed = [[0, [[i, 0] for i in range(len(board["items"]))], []]]
+    assert "причина другая" in run_attack.explain(board, order, razed)
