@@ -88,8 +88,9 @@ def main():
             recipe, score, args.tries, round(args.jitter * 20),
             args.placement_jitter, args.seeds, args.workers, random.Random(1)
         )
-        for rank, (fitness, genome, seed) in enumerate(found[:5], 1):
-            stars, percent, negative_rejected, _ = fitness
+        for rank, (fitness, genome, seed_scores) in enumerate(found[:5], 1):
+            mean_stars, mean_percent, mean_negative_rejected, worst_stars, best_negative_rejected, _ = fitness
+            diagnostic_seed, diagnostic_score = seed_scores[0]
             variant = placement_brute.apply(recipe, genome)
             variant["name"] = f"{recipe['name']}_placement_top{rank}"
             output = out_dir / f"{variant['name']}.json"
@@ -99,7 +100,7 @@ def main():
                 index: view
                 for start, finish in attack.windows(request["orders"])
                 for view in [serve.native_trial.simulate(
-                    brute.Seeded(pool, seed), {**request, "from": start, "until": finish},
+                    brute.Seeded(pool, diagnostic_seed), {**request, "from": start, "until": finish},
                     catalogue, {"capital": library}, serve.DATABASE, serve.TEMPLATE
                 )]
                 for index in view["rejected"]
@@ -107,7 +108,7 @@ def main():
             print(
                 f"\n{rank}. {stars}* {percent}% | отказов {-negative_rejected}"
                 f" | seed {seed} | {output.relative_to(ROOT)}"
-            )
+            ))
             print("   " + placement_brute.changes(recipe, genome))
             for index in sorted(refused)[:4]:
                 order = variant["orders"][index]
