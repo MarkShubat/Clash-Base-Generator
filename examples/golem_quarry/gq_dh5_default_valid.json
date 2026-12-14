@@ -1513,6 +1513,18 @@
         "x": 35,
         "y": 29,
         "level": 5
+      },
+      {
+        "key": "Slanted House",
+        "x": 27,
+        "y": 39,
+        "level": 1
+      },
+      {
+        "key": "Slanted House",
+        "x": 29,
+        "y": 43,
+        "level": 1
       }
     ],
     "obstacles": [
