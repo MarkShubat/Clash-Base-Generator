@@ -128,6 +128,43 @@ def first_appearances(result):
     return found
 
 
+def deployment_observations(request, commands, library, end_tick):
+    """Минимальные actor ticks для проверки появления войск после каждой команды."""
+    deployments = []
+    carried = len(request.get("carry", []))
+    for i, order in enumerate(request["orders"]):
+        if order.get("power"):
+            continue
+        key = order["type"]
+        if key in library["spells"]:
+            continue
+        when = commands[carried + i]["c"]["base"]["t"]
+        if when >= end_tick:
+            continue
+        members = library["units"].get(key, {}).get("members")
+        actor = members[0]["actor"] if members else key
+        deployments.append((i, when, actor))
+    ticks = sorted({tick for _, when, _ in deployments for tick in (when, when + 1)})
+    return deployments, ticks
+
+
+def rejected_deployments(result, deployments, actors):
+    """Повторяет критерий native_trial.simulate без визуализации полного боя."""
+    if not deployments:
+        return []
+    by_tick = dict(result["actorFrames"])
+    visuals = dict(result["actorVisualFrames"])
+    rejected = []
+    for index, tick, actor in deployments:
+        before = {unit[0] for unit in by_tick[tick]}
+        allied_after = {unit[0] for unit in visuals[tick + 1] if unit[1] == 0}
+        appeared = any(unit[0] in allied_after and unit[0] not in before
+                       and actors.get(unit[1]) == actor for unit in by_tick[tick + 1])
+        if not appeared:
+            rejected.append(index)
+    return rejected
+
+
 class NoPortraits:
     def composition_images(self, *args):
         return {}
@@ -211,19 +248,23 @@ def main():
 def run_brute(args, serve, pool, simulate, board_request, recipe, catalogue, library, cards):
     native = serve.native_trial
     request_for(board_request, recipe, cards)  # проверка рецепта до долгого перебора
+    actors = native.registry(serve.DATABASE)[2]
 
     def score(variant, seed):
-        """Итог боя плюс отказы высадок, собранные по всем окнам."""
+        """Итог боя и отказы высадок из одного полного прогона движка."""
         request = request_for(board_request, variant, cards, quiet=True)
         level, _, size, margin = native.layout(request, catalogue, serve.DATABASE)
         avatar, commands = native.compile_orders(request, library, serve.DATABASE, size, margin, LAST)
         end = native.native_tick(LAST)
+        deployments, actor_ticks = deployment_observations(request, commands, library, end)
+        observations = (dict(actor_ticks=actor_ticks, actor_health=True, actor_visuals=True)
+                        if actor_ticks else {})
         result = pool.run(dict(level=level, defender={}, attacker=avatar, globals=native.globals_for(serve.TEMPLATE),
-                               calendar=dict(events=[]), timestamp=seed, end_tick=end, cmd=commands), (end,))
+                               calendar=dict(events=[]), timestamp=seed, end_tick=end, cmd=commands),
+                          (end,), **observations)
+        rejected = rejected_deployments(result, deployments, actors)
         left = sum(b["hp"] for b in result["frames"][-1]["buildings"])
-        # Не запускаем дополнительные окна для каждого кандидата:
-        # это почти на порядок замедляет brute. Отказы проверяем только у top-5 ниже.
-        return result["stars"], result["destruction"], -left
+        return result["stars"], result["destruction"], -len(rejected), -left
 
     found = brute.search(recipe, score, args.brute, round(args.jitter * 20), args.seeds, args.workers, random.Random(1))
     for place, ((stars, percent, _, negative_left), offsets, seed) in enumerate(found[:5], 1):
