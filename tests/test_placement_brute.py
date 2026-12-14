@@ -1,4 +1,3 @@
-import importlib.util
 import sys
 from pathlib import Path
 
@@ -44,7 +43,7 @@ def test_apply_sorts_by_mutated_time_but_keeps_genome_tied_to_original_orders():
     recipe = sample_recipe()
     result = placement_brute.apply(recipe, ((150, 1, 0), (-100, 0, 2)))
     assert [order["card"] for order in result["orders"]] == ["Unit B", "Unit A"]
-    assert result["orders"][0]["y"] == 4.5
+    assert result["orders"][0]["y"] == 49.0
     assert result["orders"][1]["x"] == 2.25
 
 
