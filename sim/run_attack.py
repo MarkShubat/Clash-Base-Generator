@@ -237,7 +237,7 @@ def run_brute(args, serve, pool, simulate, board_request, recipe, catalogue, lib
                    for view in [simulate(request, a, b, seed)] for i in view["rejected"]}
         path = ROOT / f"data/interim/brute/{variant['name']}.json"
         brute.save(path, variant)
-        print(f"\n{place}. {stars}* {percent}% | сид {seed} | отклонено {len(refused)} | {path.relative_to(ROOT)}")
+        print(f"\n{place}. {stars}* {percent}% | сид {seed} | отклонено {refused_count} | {path.relative_to(ROOT)}")
         print("   " + brute.changes(recipe, offsets))
         for i in sorted(refused)[:4]:
             order = variant["orders"][i]
