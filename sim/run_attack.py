@@ -213,7 +213,7 @@ def run_brute(args, serve, pool, simulate, board_request, recipe, catalogue, lib
     request_for(board_request, recipe, cards)  # проверка рецепта до долгого перебора
 
     def score(variant, seed):
-        """Только итог боя: без кадров юнитов, одним прогоном до конца."""
+        """Итог боя плюс отказы высадок, собранные по всем окнам."""
         request = request_for(board_request, variant, cards, quiet=True)
         level, _, size, margin = native.layout(request, catalogue, serve.DATABASE)
         avatar, commands = native.compile_orders(request, library, serve.DATABASE, size, margin, LAST)
