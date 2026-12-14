@@ -1,0 +1,19 @@
+{
+  "name": "author_golem_hogs",
+  "district": "GolemQuarryDistrict",
+  "comment": "Состав армии — пресет автора движка «Mountain Golem & Hogs». Клетки и тайминги выбраны нами: у пресета их нет.",
+  "orders": [
+    {"card": "Mountain Golem", "x": 43, "y": 37, "at": 0},
+    {"card": "Hog Squad", "x": 43, "y": 37, "at": 1},
+    {"card": "Hog Squad", "x": 43, "y": 37, "at": 2},
+    {"card": "Hog Squad", "x": 43, "y": 37, "at": 3},
+    {"card": "Hog Squad", "x": 43, "y": 37, "at": 4},
+    {"card": "Hog Squad", "x": 43, "y": 37, "at": 5},
+    {"card": "Super Barbarian", "x": 43, "y": 37, "at": 6},
+    {"card": "Super Barbarian", "x": 43, "y": 37, "at": 7},
+    {"card": "Battle Ram", "x": 43, "y": 37, "at": 8},
+    {"card": "Endless Haste", "x": 43, "y": 37, "at": 9},
+    {"card": "Frost", "x": 4, "y": 48, "at": 200},
+    {"card": "Lightning", "x": 4, "y": 48, "at": 201}
+  ]
+}

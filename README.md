@@ -9,8 +9,9 @@
 | Путь | Что внутри |
 |---|---|
 | `district_topologies/`, `district_svgs/` | рельеф и зоны высадки 9 районов, карты |
-| `data/processed/` | препятствия районов для движка |
+| `data/processed/` | препятствия районов и лимиты объектов |
 | `examples/` | образцы баз |
+| `scenarios/` | рецепты атак |
 | `tools/` | APK, топология, рендер, проверка базы (`layout.py`) |
 | `sim/` | окружение движка и запуск атак |
 | `web/layout-editor/`, `assets/` | редактор баз и спрайты |
@@ -21,7 +22,7 @@
 
 ```bash
 python3 tools/layout.py examples/golem_quarry/valid.board.json   # проверить базу
-bash sim/run_layout.sh --troops 20                               # атака в движке
+bash sim/run_attack.sh                                          # атаки по рецептам
 python -m http.server 8000      # редактор: http://localhost:8000/web/layout-editor/
 python tools/generate_topology_svg.py                            # перерисовать карты
 ```

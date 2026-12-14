@@ -20,7 +20,7 @@ Open http://localhost:8000/web/layout-editor/. Do not open the HTML file directl
 - Obstacles and decorative objects are excluded from the palette.
 - Drag from the palette or select an item and click a cell. Placed objects can be moved, rotated, deleted, undone, imported and exported.
 - Placement requires the entire footprint to fit on `grass`. Deployment-zone cells, water, mountains, holes, ruins and other terrain are not buildable. Buildings/traps cannot overlap.
-- The editor validates geometry only, not object-count limits or whether a catalog item is unlocked in the district.
+- Object limits come from `data/processed/inventory.json` (rebuild: `python3 tools/extract_inventory.py`). The library shows only objects available in the district as `placed/limit`; placing over the limit is blocked and engine export is refused while anything is over.
 - New objects receive the effective district maximum level: min(object table maximum, district cap).
 - Export replaces `buildings[]` and `traps[]` in the selected district's source level JSON while preserving other fields, including obstacles, compounds/ruins and decorations.
 

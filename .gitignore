@@ -8,3 +8,4 @@ __pycache__/
 pathes/
 viz/
 *.bundle
+scenarios/**/*.png

@@ -19,7 +19,7 @@
 ## Что движок НЕ проверяет
 
 `layout()` смотрит только поле, наложения, уровень, mode и одну ратушу. Траву, зону высадки и соответствие
-препятствий району проверяет наш `tools/layout.py`. Лимиты количества объектов не проверяет никто.
+препятствий району, а также лимиты количества объектов проверяет наш `tools/layout.py`.
 
 ## Запуск
 
@@ -27,15 +27,15 @@
 python3 tools/layout.py examples/golem_quarry/valid.board.json
 bash sim/verify.sh               # один раз: подготовить runtime
 bash sim/test_capital_engine.sh  # приёмочные тесты автора
-bash sim/run_layout.sh                # только загрузка образца
-bash sim/run_layout.sh --troops 20    # одна атака
-bash sim/run_layout.sh МОЯ.json --troops 20
+bash sim/run_attack.sh           # все рецепты района на образцовой базе
+bash sim/run_attack.sh scenarios/golem_quarry/single_golem.json --base МОЯ.json
 ```
 
-Полный ответ движка: `data/interim/run_layout.json`.
+Ответ движка: `data/interim/attacks/<рецепт>.json`. Отказы высадки (`rejected`) движок считает только для
+команд внутри окна `from..until`, поэтому скрипт делает два вызова: начало боя и конец.
 
 ## Не проверено
 
-- `run_layout.sh` ещё не запускался на настоящем `libg.so`.
+- Совпадение боя с игрой; рецепты из `scenarios/` на `libg.so` ещё не запускались.
 - Перенос состояния между двумя атаками на нашей базе.
 - Руины (`compounds`) в формат движка не входят.

@@ -4,12 +4,13 @@
     python3 tools/layout.py ФАЙЛ.json [--out board.json]
 
 Принимает board движка ({"kind": "capital", "board": ...}) или авторский план
-(clash-playground-village). --out пишет board с препятствиями района, только если база валидна.
-Не проверяет лимиты количества объектов и их доступность по районам.
+(clash-playground-village). Лишние и недоступные в районе объекты — ошибка; недостающие только
+перечисляются (с --full тоже ошибка). --out пишет board с препятствиями района, только если ошибок нет.
 """
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,8 @@ DISTRICTS = {
     "SkeletonParkDistrict": ("skeleton_park", 4),
     "GoblinMinesDistrict": ("goblin_mines", 4),
 }
+# Косметические дома: в источнике лимитов их нет.
+UNCOUNTED = ("Large House", "Large House2")
 MODES = {"Log Trap": ("se", "sw", "nw", "ne"), "Mine": ("ground", "air"), "Mega Mine": ("ground", "air")}
 
 
@@ -60,8 +63,28 @@ def district_obstacles(district_id):
     return read_json(ROOT / "data/processed/obstacles.json")[DISTRICTS[district_id][0]]
 
 
+def count_report(document):
+    """(лишние, недостающие) относительно лимитов на уровне ратуши из расстановки."""
+    district_id, items, _ = board_of(document)
+    slug, cap = DISTRICTS[district_id]
+    limits = read_json(ROOT / "data/processed/inventory.json")["districts"][slug]
+    levels = [i.get("level") for i in items if isinstance(i, dict) and i.get("key") in ("District Hall", "Capital Hall")]
+    hall = levels[0] if levels and type(levels[0]) is int and 1 <= levels[0] <= cap else cap
+    used = Counter(i.get("key") for i in items if isinstance(i, dict))
+    excess, missing = {}, {}
+    for name in sorted(set(limits) | {k for k in used if isinstance(k, str)}):
+        if name in UNCOUNTED or (name == "Player House" and slug == "capital_peak"):
+            continue
+        limit = limits[name][hall - 1] if name in limits else 0
+        if used[name] > limit:
+            excess[name] = (used[name], limit)
+        elif used[name] < limit:
+            missing[name] = limit - used[name]
+    return excess, missing
+
+
 def validate(document):
-    """Список проблем; пустой список — базу можно отдавать движку."""
+    """Проблемы геометрии; пустой список — базу можно отдавать движку (количество — count_report)."""
     try:
         district_id, items, obstacles = board_of(document)
     except ValueError as error:
@@ -129,15 +152,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("layout", type=Path)
     parser.add_argument("--out", type=Path, help="куда записать board для движка")
+    parser.add_argument("--full", action="store_true", help="требовать полный набор объектов")
     args = parser.parse_args()
     document = read_json(args.layout)
     problems = validate(document)
+    missing = {}
+    try:
+        excess, missing = count_report(document)
+    except ValueError:
+        excess = {}
+    problems += [f"{name}: {used} шт., лимит {limit}" for name, (used, limit) in excess.items()]
+    if args.full:
+        problems += [f"{name}: не хватает {count}" for name, count in missing.items()]
     if problems:
         print(f"НЕВАЛИДНО: проблем {len(problems)}")
-        print("\n".join(problems[:10]))
+        print("\n".join(problems[:20]))
         sys.exit(1)
     result = engine_board(document)
     print(f"OK: {result['board']['id']}, объектов {len(result['board']['items'])}")
+    if missing:
+        print(f"не расставлено {sum(missing.values())}: " + ", ".join(f"{k} {v}" for k, v in missing.items()))
     if args.out:
         args.out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
 

@@ -7,9 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import layout  # noqa: E402
 
-SPEC = importlib.util.spec_from_file_location("run_layout", ROOT / "sim/run_layout.py")
-run_layout = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(run_layout)
+SPEC = importlib.util.spec_from_file_location("run_attack", ROOT / "sim/run_attack.py")
+run_attack = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(run_attack)
 
 VALID = layout.read_json(ROOT / "examples/golem_quarry/valid.board.json")
 
@@ -32,11 +32,13 @@ def test_author_dh5_plan_is_rejected_for_terrain_only():
 
 
 def test_rejects_broken_items():
-    second = VALID["board"]["items"][1]
     assert any("неизвестный" in p for p in broken(key="Nope"))
     assert any("вне поля" in p for p in broken(x=50))
     assert any("уровень" in p for p in broken(level=6))
-    assert any("пересекается" in p for p in broken(x=second["x"], y=second["y"]))
+    first = VALID["board"]["items"][0]
+    document = copy.deepcopy(VALID)
+    document["board"]["items"][1].update(x=first["x"], y=first["y"])
+    assert any("пересекается" in p for p in layout.validate(document))
     assert any("mode" in p for p in broken(mode="air-ish"))
 
 
@@ -54,11 +56,46 @@ def test_every_district_has_obstacles_entry():
         assert isinstance(layout.district_obstacles(district_id), list)
 
 
-def test_attack_request():
-    request = run_layout.request_for(VALID, "capital:Super Barbarian", 5, 3, 180)
-    assert (request["from"], request["until"]) == (3119, 3599)
-    assert [o["at"] for o in request["orders"]] == [0, 1, 2]
-    x, y = request["orders"][0]["x"], request["orders"][0]["y"]
-    cells = layout.read_json(ROOT / "district_topologies/golem_quarry_topology.json")["map"]["cells"]
-    assert cells[y][x] == "deployment_zone"
-    assert run_layout.request_for(VALID, "c", 1, 0, 2)["orders"] == []
+def test_inventory_names_exist_and_district_levels_match():
+    data = layout.read_json(ROOT / "data/processed/inventory.json")["districts"]
+    assert len(data) == 9
+    for slug, cap in layout.DISTRICTS.values():
+        assert set(data[slug]) <= set(layout.definitions())
+        assert all(len(counts) == cap for counts in data[slug].values())
+
+
+def test_count_report():
+    excess, missing = layout.count_report(VALID)
+    assert excess == {"Giant Cannon": (1, 0), "Wooden Cabin": (2, 0)}
+    assert sum(missing.values()) == 41
+    document = copy.deepcopy(VALID)
+    hall = next(i for i in document["board"]["items"] if i["key"] == "District Hall")
+    hall["level"] = 1
+    assert layout.count_report(document)[0]["Cannon"] == (11, 8)
+
+
+CARDS = run_attack.resolve_cards({
+    "units": {f"capital:{n}": {"levels": [1, 5]} for n in
+              ("Mountain Golem", "Hog Squad", "Super Barbarian", "Battle Ram")},
+    "spells": {f"capital:{n}": {"levels": [1, 5]} for n in ("Endless Haste", "Capital Frost", "Capital Lightning")},
+})
+
+
+def test_every_recipe_builds_a_request():
+    recipes = sorted((ROOT / "scenarios/golem_quarry").glob("*.json"))
+    assert len(recipes) == 2
+    for path in recipes:
+        recipe = layout.read_json(path)
+        assert recipe["name"] == path.stem
+        request = run_attack.request_for(VALID, recipe, CARDS)
+        assert len(request["orders"]) == sum(a["count"] for a in request["army"])
+
+
+def test_recipe_rejects_drop_outside_zone():
+    recipe = {"district": "GolemQuarryDistrict", "orders": [{"card": "Mountain Golem", "x": 20, "y": 20, "at": 0}]}
+    try:
+        run_attack.request_for(VALID, recipe, CARDS)
+    except ValueError as error:
+        assert "не в зоне высадки" in str(error)
+    else:
+        raise AssertionError("ожидалась ошибка")
