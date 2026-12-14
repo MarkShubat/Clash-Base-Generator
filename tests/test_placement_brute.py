@@ -54,3 +54,20 @@ def test_mutate_is_reproducible_and_zero_share_preserves_genome():
     first = placement_brute.mutate(__import__("random").Random(7), genome, 20, 2.0, 1)
     second = placement_brute.mutate(__import__("random").Random(7), genome, 20, 2.0, 1)
     assert first == second
+
+
+def test_aggregate_uses_mean_metrics_and_worst_case_tiebreakers():
+    scores = (
+        (3, 100, 0, -0),
+        (1, 60, -2, -100),
+        (2, 80, -1, -50),
+    )
+    fitness = placement_brute.aggregate(scores)
+    assert fitness[:3] == (2.0, 80.0, -1.0)
+    assert fitness[3:] == (1, -2, -50.0)
+
+
+def test_aggregate_rejects_empty_panel():
+    import pytest
+    with pytest.raises(ValueError):
+        placement_brute.aggregate(())
