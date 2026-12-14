@@ -111,3 +111,9 @@ def test_recipe_rejects_drop_outside_zone():
         assert "не в зоне высадки" in str(error)
     else:
         raise AssertionError("ожидалась ошибка")
+
+
+def test_show_windows_cover_every_order():
+    ats = [0, 0, 430, 441, 900, 3599]
+    spans = run_attack.windows([{"at": at} for at in ats])
+    assert all(any(a <= at < b and b - a <= 480 for a, b in spans) for at in ats)

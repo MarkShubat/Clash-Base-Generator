@@ -46,13 +46,24 @@ def request_for(board_request, recipe, cards):
             raise ValueError(f"{name}: клетка вне поля или нарушен порядок at")
         if not spell and cells[y][x] != "deployment_zone":
             raise ValueError(f"{name}: клетка ({x},{y}) не в зоне высадки")
-        if not spell and (x, y) in red:
+        # Позже первого тика здания могли быть разрушены: тогда решает движок (rejected).
+        if not spell and (x, y) in red and at == recipe["orders"][0]["at"]:
             raise ValueError(f"{name}: клетка ({x},{y}) в запретной зоне у здания")
         last = at
         counts[name] += 1
         orders.append(dict(type=key, x=x, y=y, at=at))
     army = [dict(type=cards[n][0], level=cards[n][1], count=c) for n, c in counts.items()]
     return {**board_request, "army": army, "orders": orders}
+
+
+def windows(orders):
+    """Окна показа (from, until), вместе накрывающие все тики высадок: вне окна отказы не видны."""
+    found = []
+    for order in orders:
+        if not found or order["at"] > found[-1][0] + WINDOW - 40:
+            start = min(order["at"], LAST - 1)
+            found.append((start, min(start + WINDOW, LAST + 1)))
+    return found
 
 
 def first_appearances(result):
@@ -115,11 +126,12 @@ def main():
             recipe = layout.read_json(path)
             request = request_for(board_request, recipe, cards)
             # Отказы и появление юнитов движок отдаёт только для запрошенного окна.
-            start = simulate(request, 0, min(WINDOW - 1, max(o["at"] for o in request["orders"]) + 40))
+            views = [simulate(request, a, b) for a, b in windows(request["orders"])]
+            start = views[0]
             final = simulate(request, LAST - WINDOW, LAST)
             (out_dir / f"{recipe['name']}.json").write_text(
                 json.dumps({"start": start, "final": final}), encoding="utf-8")
-            rejected = [recipe["orders"][i]["card"] for i in start["rejected"]]
+            rejected = [recipe["orders"][i]["card"] for i in sorted({i for view in views for i in view["rejected"]})]
             alive = sum(1 for u in final["frames"][-1][2] if u[7] == 0 and u[4] > 0)
             score = final["score"]
             print(f"{recipe['name']}: отклонено {rejected or 0} | {score['stars']}* {score['percent']}% "

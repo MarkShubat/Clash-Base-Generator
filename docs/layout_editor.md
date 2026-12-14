@@ -48,6 +48,13 @@ The editor imports the author's `clash-playground-village` project, a `native_tr
 
 **Open example** loads `examples/golem_quarry/valid.board.json`.
 
+## Attack mode (`attack.js`)
+
+Load a base, press **⚔ Атака**. Pick a card and click a cell (or drag it) at the current time.
+The slider moves in 0.2 s; buttons move by 1 tick (50 ms) or 1 s; ←/→ 0.2 s, Shift+←/→ 1 s.
+Markers can be dragged; times are editable in the list. Export writes a `scenarios/` recipe in source coordinates;
+save it to `scenarios/<district>/`. Card names come from the upstream engine UI and are not checked against the APK.
+
 ## Trap direction coordinate contract
 
-The map SVG is rotated 90° clockwise for display while placement coordinates remain in source coordinates. Log Trap mode values in imported JSON and exported files are source-coordinate directions. Inside the editor, the four directions are represented in display coordinates: source `se → sw`, `sw → nw`, `nw → ne`, `ne → se`. Import applies this clockwise transform; both game JSON and native engine exports apply the inverse transform. The direction glyph is counter-rotated inside the rotated SVG group so it remains legible and reflects the editor's displayed direction. Mine and Mega Mine `ground/air` modes are invariant and are not transformed.
+The map SVG is rotated 90° clockwise for display while placement coordinates remain in source coordinates. Log Trap mode values in imported JSON and exported files are source-coordinate directions. Inside the editor, the four directions are represented in display coordinates: source `se → sw`, `sw → nw`, `nw → ne`, `ne → se`. Import applies this clockwise transform; both game JSON and native engine exports apply the inverse transform. The direction glyph is counter-rotated inside the rotated SVG group so it remains legible and reflects the editor's displayed direction. Mine and Mega Mine `ground/air` modes are invariant and are not transformed. Glyphs are cardinal: internal `se/sw/nw/ne` show as ↓ ← ↑ → (only the pictures differ from the names).
