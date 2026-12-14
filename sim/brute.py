@@ -26,6 +26,16 @@ def fitness(stars, percent, rejected, left):
     return stars, percent, -rejected, -left
 
 
+def normalize_score(value):
+    """Поддерживает старые score-функции (звёзды, %, -HP) и новый fitness."""
+    if len(value) == 3:
+        stars, percent, negative_left = value
+        return stars, percent, 0, negative_left
+    if len(value) == 4:
+        return tuple(value)
+    raise ValueError("score должен вернуть 3 или 4 компонента")
+
+
 def shifted(recipe, offsets):
     """Рецепт со сдвинутыми тиками; offsets идут в порядке исходных высадок."""
     orders = [{**o, "at": max(0, min(3599, o["at"] + d))} for o, d in zip(recipe["orders"], offsets, strict=True)]
@@ -37,9 +47,10 @@ def mutate(rng, offsets, jitter, share):
 
 
 def search(recipe, score, tries, jitter, seeds, workers, rng):
-    """score(recipe, seed) -> (звёзды, %, -отказы, -оставшиеся HP)."""
+    """score возвращает новый 4-полевой fitness; старый формат из 3 полей тоже поддерживается."""
+    evaluate = lambda variant, seed: normalize_score(score(variant, seed))
     zero = (0,) * len(recipe["orders"])
-    probe = [score(recipe, SEED + i) for i in range(3)]
+    probe = [evaluate(recipe, SEED + i) for i in range(3)]
     print(f"как есть, сиды {SEED}..{SEED + 2}: " + ", ".join(f"{s}* {p}% ({-r} отказов)" for s, p, r, _ in probe))
     if len(set(probe)) == 1:
         print("сид на итог не повлиял: перебираю только тайминги")
@@ -64,7 +75,7 @@ def search(recipe, score, tries, jitter, seeds, workers, rng):
                         batch.add(key)
                 if not batch:
                     break
-                jobs = {threads.submit(score, shifted(recipe, k[0]), k[1]): k for k in sorted(batch)}
+                jobs = {threads.submit(evaluate, shifted(recipe, k[0]), k[1]): k for k in sorted(batch)}
                 for job in as_completed(jobs):
                     try:
                         results[jobs[job]] = job.result()
