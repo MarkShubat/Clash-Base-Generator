@@ -1,0 +1,150 @@
+{
+ "name": "gq_oneshot_v2_placement_top4",
+ "district": "GolemQuarryDistrict",
+ "orders": [
+  {
+   "card": "Battle Ram",
+   "x": 35.5,
+   "y": 36.0,
+   "at": 0
+  },
+  {
+   "card": "Mega Sparky",
+   "x": 35.5,
+   "y": 36.0,
+   "at": 4
+  },
+  {
+   "card": "Endless Haste",
+   "x": 34.446,
+   "y": 29.5,
+   "at": 20
+  },
+  {
+   "card": "Battle Ram",
+   "x": 35.5,
+   "y": 37.788,
+   "at": 25
+  },
+  {
+   "card": "Battle Ram",
+   "x": 45.301,
+   "y": 23.5,
+   "at": 70
+  },
+  {
+   "card": "Super Giant",
+   "x": 34.342,
+   "y": 32.1,
+   "at": 114
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 37.7,
+   "y": 30.5,
+   "at": 126
+  },
+  {
+   "card": "InfernoDragon",
+   "x": 31.6,
+   "y": 23.8,
+   "at": 391
+  },
+  {
+   "card": "Heal",
+   "x": 15.536,
+   "y": 30.6,
+   "at": 425
+  },
+  {
+   "card": "Jump",
+   "x": 46.3,
+   "y": 46.5,
+   "at": 796
+  },
+  {
+   "card": "Super Giant",
+   "x": 18.6,
+   "y": 32.749,
+   "at": 1002
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 10.2,
+   "y": 26.7,
+   "at": 1060
+  },
+  {
+   "card": "Battle Ram",
+   "x": 8.9,
+   "y": 38.288,
+   "at": 1556
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 9.925,
+   "y": 39.9,
+   "at": 1632
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 47.385,
+   "y": 39.784,
+   "at": 1870
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 47.791,
+   "y": 40.1,
+   "at": 1940
+  },
+  {
+   "card": "Battle Ram",
+   "x": 4.072,
+   "y": 16.92,
+   "at": 2163
+  },
+  {
+   "card": "Battle Ram",
+   "x": 17.0,
+   "y": 17.0,
+   "at": 2238
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 13.1,
+   "y": 14.1,
+   "at": 2358
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 10.336,
+   "y": 14.552,
+   "at": 2360
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 15.465,
+   "y": 6.898,
+   "at": 2620
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 47.8,
+   "y": 1.542,
+   "at": 2881
+  },
+  {
+   "card": "Battle Ram",
+   "x": 28.947,
+   "y": 12.096,
+   "at": 2888
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 47.588,
+   "y": 5.0,
+   "at": 2983
+  }
+ ]
+}

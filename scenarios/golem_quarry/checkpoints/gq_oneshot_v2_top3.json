@@ -1,0 +1,150 @@
+{
+ "name": "gq_oneshot_v2_top3",
+ "district": "GolemQuarryDistrict",
+ "orders": [
+  {
+   "card": "Battle Ram",
+   "x": 35.5,
+   "y": 36,
+   "at": 0
+  },
+  {
+   "card": "Mega Sparky",
+   "x": 35.5,
+   "y": 36,
+   "at": 0
+  },
+  {
+   "card": "Endless Haste",
+   "x": 33.8,
+   "y": 29.5,
+   "at": 3
+  },
+  {
+   "card": "Battle Ram",
+   "x": 35.5,
+   "y": 36,
+   "at": 50
+  },
+  {
+   "card": "Battle Ram",
+   "x": 43.5,
+   "y": 23.2,
+   "at": 87
+  },
+  {
+   "card": "Super Giant",
+   "x": 33.3,
+   "y": 32.1,
+   "at": 92
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 37.7,
+   "y": 30.5,
+   "at": 113
+  },
+  {
+   "card": "InfernoDragon",
+   "x": 31.6,
+   "y": 23.8,
+   "at": 420
+  },
+  {
+   "card": "Heal",
+   "x": 17.5,
+   "y": 30.6,
+   "at": 422
+  },
+  {
+   "card": "Jump",
+   "x": 46.3,
+   "y": 46.5,
+   "at": 810
+  },
+  {
+   "card": "Super Giant",
+   "x": 18.6,
+   "y": 34.9,
+   "at": 1031
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 10.2,
+   "y": 26.7,
+   "at": 1074
+  },
+  {
+   "card": "Battle Ram",
+   "x": 8.9,
+   "y": 37.2,
+   "at": 1543
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 8.9,
+   "y": 39.9,
+   "at": 1671
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 46.6,
+   "y": 39.9,
+   "at": 1864
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 48.3,
+   "y": 40.1,
+   "at": 1963
+  },
+  {
+   "card": "Battle Ram",
+   "x": 5.4,
+   "y": 15.6,
+   "at": 2160
+  },
+  {
+   "card": "Battle Ram",
+   "x": 17,
+   "y": 17,
+   "at": 2202
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 13.1,
+   "y": 14.1,
+   "at": 2361
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 12.7,
+   "y": 14.2,
+   "at": 2367
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 15.9,
+   "y": 6.6,
+   "at": 2631
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 47.8,
+   "y": 2.1,
+   "at": 2900
+  },
+  {
+   "card": "Battle Ram",
+   "x": 28.9,
+   "y": 11.3,
+   "at": 2908
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 48.1,
+   "y": 5,
+   "at": 2986
+  }
+ ]
+}
