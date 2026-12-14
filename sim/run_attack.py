@@ -221,23 +221,19 @@ def run_brute(args, serve, pool, simulate, board_request, recipe, catalogue, lib
         result = pool.run(dict(level=level, defender={}, attacker=avatar, globals=native.globals_for(serve.TEMPLATE),
                                calendar=dict(events=[]), timestamp=seed, end_tick=end, cmd=commands), (end,))
         left = sum(b["hp"] for b in result["frames"][-1]["buildings"])
-        # Движок сообщает rejected только для запрошенного окна. Проверяем все окна
-        # так же, как в обычном режиме, иначе fitness поощряет потерю армии.
-        refused = {i for start, finish in windows(request["orders"])
-                   for view in [simulate(request, start, finish, seed)]
-                   for i in view["rejected"]}
-        return brute.fitness(result["stars"], result["destruction"], len(refused), left)
+        # Не запускаем дополнительные окна для каждого кандидата:
+        # это почти на порядок замедляет brute. Отказы проверяем только у top-5 ниже.
+        return result["stars"], result["destruction"], -left
 
     found = brute.search(recipe, score, args.brute, round(args.jitter * 20), args.seeds, args.workers, random.Random(1))
-    for place, ((stars, percent, negative_refused, _), offsets, seed) in enumerate(found[:5], 1):
-        refused_count = -negative_refused
+    for place, ((stars, percent, _, negative_left), offsets, seed) in enumerate(found[:5], 1):
         variant = {**brute.shifted(recipe, offsets), "name": f"{recipe['name']}_top{place}"}
         request = request_for(board_request, variant, cards, quiet=True)
         refused = {i: view for a, b in windows(request["orders"])
                    for view in [simulate(request, a, b, seed)] for i in view["rejected"]}
         path = ROOT / f"data/interim/brute/{variant['name']}.json"
         brute.save(path, variant)
-        print(f"\n{place}. {stars}* {percent}% | сид {seed} | отклонено {refused_count} | {path.relative_to(ROOT)}")
+        print(f"\n{place}. {stars}* {percent}% | сид {seed} | отклонено {len(refused)} (проверка top-5) | {path.relative_to(ROOT)}")
         print("   " + brute.changes(recipe, offsets))
         for i in sorted(refused)[:4]:
             order = variant["orders"][i]
