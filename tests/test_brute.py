@@ -1,4 +1,11 @@
-from sim.brute import fitness
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sim"))
+import brute  # noqa: E402
+
+fitness = brute.fitness
 
 
 def test_fewer_rejected_deployments_wins_when_battle_result_matches():
