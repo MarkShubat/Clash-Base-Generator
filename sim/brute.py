@@ -21,6 +21,11 @@ class Seeded:
         return self.pool.run({**document, "timestamp": self.seed}, *args, **kwargs)
 
 
+def fitness(stars, percent, rejected, left):
+    """Сначала боевой результат, затем меньше отказов и оставшихся HP."""
+    return stars, percent, -rejected, -left
+
+
 def shifted(recipe, offsets):
     """Рецепт со сдвинутыми тиками; offsets идут в порядке исходных высадок."""
     orders = [{**o, "at": max(0, min(3599, o["at"] + d))} for o, d in zip(recipe["orders"], offsets, strict=True)]
@@ -32,10 +37,10 @@ def mutate(rng, offsets, jitter, share):
 
 
 def search(recipe, score, tries, jitter, seeds, workers, rng):
-    """score(recipe, seed) -> (звёзды, %, урон). Возвращает [(оценка, сдвиги, сид)] по убыванию."""
+    """score(recipe, seed) -> (звёзды, %, -отказы, -оставшиеся HP)."""
     zero = (0,) * len(recipe["orders"])
     probe = [score(recipe, SEED + i) for i in range(3)]
-    print(f"как есть, сиды {SEED}..{SEED + 2}: " + ", ".join(f"{s}* {p}%" for s, p, _ in probe))
+    print(f"как есть, сиды {SEED}..{SEED + 2}: " + ", ".join(f"{s}* {p}% ({-r} отказов)" for s, p, r, _ in probe))
     if len(set(probe)) == 1:
         print("сид на итог не повлиял: перебираю только тайминги")
         seeds = 1
@@ -70,7 +75,7 @@ def search(recipe, score, tries, jitter, seeds, workers, rng):
                 rate = len(results) / (time.time() - started)
                 top = max(results.values())
                 print(f"\r{len(results)}/{tries} | {rate:.1f} боёв/с | осталось ~{(tries - len(results)) / rate / 60:.0f} мин"
-                      f" | лучшее {top[0]}* {top[1]}%", end="", flush=True)
+                      f" | лучшее {top[0]}* {top[1]}% ({-top[2]} отказов)", end="", flush=True)
         except KeyboardInterrupt:
             print("\nостановлено, показываю найденное")
     print(f"\nбоёв {len(results)}, сбоев {errors}")
