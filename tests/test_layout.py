@@ -124,3 +124,15 @@ def test_explain_rejected_drop_uses_standing_buildings():
     assert "мешает" in run_attack.explain(board, order, [])
     razed = [[0, [[i, 0] for i in range(len(board["items"]))], []]]
     assert "причина другая" in run_attack.explain(board, order, razed)
+
+
+def test_brute_search_keeps_order_and_finds_better_timing():
+    recipe = {"orders": [{"card": "A", "at": 0}, {"card": "B", "at": 40}]}
+
+    def score(variant, seed):
+        at = {o["card"]: o["at"] for o in variant["orders"]}
+        assert [o["at"] for o in variant["orders"]] == sorted(at.values())
+        return 0, at["B"], 0
+
+    found = run_attack.brute.search(recipe, score, 60, 20, 4, 2, run_attack.random.Random(1))
+    assert found[0][0][1] > 40

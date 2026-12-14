@@ -7,6 +7,7 @@ import argparse
 import json
 import math
 import os
+import random
 import sys
 from collections import Counter
 from pathlib import Path
@@ -14,6 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import layout  # noqa: E402
+sys.path.insert(0, str(ROOT / "sim"))
+import brute  # noqa: E402
 
 BASE = ROOT / "examples/golem_quarry/valid.board.json"
 WINDOW = 480  # максимум тиков показа (по 50 мс) за один вызов simulate()
@@ -30,7 +33,7 @@ def resolve_cards(library):
             for group in ("units", "spells") for key, entry in library[group].items()}
 
 
-def request_for(board_request, recipe, cards):
+def request_for(board_request, recipe, cards, quiet=False):
     board = board_request["board"]
     if recipe["district"] != board["id"]:
         raise ValueError(f"рецепт для {recipe['district']}, а база — {board['id']}")
@@ -51,7 +54,7 @@ def request_for(board_request, recipe, cards):
         last = at
         counts[name] += 1
         orders.append(dict(type=key, x=x, y=y, at=at))
-    if outside:
+    if outside and not quiet:
         print(f"вне стартовой зоны {len(outside)}: " + "; ".join(sorted(outside)[:3]))
     army = [dict(type=cards[n][0], level=cards[n][1], count=c) for n, c in counts.items()]
     return {**board_request, "army": army, "orders": orders}
@@ -134,7 +137,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("recipes", nargs="*", type=Path)
     parser.add_argument("--base", type=Path, default=BASE)
+    parser.add_argument("--seed", type=int, default=brute.SEED, help="сид боя")
+    parser.add_argument("--brute", type=int, metavar="N", help="перебрать N вариантов таймингов и сидов одного рецепта")
+    parser.add_argument("--jitter", type=float, default=1.0, help="разброс тайминга, ± секунд")
+    parser.add_argument("--seeds", type=int, default=16, help="сколько сидов перебирать")
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     args = parser.parse_args()
+    if args.brute and len(args.recipes) != 1:
+        parser.error("для --brute нужен ровно один рецепт")
 
     document = layout.read_json(args.base)
     problems = layout.validate(document)
@@ -165,11 +175,15 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"база {args.base.name}: объектов {len(board_request['board']['items'])}")
 
-    with serve.ReplayPool(1, worker_command=command) as pool:
-        def simulate(request, start, end):
+    with serve.ReplayPool(args.workers if args.brute else 1, worker_command=command) as pool:
+        def simulate(request, start, end, seed=args.seed):
             return serve.native_trial.simulate(
-                pool, {**request, "from": start, "until": end}, catalogue,
+                brute.Seeded(pool, seed), {**request, "from": start, "until": end}, catalogue,
                 {"capital": library}, serve.DATABASE, serve.TEMPLATE)
+
+        if args.brute:
+            run_brute(args, serve, pool, simulate, board_request, layout.read_json(paths[0]), catalogue, library, cards)
+            return
 
         for path in paths:
             recipe = layout.read_json(path)
@@ -192,6 +206,37 @@ def main():
                       + explain(board_request["board"], order, refused[i]["frames"]))
             print("  появились: " + ", ".join(
                 f"{name} t{t} ({x},{y})" for name, (t, x, y) in first_appearances(start).items()))
+
+
+def run_brute(args, serve, pool, simulate, board_request, recipe, catalogue, library, cards):
+    native = serve.native_trial
+    request_for(board_request, recipe, cards)  # проверка рецепта до долгого перебора
+
+    def score(variant, seed):
+        """Только итог боя: без кадров юнитов, одним прогоном до конца."""
+        request = request_for(board_request, variant, cards, quiet=True)
+        level, _, size, margin = native.layout(request, catalogue, serve.DATABASE)
+        avatar, commands = native.compile_orders(request, library, serve.DATABASE, size, margin, LAST)
+        end = native.native_tick(LAST)
+        result = pool.run(dict(level=level, defender={}, attacker=avatar, globals=native.globals_for(serve.TEMPLATE),
+                               calendar=dict(events=[]), timestamp=seed, end_tick=end, cmd=commands), (end,))
+        left = sum(b["hp"] for b in result["frames"][-1]["buildings"])
+        return result["stars"], result["destruction"], -left
+
+    found = brute.search(recipe, score, args.brute, round(args.jitter * 20), args.seeds, args.workers, random.Random(1))
+    for place, ((stars, percent, _), offsets, seed) in enumerate(found[:5], 1):
+        variant = {**brute.shifted(recipe, offsets), "name": f"{recipe['name']}_top{place}"}
+        request = request_for(board_request, variant, cards, quiet=True)
+        refused = {i: view for a, b in windows(request["orders"])
+                   for view in [simulate(request, a, b, seed)] for i in view["rejected"]}
+        path = ROOT / f"data/interim/brute/{variant['name']}.json"
+        brute.save(path, variant)
+        print(f"\n{place}. {stars}* {percent}% | сид {seed} | отклонено {len(refused)} | {path.relative_to(ROOT)}")
+        print("   " + brute.changes(recipe, offsets))
+        for i in sorted(refused)[:4]:
+            order = variant["orders"][i]
+            print(f"   отказ {order['at'] / 20:g}с {order['card']}: "
+                  + explain(board_request["board"], order, refused[i]["frames"]))
 
 
 if __name__ == "__main__":
