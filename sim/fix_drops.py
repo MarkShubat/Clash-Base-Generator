@@ -180,6 +180,8 @@ def main():
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--seeds", type=int, default=8, help="seed для подбора")
     parser.add_argument("--check-seeds", type=int, default=32, help="независимые seed для проверки")
+    parser.add_argument("--check-from", type=int, default=CHECK_SEED,
+                        help="первый независимый seed; менять, если по прошлой проверке что-то правили")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     args = parser.parse_args()
     if min(args.seeds, args.check_seeds, args.workers) < 1:
@@ -205,7 +207,7 @@ def main():
     cells = layout.read_json(ROOT / f"district_topologies/{slug}_topology.json")["map"]["cells"]
     command = serve.linux_worker_command(archive=Path(os.environ["CLASH_TRIAL_RUNTIME"]), bundle=serve.PREPARED_BUNDLE)
     seeds = [PANEL_SEED + i for i in range(args.seeds)]
-    check = [CHECK_SEED + i for i in range(args.check_seeds)]
+    check = [args.check_from + i for i in range(args.check_seeds)]
 
     with serve.ReplayPool(args.workers, worker_command=command) as pool:
         battle = coevolve.engine_battle(serve, pool, library, cards)
@@ -251,7 +253,7 @@ def main():
         }
         coevolve.save(folder / "report.json", document)
         if clean != len(check):
-            print(f"эталон не сохранён; повторить с бóльшим --seeds (сейчас {args.seeds})")
+            print(f"эталон не сохранён; повторить с бóльшим --seeds (сейчас {args.seeds}) и новым --check-from")
             sys.exit(1)
 
         request = attack.request_for(board, recipe, cards, quiet=True)
