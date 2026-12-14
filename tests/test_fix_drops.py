@@ -66,3 +66,17 @@ def test_zone_is_closed_by_walls_until_one_is_destroyed():
     assert (22, 22) not in zone.reachable(catalogue, board)
     assert (30, 30) in zone.reachable(catalogue, board)
     assert (22, 22) in zone.reachable(catalogue, board, frozenset({ring.index((20, 22))}))
+
+
+def test_unfixable_drop_reports_whether_time_matters():
+    def battle(variant, seed):  # вторая высадка принимается только до тика 1000, где угодно
+        rejected = tuple(i for i, o in enumerate(variant["orders"]) if i and o["at"] >= 1000)
+        order = variant["orders"]
+        return 0, 0, rejected, 1, {i: frozenset() for i in range(len(order))}
+
+    lines = []
+    _, failed = fix_drops.fix(recipe((5, 5, 0), (30, 30, 1100)), fix_drops.Panel(battle, 2), [0], CELLS,
+                              report=lines.append)
+    assert failed == 1
+    assert any(line.startswith("    t1100: принято 0 из") for line in lines)
+    assert any(line.startswith("    t900: принято 1 из") for line in lines)

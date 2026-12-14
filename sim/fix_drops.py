@@ -28,6 +28,7 @@ import zone  # noqa: E402
 PANEL_SEED, CHECK_SEED = 1284, 200_000
 RADII = (0.3, 0.7, 1.2, 2, 3, 4.5, 6, 8, 11)
 DELAYS = (20, 60, 120, 200, 400)  # тики по 50 мс; раньше исходного времени не сдвигаем
+EARLIER = (-600, -200, -60, 0)  # только для диагностики неисправимой высадки
 BATCH = 8
 NEAREST = 16  # ближайших клеток зоны в кандидатах, даже если они дальше RADII
 
@@ -76,14 +77,14 @@ def first_rejected(recipe, results):
     return min(found) if found else None
 
 
-def alternatives(recipe, index, cells, open_cells=frozenset()):
+def alternatives(recipe, index, cells, open_cells=frozenset(), proven=()):
     """Замены одной высадки, от меньших изменений к большим; точки вне зоны (open_cells) - со штрафом.
 
     Зона посчитана на исходный тик, а к задержанному может расшириться, поэтому штраф с задержкой меньше.
     """
     original = recipe["orders"][index]
     x, y, at = original["x"], original["y"], original["at"]
-    points = {(x, y)}
+    points = {(x, y), *proven}  # proven - где движок уже принимал высадки этого боя
     for radius in RADII:
         for turn in range(8):
             px = round(x + radius * math.cos(turn * math.pi / 4), 1)
@@ -112,6 +113,29 @@ def passes(recipe, results, target):
     return all(target[1] not in r[2] for r in results) and (left is None or left > target)
 
 
+def proven_points(recipe, results):
+    """Точки войск, принятых хотя бы на одном seed (ключи разрушенного есть только у высадок войск)."""
+    return sorted({(recipe["orders"][i]["x"], recipe["orders"][i]["y"])
+                   for r in results for i in r[4] if i not in r[2]})
+
+
+def diagnose(recipe, index, panel, seed, proven):
+    """Тот же отряд в проверенных точках, в исходный тик и раньше: место, время или что-то другое."""
+    original = recipe["orders"][index]
+    lines = []
+    for shift in EARLIER:
+        at = max(0, original["at"] + shift)
+        probes = []
+        for x, y in proven:
+            orders = list(recipe["orders"])
+            orders[index] = {**original, "x": x, "y": y, "at": at}
+            probes.append({**recipe, "orders": orders})
+        accepted = [p["orders"][index] for p, r in zip(probes, panel.run(probes, [seed])) if index not in r[0][2]]
+        where = f", например ({accepted[0]['x']},{accepted[0]['y']})" if accepted else ""
+        lines.append(f"t{at}: принято {len(accepted)} из {len(probes)} проверенных точек{where}")
+    return lines
+
+
 def fix(recipe, panel, seeds, cells, zone_at=lambda dead: frozenset(), report=print):
     """(рецепт, None) без отказов на панели или (рецепт, номер), если высадку исправить не удалось."""
     for _ in range(20 * len(recipe["orders"])):
@@ -126,14 +150,20 @@ def fix(recipe, panel, seeds, cells, zone_at=lambda dead: frozenset(), report=pr
         where = "в зоне" if (int(old["x"] + 0.5), int(old["y"] + 0.5)) in open_cells else "вне зоны"
         report(f"#{index + 1} {old['card']} ({old['x']},{old['y']}) t{old['at']}: отказ на {len(failing)} "
                f"из {len(seeds)} seed, по модели {where}; ищу замену")
-        options = alternatives(recipe, index, cells, open_cells)
-        chosen = None
+        proven = proven_points(recipe, results)
+        options = alternatives(recipe, index, cells, open_cells, proven)
+        chosen, tried, alone = None, 0, 0
         while chosen is None:
             batch = [option for _, option in zip(range(BATCH), options)]
             if not batch:
+                report(f"    замены нет: вариантов {tried}, из них принято на seed {failing[0]}: {alone} "
+                       f"(но не на всей панели); клеток зоны на тике {len(open_cells)}")
+                for line in diagnose(recipe, index, panel, failing[0], proven):
+                    report("    " + line)
                 return recipe, index
             # сначала дешёвый отсев на одном проблемном seed, затем вся панель
             screened = [option for option, r in zip(batch, panel.run(batch, failing[:1])) if index not in r[0][2]]
+            tried, alone = tried + len(batch), alone + len(screened)
             passed = [(rank(r), option) for option, r in zip(screened, panel.run(screened, seeds))
                       if passes(option, r, target)]
             if passed:  # из равно близких замен - с лучшим боем
