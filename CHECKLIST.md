@@ -43,6 +43,7 @@
   - [x] Docker доступен пользователю без sudo
   - [x] Android API 34 x86-64 userland экспортирован в `clash-battle-engine/.tools/game-runtime/android-api34-x86_64.tar`
   - [x] `sim/verify.sh` прошёл: Home Village reference = 3 stars / 100% / tick 1316; 3 повторных запуска; no-deployment = 0 stars / 0%
+- [~] Брутфорс таймингов реализован; fitness учитывает число отклонённых высадок по всем окнам (локальная проверка после обновления ещё не выполнена)
 - 2.2 Оффсеты (Ghidra) — пока не нужны: мост автора
 - [~] 2.3 Контракт входа/выхода: по коду известен, на нашей базе не подтверждён
 - [ ] 2.4 Roundtrip
