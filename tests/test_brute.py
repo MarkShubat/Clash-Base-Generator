@@ -1,3 +1,4 @@
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -8,8 +9,8 @@ import brute  # noqa: E402
 fitness = brute.fitness
 
 
-SPEC = __import__("importlib.util").util.spec_from_file_location("run_attack", ROOT / "sim/run_attack.py")
-run_attack = __import__("importlib.util").util.module_from_spec(SPEC)
+SPEC = importlib.util.spec_from_file_location("run_attack", ROOT / "sim/run_attack.py")
+run_attack = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(run_attack)
 
 
