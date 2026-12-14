@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = 50
+NO_DEPLOY_MARGIN = 4  # CAPITAL_BUILDING_NO_DEPLOY_MARGIN из globals.csv
 # id движка: (имя топологии, максимальный уровень района)
 DISTRICTS = {
     "CapitalPeakDistrict": ("capital_peak", 10),
@@ -81,6 +82,21 @@ def count_report(document):
         elif used[name] < limit:
             missing[name] = limit - used[name]
     return excess, missing
+
+
+def red_zone(items):
+    """Клетки, где нельзя высаживаться: отступ вокруг зданий (стены и ловушки его не дают)."""
+    catalog = definitions()
+    cells = set()
+    for item in items:
+        definition = catalog[item["key"]]
+        if definition["kind"] == "trap" or item["key"] == "Wall":
+            continue
+        x, y = item["x"], item["y"]
+        cells.update((i, j)
+                     for i in range(x - NO_DEPLOY_MARGIN, x + definition["width"] + NO_DEPLOY_MARGIN)
+                     for j in range(y - NO_DEPLOY_MARGIN, y + definition["height"] + NO_DEPLOY_MARGIN))
+    return cells
 
 
 def validate(document):

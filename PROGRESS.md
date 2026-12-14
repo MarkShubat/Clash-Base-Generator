@@ -17,16 +17,19 @@
 - Запуск: `bash sim/run_attack.sh`.
 - На `libg.so` (2026-12-14, ПК пользователя) загрузилась прежняя база из 192 объектов; 20 Super Barbarian
   дали 9%. Отказы высадки в том запуске не проверялись (окно показа было только в конце боя) — исправлено.
-- Новые рецепты и база 214 на `libg.so` **ещё не запускались**.
+- 2026-12-14, `libg.so`: база 214 загрузилась; все высадки из (43,37) отклонены — клетка в 1 клетке от
+  Wooden House. Рецепты перенесены в (49,17), запретная зона проверяется до запуска. **Повторно не запускалось.**
+- Пользователь делает в редакторе базу по игре: `examples/golem_quarry/gq_dh5_default_valid.json`.
 
 ## Следующий шаг (запускает пользователь)
 
 ```bash
-bash sim/run_attack.sh
+python3 tools/layout.py examples/golem_quarry/gq_dh5_default_valid.json
+bash sim/run_attack.sh --base examples/golem_quarry/gq_dh5_default_valid.json
 ```
 
-Затем в игре повторить `single_golem` на той же базе: клетка отмечена в `scenarios/golem_quarry/single_golem.svg`.
-Сравнить путь голема, цели и результат. После сверки — двухэтапная атака (`remaining`, `carry`).
+Затем в игре повторить `single_golem` и сравнить путь голема и результат. После сверки — двухэтапная атака
+(`remaining`, `carry`).
 
 ## Рельеф
 

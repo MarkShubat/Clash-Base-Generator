@@ -1,8 +1,8 @@
 {
   "name": "single_golem",
   "district": "GolemQuarryDistrict",
-  "comment": "Наш рецепт: один Mountain Golem в первый тик, без заклинаний. Клетка — угол зоны высадки.",
+  "comment": "Наш рецепт: один Mountain Golem в первый тик, без заклинаний. Клетка — дальний край карты, середина входа.",
   "orders": [
-    {"card": "Mountain Golem", "x": 43, "y": 37, "at": 0}
+    {"card": "Mountain Golem", "x": 49, "y": 17, "at": 0}
   ]
 }

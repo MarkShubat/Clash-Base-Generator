@@ -35,6 +35,7 @@ def request_for(board_request, recipe, cards):
         raise ValueError(f"рецепт для {recipe['district']}, а база — {board['id']}")
     slug = layout.DISTRICTS[board["id"]][0]
     cells = layout.read_json(ROOT / f"district_topologies/{slug}_topology.json")["map"]["cells"]
+    red = layout.red_zone(board["items"])
     orders, counts, last = [], Counter(), 0
     for order in recipe["orders"]:
         name, x, y, at = order["card"], order["x"], order["y"], order["at"]
@@ -45,6 +46,8 @@ def request_for(board_request, recipe, cards):
             raise ValueError(f"{name}: клетка вне поля или нарушен порядок at")
         if not spell and cells[y][x] != "deployment_zone":
             raise ValueError(f"{name}: клетка ({x},{y}) не в зоне высадки")
+        if not spell and (x, y) in red:
+            raise ValueError(f"{name}: клетка ({x},{y}) в запретной зоне у здания")
         last = at
         counts[name] += 1
         orders.append(dict(type=key, x=x, y=y, at=at))

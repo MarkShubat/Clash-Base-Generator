@@ -91,6 +91,18 @@ def test_every_recipe_builds_a_request():
         assert len(request["orders"]) == sum(a["count"] for a in request["army"])
 
 
+def test_recipe_rejects_drop_near_building():
+    # (43,37) — рядом с Wooden House: libg отклонил эту клетку 2026-12-14.
+    assert (43, 37) in layout.red_zone(VALID["board"]["items"])
+    recipe = {"district": "GolemQuarryDistrict", "orders": [{"card": "Mountain Golem", "x": 43, "y": 37, "at": 0}]}
+    try:
+        run_attack.request_for(VALID, recipe, CARDS)
+    except ValueError as error:
+        assert "запретной зоне" in str(error)
+    else:
+        raise AssertionError("ожидалась ошибка")
+
+
 def test_recipe_rejects_drop_outside_zone():
     recipe = {"district": "GolemQuarryDistrict", "orders": [{"card": "Mountain Golem", "x": 20, "y": 20, "at": 0}]}
     try:

@@ -49,6 +49,10 @@ def draw(board, recipe):
         px, py = screen(item["x"], item["y"], width, height)
         out.append(f'<use href="#{sprites[item["key"]]}" x="{px}" y="{py}" '
                    f'width="{height * CELL}" height="{width * CELL}"/>')
+    for x, y in sorted(layout.red_zone(board["board"]["items"])):
+        if 0 <= x < 50 and 0 <= y < 50 and cells[y][x] == "deployment_zone":
+            px, py = screen(x, y)
+            out.append(f'<rect x="{px}" y="{py}" width="{CELL}" height="{CELL}" fill="#c01c28" fill-opacity=".45"/>')
     drops = {}
     for order in recipe["orders"]:
         drops.setdefault((order["x"], order["y"]), []).append(order["card"])
