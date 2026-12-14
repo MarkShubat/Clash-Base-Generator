@@ -89,8 +89,8 @@ def main():
             args.placement_jitter, args.seeds, args.workers, random.Random(1)
         )
         for rank, (fitness, genome, seed_scores) in enumerate(found[:5], 1):
-            mean_stars, mean_percent, mean_negative_rejected, worst_stars, best_negative_rejected, _ = fitness
-            diagnostic_seed, diagnostic_score = seed_scores[0]
+            mean_stars, mean_percent, mean_negative_rejected, worst_stars, _, _ = fitness
+            diagnostic_seed, _ = seed_scores[0]
             variant = placement_brute.apply(recipe, genome)
             variant["name"] = f"{recipe['name']}_placement_top{rank}"
             output = out_dir / f"{variant['name']}.json"
@@ -106,8 +106,13 @@ def main():
                 for index in view["rejected"]
             }
             print(
-                f"\n{rank}. {stars}* {percent}% | отказов {-negative_rejected}"
-                f" | seed {seed} | {output.relative_to(ROOT)}"
+                f"\n{rank}. среднее {mean_stars:.2f}* / {mean_percent:.1f}%"
+                f" | среднее отказов {-mean_negative_rejected:.2f}"
+                f" | худший бой {worst_stars}* | {output.relative_to(ROOT)}"
+            )
+            print("   по seed: " + ", ".join(
+                f"{seed}: {value[0]}* {value[1]}% ({-value[2]} отказов)"
+                for seed, value in seed_scores
             ))
             print("   " + placement_brute.changes(recipe, genome))
             for index in sorted(refused)[:4]:
