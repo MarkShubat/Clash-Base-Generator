@@ -43,7 +43,6 @@ def main():
     board_request = layout.engine_board(board_document)
     recipe = layout.read_json(args.recipe)
     print(f"база {args.base.name}: объектов {len(board_request['board']['items'])}")
-    attack.request_for(board_request, recipe, {}) if False else None
 
     engine = Path(os.environ["ENGINE"])
     sys.dont_write_bytecode = True
