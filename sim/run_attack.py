@@ -37,7 +37,7 @@ def request_for(board_request, recipe, cards):
     slug = layout.DISTRICTS[board["id"]][0]
     cells = layout.read_json(ROOT / f"district_topologies/{slug}_topology.json")["map"]["cells"]
     red = layout.red_zone(board["items"])
-    orders, counts, last = [], Counter(), 0
+    orders, counts, last, outside = [], Counter(), 0, set()
     for order in recipe["orders"]:
         name, x, y, at = order["card"], order["x"], order["y"], order["at"]
         if name not in cards:
@@ -45,14 +45,14 @@ def request_for(board_request, recipe, cards):
         key, _, spell = cards[name]
         if not (0 <= cell(x) < 50 and 0 <= cell(y) < 50 and last <= at <= LAST):
             raise ValueError(f"{name}: клетка вне поля или нарушен порядок at")
-        if not spell and cells[cell(y)][cell(x)] != "deployment_zone":
-            raise ValueError(f"{name}: клетка ({x},{y}) не в зоне высадки")
-        # Позже первого тика здания могли быть разрушены: тогда решает движок (rejected).
-        if not spell and (cell(x), cell(y)) in red and at == recipe["orders"][0]["at"]:
-            raise ValueError(f"{name}: клетка ({x},{y}) в запретной зоне у здания")
+        # Не запрет: зона расширяется по ходу боя, отказы сообщает движок.
+        if not spell and (cells[cell(y)][cell(x)] != "deployment_zone" or (cell(x), cell(y)) in red):
+            outside.add(f"{name} ({x},{y}) t{at}")
         last = at
         counts[name] += 1
         orders.append(dict(type=key, x=x, y=y, at=at))
+    if outside:
+        print(f"вне стартовой зоны {len(outside)}: " + "; ".join(sorted(outside)[:3]))
     army = [dict(type=cards[n][0], level=cards[n][1], count=c) for n, c in counts.items()]
     return {**board_request, "army": army, "orders": orders}
 

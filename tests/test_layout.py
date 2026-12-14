@@ -91,26 +91,11 @@ def test_every_recipe_builds_a_request():
         assert len(request["orders"]) == sum(a["count"] for a in request["army"])
 
 
-def test_recipe_rejects_drop_near_building():
-    # (43,37) — рядом с Wooden House: libg отклонил эту клетку 2026-12-14.
-    assert (43, 37) in layout.red_zone(VALID["board"]["items"])
-    recipe = {"district": "GolemQuarryDistrict", "orders": [{"card": "Mountain Golem", "x": 43, "y": 37, "at": 0}]}
-    try:
-        run_attack.request_for(VALID, recipe, CARDS)
-    except ValueError as error:
-        assert "запретной зоне" in str(error)
-    else:
-        raise AssertionError("ожидалась ошибка")
-
-
-def test_recipe_rejects_drop_outside_zone():
-    recipe = {"district": "GolemQuarryDistrict", "orders": [{"card": "Mountain Golem", "x": 20, "y": 20, "at": 0}]}
-    try:
-        run_attack.request_for(VALID, recipe, CARDS)
-    except ValueError as error:
-        assert "не в зоне высадки" in str(error)
-    else:
-        raise AssertionError("ожидалась ошибка")
+def test_recipe_outside_zone_is_reported_not_blocked(capsys):
+    orders = [{"card": "Mountain Golem", "x": x, "y": y, "at": 0} for x, y in ((43, 37), (20, 20))]
+    request = run_attack.request_for(VALID, {"district": "GolemQuarryDistrict", "orders": orders}, CARDS)
+    assert len(request["orders"]) == 2
+    assert "вне стартовой зоны 2" in capsys.readouterr().out
 
 
 def test_show_windows_cover_every_order():

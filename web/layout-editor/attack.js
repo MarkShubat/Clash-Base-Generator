@@ -59,21 +59,19 @@ function panel() {
   $("secs").value = sec(now);
   $("clock").textContent = `${sec(now)} с · тик ${now} · на таймере ${left(now)}`;
   $("marks").innerHTML = orders.filter(o => o.at <= span).map(o => `<i style="left:${o.at / span * 100}%"></i>`).join("");
-  $("list").innerHTML = orders.map((o, n) => `<div class="row ${o.at === now ? "cur" : ""}"><input type="number" step="0.05" min="0" max="179.95" value="${sec(o.at)}" data-at="${n}"> с <button data-jump="${n}">${o.card}</button> (${o.x},${o.y}) <button data-del="${n}">✕</button></div>`).join("") || "<p>Выберите карту и кликните по клетке (или перетащите). Юниты — жёлтая зона, заклинания — куда угодно.</p>";
+  $("list").innerHTML = orders.map((o, n) => `<div class="row ${o.at === now ? "cur" : ""}"><input type="number" step="0.05" min="0" max="179.95" value="${sec(o.at)}" data-at="${n}"> с <button data-jump="${n}">${o.card}</button> (${o.x},${o.y}) <button data-del="${n}">✕</button></div>`).join("") || "<p>Выберите карту и кликните по клетке (или перетащите). Жёлтое — стартовая зона, красное — рядом со зданиями; ставить можно везде.</p>";
 }
 const baseDraw = draw;
 draw = () => { baseDraw(); paint(); };
 const refresh = () => { orders.sort((a, b) => a.at - b.at); persist(); draw(); panel(); };
 const setTime = t => { if (!Number.isFinite(t)) return; now = Math.max(0, Math.min(LAST, Math.round(t))); if (now > span) { span = LAST; $("span").value = LAST; } draw(); panel(); };
 
+// Высадку не запрещаем: зона расширяется по ходу боя, а решает движок (rejected).
 function allowed(name, x, y) {
   const [cx, cy] = [x, y].map(v => Math.floor(v + .5));
-  if (isSpell(name)) return true;
-  if (topo.map.cells[cy][cx] !== "deployment_zone") { msg("Юнита можно ставить только в жёлтую зону.", "error"); return false; }
-  // Позже первого тика здания могли быть разрушены: решает движок.
-  const first = orders.length ? orders[0].at : now;
-  if (red.has(cx + "," + cy) && now <= first) { msg("Красная клетка: слишком близко к зданию в начале боя.", "error"); return false; }
-  msg(red.has(cx + "," + cy) ? "Клетка была запретной: сработает, только если здание рядом уже разрушено." : "", red.has(cx + "," + cy) ? "error" : "");
+  const note = isSpell(name) ? "" : red.has(cx + "," + cy) ? "Рядом со зданием: примется, только если оно уже разрушено."
+    : topo.map.cells[cy][cx] !== "deployment_zone" ? "Вне стартовой зоны: примет или отклонит движок." : "";
+  msg(note, note ? "error" : "");
   return true;
 }
 // Целое число - центр клетки, .5 - граница между клетками.
