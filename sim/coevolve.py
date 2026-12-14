@@ -24,7 +24,7 @@ def save(path, document):
 
 
 def engine_battle(serve, pool, library, cards):
-    """battle(document, recipe, seed) -> (звёзды, %, номера отклонённых высадок рецепта, HP)."""
+    """battle(document, recipe, seed) -> (звёзды, %, отклонённые номера, HP, разрушенное к высадкам)."""
     native = serve.native_trial
     catalogue = serve.village_editor.catalogue()[0]
     actors = native.registry(serve.DATABASE)[2]
@@ -38,10 +38,14 @@ def engine_battle(serve, pool, library, cards):
         observations = dict(actor_ticks=ticks, actor_health=True, actor_visuals=True) if ticks else {}
         result = pool.run(dict(level=level, defender={}, attacker=avatar, globals=native.globals_for(serve.TEMPLATE),
                                calendar=dict(events=[]), timestamp=seed, end_tick=end, cmd=commands),
-                          (end,), **observations)
+                          tuple(sorted({*ticks, end})), **observations)
         rejected = attack.rejected_deployments(result, deployments, actors)
         left = sum(building["hp"] for building in result["frames"][-1]["buildings"])
-        return result["stars"], result["destruction"], tuple(rejected), left
+        frames = {frame["tick"]: frame["buildings"] for frame in result["frames"]}
+        # id здания = 500000000 + номер объекта; ловушек в кадрах нет
+        dead = {i: frozenset(b["id"] - 500_000_000 for b in frames[when] if not b["hp"]) if when in frames
+                else frozenset() for i, when, _ in deployments}
+        return result["stars"], result["destruction"], tuple(rejected), left, dead
 
     return battle
 
@@ -50,7 +54,7 @@ def engine_scorer(serve, pool, library, cards):
     battle = engine_battle(serve, pool, library, cards)
 
     def score(document, recipe, seed):
-        stars, percent, rejected, left = battle(document, recipe, seed)
+        stars, percent, rejected, left, _ = battle(document, recipe, seed)
         return stars, percent, -len(rejected), -left
 
     return score

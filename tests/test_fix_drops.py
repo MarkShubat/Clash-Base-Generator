@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
 sys.path.insert(0, str(ROOT / "tools"))
 import fix_drops  # noqa: E402
+import zone  # noqa: E402
 
 CELLS = [["grass"] * 50 for _ in range(50)]
 
@@ -19,7 +20,7 @@ def fake_battle(variant, seed):
     ats = [o["at"] for o in variant["orders"]]
     assert ats == sorted(ats)  # в движок всегда по порядку
     rejected = tuple(i for i, o in enumerate(variant["orders"]) if o["x"] < edge and o["at"] < 100)
-    return 1, 50, rejected, 10
+    return 1, 50, rejected, 10, {i: frozenset() for i in range(len(ats))}
 
 
 def test_fix_clears_rejections_on_every_seed_without_moving_earlier():
@@ -33,7 +34,7 @@ def test_fix_clears_rejections_on_every_seed_without_moving_earlier():
 
 
 def test_fix_reports_drop_that_cannot_be_repaired():
-    panel = fix_drops.Panel(lambda variant, seed: (0, 0, (0,), 1), 2)
+    panel = fix_drops.Panel(lambda variant, seed: (0, 0, (0,), 1, {}), 2)
     fixed, failed = fix_drops.fix(recipe((5, 5, 3599)), panel, [0], CELLS, report=lambda line: None)
     assert failed == 0
 
@@ -42,3 +43,26 @@ def test_rejections_are_mapped_back_after_time_reorder():
     panel = fix_drops.Panel(fake_battle, 1)
     results = panel.run([recipe((5, 5, 50), (30, 30, 10))], [0])[0]
     assert results[0][2] == (0,)
+
+
+def test_delaying_a_drop_that_is_still_rejected_does_not_count_as_fixed():
+    def battle(variant, seed):  # правее x=12 принимается в любое время, левее - никогда
+        rejected = tuple(i for i, o in enumerate(variant["orders"]) if o["x"] < 12)
+        return 1, 50, rejected, 10, {}
+
+    steps = []
+    fixed, failed = fix_drops.fix(recipe((10, 30, 0)), fix_drops.Panel(battle, 2), [0, 1], CELLS, report=steps.append)
+    assert failed is None
+    assert fixed["orders"][0]["x"] >= 12
+    assert len(steps) == 2  # одна замена, а не цепочка задержек
+
+
+def test_zone_is_closed_by_walls_until_one_is_destroyed():
+    wall = {"w": 1, "h": 1, "group": "wall"}
+    catalogue = {"modes": {"capital": {"Wall": wall}}, "terrainArt": {},
+                 "deployAreas": {"d": [0, 0, 2, 50]}, "deployMargin": 4}
+    ring = [(i, j) for i in range(20, 25) for j in range(20, 25) if i in (20, 24) or j in (20, 24)]
+    board = {"id": "d", "obstacles": [], "items": [{"key": "Wall", "x": x, "y": y} for x, y in ring]}
+    assert (22, 22) not in zone.reachable(catalogue, board)
+    assert (30, 30) in zone.reachable(catalogue, board)
+    assert (22, 22) in zone.reachable(catalogue, board, frozenset({ring.index((20, 22))}))

@@ -23,11 +23,13 @@ import brute  # noqa: E402
 import coevolve  # noqa: E402
 import layout  # noqa: E402
 import run_attack as attack  # noqa: E402
+import zone  # noqa: E402
 
 PANEL_SEED, CHECK_SEED = 1284, 200_000
 RADII = (0.3, 0.7, 1.2, 2, 3, 4.5, 6, 8, 11)
 DELAYS = (20, 60, 120, 200, 400)  # тики по 50 мс; раньше исходного времени не сдвигаем
 BATCH = 8
+NEAREST = 16  # ближайших клеток зоны в кандидатах, даже если они дальше RADII
 
 
 class Panel:
@@ -37,7 +39,7 @@ class Panel:
         self.battle, self.threads, self.cache = battle, ThreadPoolExecutor(workers), {}
 
     def run(self, recipes, seeds):
-        """[рецепт][seed] -> (звёзды, %, отклонённые номера в recipe["orders"], HP)."""
+        """[рецепт][seed] -> (звёзды, %, отклонённые номера в recipe["orders"], HP, разрушенное)."""
         jobs = {}
         for recipe in recipes:
             for seed in seeds:
@@ -52,8 +54,9 @@ class Panel:
         # движок требует неубывающий at; номера отказов переводим обратно в порядок рецепта
         order = sorted(range(len(recipe["orders"])), key=lambda i: recipe["orders"][i]["at"])
         ordered = {**recipe, "orders": [recipe["orders"][i] for i in order]}
-        stars, percent, rejected, left = self.battle(ordered, seed)
-        return stars, percent, tuple(sorted(order[i] for i in rejected)), left
+        stars, percent, rejected, left, dead = self.battle(ordered, seed)
+        return (stars, percent, tuple(sorted(order[i] for i in rejected)), left,
+                {order[i]: value for i, value in dead.items()})
 
 
 def summary(results):
@@ -73,51 +76,70 @@ def first_rejected(recipe, results):
     return min(found) if found else None
 
 
-def alternatives(recipe, index, cells):
-    """Замены одной высадки, от меньших изменений к большим."""
+def alternatives(recipe, index, cells, open_cells=frozenset()):
+    """Замены одной высадки, от меньших изменений к большим; точки вне зоны (open_cells) - со штрафом.
+
+    Зона посчитана на исходный тик, а к задержанному может расшириться, поэтому штраф с задержкой меньше.
+    """
     original = recipe["orders"][index]
     x, y, at = original["x"], original["y"], original["at"]
-    points, seen = [(0.0, x, y)], {(x, y)}
+    points = {(x, y)}
     for radius in RADII:
         for turn in range(8):
             px = round(x + radius * math.cos(turn * math.pi / 4), 1)
             py = round(y + radius * math.sin(turn * math.pi / 4), 1)
-            if 0 <= px <= 49 and 0 <= py <= 49 and (px, py) not in seen \
-                    and cells[int(py + 0.5)][int(px + 0.5)] in ("grass", "deployment_zone"):
-                seen.add((px, py))
-                points.append((radius, px, py))
-    changes = sorted((radius + delay / 40, delay, px, py)
-                     for radius, px, py in points for delay in (0, *DELAYS)
-                     if (radius or delay) and at + delay <= attack.LAST)
+            if 0 <= px <= 49 and 0 <= py <= 49:
+                points.add((px, py))
+    # зона может быть далеко (за стеной): ближайшие её клетки, точка - у края клетки со стороны исходной
+    near = [(round(max(0, i - 0.5, min(x, i + 0.4)), 1), round(max(0, j - 0.5, min(y, j + 0.4)), 1))
+            for i, j in open_cells]
+    points.update(sorted(near, key=lambda p: (math.dist(p, (x, y)), p))[:NEAREST])
+    changes = sorted(
+        (math.dist((px, py), (x, y)) + delay / 40
+         + (0 if (int(px + 0.5), int(py + 0.5)) in open_cells else 3 if delay else 10), delay, px, py)
+        for px, py in points if cells[int(py + 0.5)][int(px + 0.5)] in ("grass", "deployment_zone")
+        for delay in (0, *DELAYS)
+        if (delay or (px, py) != (x, y)) and at + delay <= attack.LAST)
     for _, delay, px, py in changes:
         orders = list(recipe["orders"])
         orders[index] = {**original, "x": px, "y": py, "at": at + delay}
         yield {**recipe, "orders": orders}
 
 
-def fix(recipe, panel, seeds, cells, report=print):
+def passes(recipe, results, target):
+    """Высадка target=(исходный at, номер) принята на всех seed и ничего до неё не сломано."""
+    left = first_rejected(recipe, results)
+    return all(target[1] not in r[2] for r in results) and (left is None or left > target)
+
+
+def fix(recipe, panel, seeds, cells, zone_at=lambda dead: frozenset(), report=print):
     """(рецепт, None) без отказов на панели или (рецепт, номер), если высадку исправить не удалось."""
     for _ in range(20 * len(recipe["orders"])):
-        target = first_rejected(recipe, panel.run([recipe], seeds)[0])
+        results = panel.run([recipe], seeds)[0]
+        target = first_rejected(recipe, results)
         if target is None:
             return recipe, None
-        at, index = target
-        options = alternatives(recipe, index, cells)
+        index = target[1]
+        old = recipe["orders"][index]
+        failing = [seed for seed, r in zip(seeds, results) if index in r[2]]
+        open_cells = zone_at(results[seeds.index(failing[0])][4].get(index, frozenset()))
+        where = "в зоне" if (int(old["x"] + 0.5), int(old["y"] + 0.5)) in open_cells else "вне зоны"
+        report(f"#{index + 1} {old['card']} ({old['x']},{old['y']}) t{old['at']}: отказ на {len(failing)} "
+               f"из {len(seeds)} seed, по модели {where}; ищу замену")
+        options = alternatives(recipe, index, cells, open_cells)
         chosen = None
         while chosen is None:
             batch = [option for _, option in zip(range(BATCH), options)]
             if not batch:
                 return recipe, index
-            passed = []
-            for option, results in zip(batch, panel.run(batch, seeds)):
-                left = first_rejected(option, results)
-                if left is None or left > (at, index):
-                    passed.append((rank(results), option))
+            # сначала дешёвый отсев на одном проблемном seed, затем вся панель
+            screened = [option for option, r in zip(batch, panel.run(batch, failing[:1])) if index not in r[0][2]]
+            passed = [(rank(r), option) for option, r in zip(screened, panel.run(screened, seeds))
+                      if passes(option, r, target)]
             if passed:  # из равно близких замен - с лучшим боем
                 chosen = max(passed, key=lambda pair: pair[0])[1]
-        old, new = recipe["orders"][index], chosen["orders"][index]
-        report(f"#{index + 1} {old['card']}: ({old['x']},{old['y']}) t{old['at']} -> "
-               f"({new['x']},{new['y']}) t{new['at']}")
+        new = chosen["orders"][index]
+        report(f"    -> ({new['x']},{new['y']}) t{new['at']}")
         recipe = chosen
     raise RuntimeError("исправление не сходится")
 
@@ -163,7 +185,19 @@ def main():
         stars, percent, rejected = summary(scored[best])
         print(f"старт: {args.recipes[best].name} | {stars:.2f}* {percent:.1f}% | отказов {rejected:.2f}")
 
-        recipe, failed = fix(recipes[best], panel, seeds, cells)
+        catalogue = serve.village_editor.catalogue()[0]
+
+        def zone_at(dead):
+            return zone.reachable(catalogue, board["board"], dead)
+
+        # насколько модель зоны согласна с движком на стартовом рецепте
+        checked = [(order, i, result) for result in scored[best] for i, dead in result[4].items()
+                   for order in [recipes[best]["orders"][i]]]
+        agree = sum(((int(o["x"] + 0.5), int(o["y"] + 0.5)) in zone_at(r[4][i])) == (i not in r[2])
+                    for o, i, r in checked)
+        print(f"модель зоны совпала с движком на {agree} из {len(checked)} высадок")
+
+        recipe, failed = fix(recipes[best], panel, seeds, cells, zone_at)
         recipe = {**recipe, "name": "gq_baseline", "orders": sorted(recipe["orders"], key=lambda o: o["at"])}
         folder = ROOT / "data/interim/fix_drops"
         coevolve.save(folder / "scenario.json", recipe)
@@ -194,7 +228,7 @@ def main():
         spans = attack.windows(request["orders"]) + [(attack.LAST - attack.WINDOW, attack.LAST)]
         replay = [serve.native_trial.simulate(
             brute.Seeded(pool, check[0]), {**request, "from": a, "until": b},
-            serve.village_editor.catalogue()[0], {"capital": library}, serve.DATABASE, serve.TEMPLATE)
+            catalogue, {"capital": library}, serve.DATABASE, serve.TEMPLATE)
             for a, b in spans]
 
     target = ROOT / f"scenarios/{slug}/baseline"
