@@ -5,6 +5,7 @@
 """
 import argparse
 import json
+import math
 import os
 import sys
 from collections import Counter
@@ -42,18 +43,39 @@ def request_for(board_request, recipe, cards):
         if name not in cards:
             raise ValueError(f"нет карты {name}; есть: {', '.join(sorted(cards))}")
         key, _, spell = cards[name]
-        if not (0 <= x < 50 and 0 <= y < 50 and last <= at <= LAST):
+        if not (0 <= cell(x) < 50 and 0 <= cell(y) < 50 and last <= at <= LAST):
             raise ValueError(f"{name}: клетка вне поля или нарушен порядок at")
-        if not spell and cells[y][x] != "deployment_zone":
+        if not spell and cells[cell(y)][cell(x)] != "deployment_zone":
             raise ValueError(f"{name}: клетка ({x},{y}) не в зоне высадки")
         # Позже первого тика здания могли быть разрушены: тогда решает движок (rejected).
-        if not spell and (x, y) in red and at == recipe["orders"][0]["at"]:
+        if not spell and (cell(x), cell(y)) in red and at == recipe["orders"][0]["at"]:
             raise ValueError(f"{name}: клетка ({x},{y}) в запретной зоне у здания")
         last = at
         counts[name] += 1
         orders.append(dict(type=key, x=x, y=y, at=at))
     army = [dict(type=cards[n][0], level=cards[n][1], count=c) for n, c in counts.items()]
     return {**board_request, "army": army, "orders": orders}
+
+
+def cell(value):
+    """Клетка под точкой рецепта: целое число - центр клетки, .5 - граница."""
+    return math.floor(value + 0.5)
+
+
+def allow_fractions(native_trial):
+    """Мост автора принимает только целые клетки, а команда движка - 1/512 клетки."""
+    original = native_trial.compile_orders
+
+    def compile_orders(request, library, database, size, margin, end):
+        orders = request["orders"]
+        whole = [{**o, "x": cell(o["x"]), "y": cell(o["y"])} for o in orders]
+        avatar, commands = original({**request, "orders": whole}, library, database, size, margin, end)
+        sent = [o for o in orders if o["at"] <= end]
+        for order, command in zip(sent, commands[len(request.get("carry", [])):], strict=True):
+            command["c"].update({axis: round((order[axis] + margin + 0.5) * 512) for axis in ("x", "y")})
+        return avatar, commands
+
+    native_trial.compile_orders = compile_orders
 
 
 def windows(orders):
@@ -107,6 +129,7 @@ def main():
     import serve
     from composition_library import local_catalogues
 
+    allow_fractions(serve.native_trial)
     library = local_catalogues(NoPortraits())["capital"]
     cards = resolve_cards(library)
     catalogue = serve.village_editor.catalogue()[0]

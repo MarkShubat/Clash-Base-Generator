@@ -117,3 +117,16 @@ def test_show_windows_cover_every_order():
     ats = [0, 0, 430, 441, 900, 3599]
     spans = run_attack.windows([{"at": at} for at in ats])
     assert all(any(a <= at < b and b - a <= 480 for a, b in spans) for at in ats)
+
+
+def test_fractional_points_reach_engine_command():
+    class Bridge:
+        @staticmethod
+        def compile_orders(request, library, database, size, margin, end):
+            assert all(type(o["x"]) is int for o in request["orders"])
+            return {}, [{"c": {"x": o["x"] * 512 + 256, "y": 0}} for o in request["orders"]]
+
+    run_attack.allow_fractions(Bridge)
+    orders = [{"x": 4, "y": 4, "at": 0}, {"x": 4.5, "y": 4, "at": 1}]
+    _, commands = Bridge.compile_orders({"orders": orders}, None, None, 50, 0, 10)
+    assert [c["c"]["x"] for c in commands] == [4 * 512 + 256, 5 * 512]

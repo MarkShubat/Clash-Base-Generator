@@ -25,7 +25,7 @@ board.insertAdjacentHTML("beforebegin", `<div id="atk">
 <label>Секунда <input id="secs" type="number" min="0" max="179.95" step="0.05"></label></div>
 <input id="time" type="range" min="0" step="4"><div id="marks"></div>
 <div class="row" id="cards">${[...UNITS, ...SPELLS].map(n => `<button draggable="true" data-card="${n}" class="${isSpell(n) ? "spell" : ""}">${n}</button>`).join("")}</div>
-<div class="row"><label>Штук за клик <input id="many" type="number" min="1" max="50" value="1"></label><label>Имя <input id="rname" value="my_attack"></label>
+<div class="row"><label>Привязка <select id="snap"><option value="1">центр клетки</option><option value="0.5" selected>полклетки</option><option value="0.1">0,1 клетки</option></select></label><label>Штук за клик <input id="many" type="number" min="1" max="50" value="1"></label><label>Имя <input id="rname" value="my_attack"></label>
 <button id="save">Экспорт рецепта</button><button id="open">Импорт рецепта</button><input id="rfile" type="file" accept=".json" hidden><button id="wipe">Очистить атаку</button></div></div>`);
 board.insertAdjacentHTML("afterend", `<div id="alist"></div>`);
 document.querySelector(".actions").insertAdjacentHTML("afterbegin", `<button id="mode">⚔ Атака</button>`);
@@ -67,17 +67,23 @@ const refresh = () => { orders.sort((a, b) => a.at - b.at); persist(); draw(); p
 const setTime = t => { if (!Number.isFinite(t)) return; now = Math.max(0, Math.min(LAST, Math.round(t))); if (now > span) { span = LAST; $("span").value = LAST; } draw(); panel(); };
 
 function allowed(name, x, y) {
-  if (x < 0 || y < 0 || x > 49 || y > 49) return false;
+  const [cx, cy] = [x, y].map(v => Math.floor(v + .5));
   if (isSpell(name)) return true;
-  if (topo.map.cells[y][x] !== "deployment_zone") { msg("Юнита можно ставить только в жёлтую зону.", "error"); return false; }
+  if (topo.map.cells[cy][cx] !== "deployment_zone") { msg("Юнита можно ставить только в жёлтую зону.", "error"); return false; }
   // Позже первого тика здания могли быть разрушены: решает движок.
   const first = orders.length ? orders[0].at : now;
-  if (red.has(x + "," + y) && now <= first) { msg("Красная клетка: слишком близко к зданию в начале боя.", "error"); return false; }
-  msg(red.has(x + "," + y) ? "Клетка была запретной: сработает, только если здание рядом уже разрушено." : "", red.has(x + "," + y) ? "error" : "");
+  if (red.has(cx + "," + cy) && now <= first) { msg("Красная клетка: слишком близко к зданию в начале боя.", "error"); return false; }
+  msg(red.has(cx + "," + cy) ? "Клетка была запретной: сработает, только если здание рядом уже разрушено." : "", red.has(cx + "," + cy) ? "error" : "");
   return true;
 }
+// Целое число - центр клетки, .5 - граница между клетками.
+function point(e) {
+  const r = map.getBoundingClientRect(), step = +$("snap").value;
+  const snap = v => +Math.max(-.5, Math.min(49.4, Math.round(v / step) * step)).toFixed(2);
+  return [snap((e.clientY - r.top) / r.height * 50 - .5), snap(49.5 - (e.clientX - r.left) / r.width * 50)];
+}
 function drop(e, name) {
-  const [x, y] = xy(e);
+  const [x, y] = point(e);
   if (!allowed(name, x, y)) return;
   const many = Math.max(1, Math.min(50, +$("many").value || 1));
   for (let k = 0; k < many; k++) orders.push({card: name, x, y, at: now});
@@ -85,11 +91,11 @@ function drop(e, name) {
 }
 // В режиме атаки события карты перехватываются до редактора базы.
 const catchMap = (type, fn) => board.addEventListener(type, e => { if (!on) return; e.stopPropagation(); e.preventDefault(); fn(e); }, true);
-catchMap("pointerdown", e => { const g = e.target.closest("[data-order]"); moving = g ? {o: orders[+g.dataset.order], from: displayXY(e).join()} : null; });
+catchMap("pointerdown", e => { const g = e.target.closest("[data-order]"); moving = g ? {o: orders[+g.dataset.order], from: point(e).join()} : null; });
 catchMap("pointerup", e => {
   if (!moving) return;
-  const {o, from} = moving, [x, y] = xy(e);
-  if (displayXY(e).join() !== from) { moving.done = true; if (allowed(o.card, x, y)) { o.x = x; o.y = y; refresh(); } }
+  const {o, from} = moving, [x, y] = point(e);
+  if (point(e).join() !== from) { moving.done = true; if (allowed(o.card, x, y)) { o.x = x; o.y = y; refresh(); } }
 });
 catchMap("click", e => { const skip = moving?.done; moving = null; if (!skip && card) drop(e, card); });
 catchMap("dragover", () => {});
