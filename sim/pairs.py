@@ -3,6 +3,7 @@ import argparse
 import os
 import random
 import sys
+from time import monotonic
 from pathlib import Path
 
 import two_attacks as district
@@ -72,9 +73,18 @@ class Search:
             if child and len(self.cells(child)) >= self.cfg["min_deploy_cells"]:
                 bases.append(child)
 
+        parents = {digest(b) for b in state["bases"]}
+        mutants = {digest(b) for b in bases} - parents
+        attacks = set()
+        evaluated = {}
+
         def evaluate(base, pair, cells):
             fixed = [drops.snap(r, cells, self.limits["spells"]) for r in pair]
-            return (*self.arena.evaluate(base, fixed, seeds), fixed)
+            # Набор seeds одинаков в пределах поколения.
+            key = digest(base), digest(fixed)
+            if key not in evaluated:
+                evaluated[key] = self.arena.evaluate(base, fixed, seeds)
+            return (*evaluated[key], fixed)
 
         target = bases[0]
         cells = self.cells(target)
@@ -87,6 +97,8 @@ class Search:
                 i = rng.randrange(2)
                 child[i] = army_genome.mutate(rng, pair[i], self.limits, self.cfg["army_mutation"],
                                                params["time"], params["distance"], params["share"], cells, bad[i])
+                if digest(child) != digest(pair):
+                    attacks.add(digest(child))
                 ranked.append((evaluate(target, child, cells)[0], child))
             ranked.sort(key=lambda x: x[0], reverse=True)
             unique = {digest([r["orders"] for r in pair]): pair for _, pair in ranked}
@@ -102,6 +114,9 @@ class Search:
                                             full=sum(r[2] for r in rows) / len(rows))))
         results.sort(key=lambda row: row[0])
         winners = [entry["base"] for _, entry in results[:params["bases"]]]
+        selected = len(mutants & {digest(b) for b in winners})
+        self.stats = (f"new_bases={len(mutants)} kept={selected} new_pairs={len(attacks)} "
+                      f"leader_changed={int(digest(winners[0]) != digest(state['bases'][0]))}")
         return dict(state, generation=gen, bases=winners, hall=hall), results
 
 
@@ -118,10 +133,28 @@ def run(search, folder, count, resume, seed):
         state = search.start(seed)
         storage.save_generation(folder, 0, state, settings["keep_states"])
     for _ in range(count):
-        state, results = search.step(state)
+        start = monotonic()
+        before = search.arena.battles
+        gen = state["generation"] + 1
+
+        def progress(total):
+            print(f"\r{gen} battles={total-before} elapsed={monotonic()-start:.1f}s",
+                  end="", file=sys.stderr, flush=True)
+
+        live = sys.stderr.isatty()
+        if live:
+            search.arena.progress = progress
+        try:
+            state, results = search.step(state)
+        finally:
+            if live:
+                search.arena.progress = None
+                print("\r" + " " * 55 + "\r", end="", file=sys.stderr, flush=True)
         gen = state["generation"]
         best = results[0][1]
         line = f"{gen} score={best['score']} 100%={best['full']:.1%}"
+        line += (f" battles={search.arena.battles-before} elapsed={monotonic()-start:.1f}s "
+                 f"{search.stats}")
         storage.keep_best(folder, results, settings["elite_bases"])
         storage.save_generation(folder, gen, state, settings["keep_states"])
         with (folder / "metrics.log").open("a") as stream:
