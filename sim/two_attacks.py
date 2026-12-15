@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
 sys.path.insert(0, str(ROOT / "tools"))
+import army  # noqa: E402
 import coevo  # noqa: E402
 import coevolve  # noqa: E402
 import layout  # noqa: E402
@@ -184,6 +185,11 @@ def main():
     cards = attack.resolve_cards(library)
     for recipe in (first, second):  # ошибки в рецепте - до боя
         attack.request_for(layout.engine_board(base), recipe, cards, quiet=True)
+    limits = army.load()
+    for recipe in (first, second):  # лимиты армии и правило переноса - предупреждения, бой не блокируют
+        print(army.summary(recipe, limits))
+    for line in army.carry_mismatch(library, cards, limits):
+        print(f"ВНИМАНИЕ, перенос заклинаний: {line}")
     carry = carried_spells(first, cards, library)
     seeds = [args.seed_from + i for i in range(args.seeds)]
     command = serve.linux_worker_command(archive=Path(os.environ["CLASH_TRIAL_RUNTIME"]), bundle=serve.PREPARED_BUNDLE)

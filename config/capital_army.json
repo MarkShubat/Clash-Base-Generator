@@ -1,0 +1,29 @@
+{
+ "source": "со слов пользователя (игра), 2026-12-15; с данными APK не сверено; baseline-эталон укладывается ровно в 250/7",
+ "troop_spaces": 250,
+ "spell_spaces": 7,
+ "units": {
+  "Super Barbarian": {"spaces": 5, "game": "Super Barbarian"},
+  "Battle Ram": {"spaces": 5, "game": "Battle Ram"},
+  "Sneaky Archer Squad": {"spaces": 10, "game": "Sneaky Archers (5)"},
+  "Super Giant": {"spaces": 10, "game": "Super Giant"},
+  "Minion Squad": {"spaces": 10, "game": "Minion Horde (6)"},
+  "Super Wizard": {"spaces": 10, "game": "Super Wizard"},
+  "Rocket Balloon Squad": {"spaces": 15, "game": "Rocket Balloons (2)"},
+  "Skeleton Barrel Squad": {"spaces": 15, "game": "Skeleton Barrels (3)"},
+  "Hog Squad": {"spaces": 15, "game": "Hog Raiders (1 glider + 2 riders)"},
+  "InfernoDragon": {"spaces": 15, "game": "Inferno Dragon"},
+  "Super Miner": {"spaces": 25, "game": "Super Miner"},
+  "Siege Cart Squad": {"spaces": 30, "game": "Raid Cart (cart + 4 barbarians)"},
+  "Super PEKKA": {"spaces": 40, "game": "Power P.E.K.K.A"},
+  "Super Dragon": {"spaces": 40, "game": "Super Dragon"},
+  "Flying Fortress": {"spaces": 100, "game": "Flying Fortress"},
+  "Mega Sparky": {"spaces": 100, "game": "Mega Sparky"},
+  "Mountain Golem": {"spaces": 160, "game": "Mountain Golem"}
+ },
+ "spells": {
+  "Lightning": 1, "Jump": 1, "Graveyard": 2, "Heal": 3, "Rage": 3, "Frost": 3, "Endless Haste": 3
+ },
+ "not_carried": ["Lightning"],
+ "note": "Одна высадка (order) = одна карта. Каждая из двух атак приходит с полной армией (допущение). В следующую атаку переходят все заклинания, кроме Lightning (проверяется по waves движка: sim/army.py carry_mismatch)."
+}
