@@ -3,19 +3,18 @@
 import army
 import base_genome
 import coevo
+import drops
 import layout
 
 
-def random_recipe(rng, district, items, name, config, settings):
-    """Случайная армия в лимитах, высадки из нескольких точек стартовой зоны; заклинания у зданий базы."""
+def random_recipe(rng, district, items, name, config, settings, zone):
+    """Случайная армия в лимитах, высадки из нескольких точек зоны (клетки (x, y)); заклинания у зданий базы."""
     cost = {n: u["spaces"] for n, u in config["units"].items()}
     cards, left = [], config["troop_spaces"]
     while fit := [n for n in cost if cost[n] <= left]:
         cards.append(rng.choice(fit))
         left -= cost[cards[-1]]
-    zone = sorted(cell for cell in {(x, y) for y in range(layout.SIZE) for x in range(layout.SIZE)
-                                    if base_genome.terrain(district)[y][x] == "deployment_zone"} - layout.red_zone(items))
-    points = [rng.choice(zone) for _ in range(settings["points"])]
+    points = [rng.choice(sorted(zone)) for _ in range(settings["points"])]
     orders = []
     for card in cards:
         x, y = rng.choice(points)
@@ -73,10 +72,17 @@ def mutate_army(rng, recipe, config, settings):
     return child if not army.problems(child, config) and child["orders"] != recipe["orders"] else None
 
 
-def mutate(rng, recipe, config, settings, time_jitter, placement_jitter, share):
-    """С вероятностью settings['share'] меняется состав, иначе сдвигаются тайминги и точки."""
-    if rng.random() < settings["share"]:
-        child = mutate_army(rng, recipe, config, settings)
-        if child:
-            return child
-    return coevo.mutate_attack(rng, recipe, time_jitter, placement_jitter, share)
+def mutate(rng, recipe, config, settings, time_jitter, placement_jitter, share, zone=None, rejected=()):
+    """Состав (settings['share']) или тайминги и точки; затем высадки сдвигаются в зону (sim/drops.py).
+
+    rejected - номера высадок рецепта, отклонённых движком: с вероятностью settings['repair'] ребёнок - это
+    сам рецепт с этими высадками, перенесёнными в зону.
+    """
+    spells = config["spells"]
+    if rejected and zone and rng.random() < settings["repair"]:
+        fixed = drops.repair_rejected(recipe, rejected, zone, spells)
+        if fixed["orders"] != recipe["orders"]:
+            return fixed
+    child = mutate_army(rng, recipe, config, settings) if rng.random() < settings["share"] else None
+    child = child or coevo.mutate_attack(rng, recipe, time_jitter, placement_jitter, share)
+    return drops.snap(child, zone, spells) if zone else child

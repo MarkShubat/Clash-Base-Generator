@@ -1,7 +1,43 @@
 {
  "min_deploy_cells": 100,
- "random_base": {"attempts": 30, "wall_min": 3, "wall_max": 12},
- "base_mutation": {"tries": 30, "weights": {"wall_move": 3, "wall_segment": 3, "move": 3, "far": 1, "swap": 2, "mode": 1}},
- "army_mutation": {"share": 0.4, "refill": 0.7, "weights": {"replace": 3, "add": 2, "remove": 1, "respell": 2}},
- "random_attack": {"drop_ticks": 600, "spell_first": 100, "spell_last": 1800, "points": 3}
+ "random_base": {
+  "attempts": 30,
+  "wall_min": 3,
+  "wall_max": 12
+ },
+ "base_mutation": {
+  "tries": 30,
+  "weights": {
+   "wall_move": 3,
+   "wall_segment": 3,
+   "move": 3,
+   "far": 1,
+   "swap": 2,
+   "mode": 1
+  }
+ },
+ "army_mutation": {
+  "share": 0.4,
+  "refill": 0.7,
+  "weights": {
+   "replace": 3,
+   "add": 2,
+   "remove": 1,
+   "respell": 2
+  },
+  "repair": 0.7
+ },
+ "random_attack": {
+  "drop_ticks": 600,
+  "spell_first": 100,
+  "spell_last": 1800,
+  "points": 3
+ },
+ "storage": {
+  "keep_states": 3,
+  "elite_bases": 5,
+  "hall_attacks": 8,
+  "cache_entries": 200000,
+  "folder_warn_mb": 200
+ }
 }

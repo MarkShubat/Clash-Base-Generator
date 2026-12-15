@@ -29,9 +29,14 @@ def terrain(district):
 
 def deploy_cells(district, items):
     """Свободные клетки стартовой зоны при этой расстановке."""
+    return len(approx_zone(district, items))
+
+
+def approx_zone(district, items):
+    """Приближение зоны высадки без каталога движка: стартовая полоса минус отступ зданий. Точная - sim/zone.py."""
     cells, red = terrain(district), layout.red_zone(items)
-    return sum(1 for y in range(layout.SIZE) for x in range(layout.SIZE)
-               if cells[y][x] == "deployment_zone" and (x, y) not in red)
+    return {(x, y) for y in range(layout.SIZE) for x in range(layout.SIZE)
+            if cells[y][x] == "deployment_zone" and (x, y) not in red}
 
 
 class Grid:

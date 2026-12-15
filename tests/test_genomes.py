@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import army  # noqa: E402
 import army_genome  # noqa: E402
 import base_genome  # noqa: E402
+import drops  # noqa: E402
 import layout  # noqa: E402
 
 BASELINE = ROOT / "scenarios/golem_quarry/baseline"
@@ -16,6 +17,7 @@ BASE = layout.read_json(BASELINE / "base.json")
 RECIPE = layout.read_json(BASELINE / "scenario.json")
 CONFIG, LIMITS = base_genome.load(), army.load()
 DISTRICT, ITEMS, _ = layout.board_of(BASE)
+ZONE = base_genome.approx_zone(DISTRICT, ITEMS)
 
 
 def keys(document):
@@ -70,11 +72,12 @@ def test_wall_segment_moves_together():
 def test_random_army_fits_limits_and_is_sorted():
     settings = CONFIG["random_attack"]
     for seed in range(20):
-        recipe = army_genome.random_recipe(random.Random(seed), DISTRICT, ITEMS, "r", LIMITS, settings)
+        recipe = army_genome.random_recipe(random.Random(seed), DISTRICT, ITEMS, "r", LIMITS, settings, ZONE)
         assert army.problems(recipe, LIMITS) == []
         assert [o["at"] for o in recipe["orders"]] == sorted(o["at"] for o in recipe["orders"])
         troops, spells = army.spaces(recipe, LIMITS)
         assert troops >= LIMITS["troop_spaces"] - 5 and spells >= LIMITS["spell_spaces"] - 2
+        assert all(drops.inside(o, ZONE) for o in recipe["orders"] if o["card"] in LIMITS["units"])
 
 
 def test_army_mutation_keeps_limits_and_changes_composition():
@@ -85,3 +88,24 @@ def test_army_mutation_keeps_limits_and_changes_composition():
         assert [o["at"] for o in recipe["orders"]] == sorted(o["at"] for o in recipe["orders"])
         seen.add(tuple(sorted(army.counts(recipe).items())))
     assert len(seen) > 20
+
+
+def test_mutated_attacks_stay_in_zone_without_rejections_by_construction():
+    rng = random.Random(7)
+    recipe = army_genome.random_recipe(rng, DISTRICT, ITEMS, "r", LIMITS, CONFIG["random_attack"], ZONE)
+    for _ in range(300):
+        recipe = army_genome.mutate(rng, recipe, LIMITS, CONFIG["army_mutation"], 20, 3.0, 0.5, zone=ZONE)
+        assert all(drops.inside(o, ZONE) for o in recipe["orders"] if o["card"] in LIMITS["units"])
+
+
+def test_rejected_drops_are_repaired_into_zone():
+    rng = random.Random(2)
+    recipe = army_genome.random_recipe(rng, DISTRICT, ITEMS, "r", LIMITS, CONFIG["random_attack"], ZONE)
+    bad = [i for i, o in enumerate(recipe["orders"]) if o["card"] in LIMITS["units"]][:2]
+    for i in bad:
+        recipe["orders"][i] = {**recipe["orders"][i], "x": 0.0, "y": 0.0}
+    assert not any(drops.inside(recipe["orders"][i], ZONE) for i in bad)
+    config = {**CONFIG["army_mutation"], "repair": 1.0}
+    fixed = army_genome.mutate(rng, recipe, LIMITS, config, 20, 2.0, 0.15, zone=ZONE, rejected=bad)
+    assert all(drops.inside(fixed["orders"][i], ZONE) for i in bad)
+    assert [o["at"] for o in fixed["orders"]] == [o["at"] for o in recipe["orders"]]
