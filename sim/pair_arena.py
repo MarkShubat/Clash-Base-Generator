@@ -66,11 +66,12 @@ class Arena:
         if errors:
             raise ValueError(errors)
         hp = a["survivor_hp"] + (b["survivor_hp"] if a["percent"] < 100 else 0)
-        return b["percent"], hp, [a["rejected"], b["rejected"]]
+        return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"]
 
     def evaluate(self, base, pair, seeds):
         rows = [self.trial(base, pair, seed) for seed in seeds]
-        rejected = [sorted({i for _, _, bad in rows for i in bad[j]}) for j in (0, 1)]
-        score = (-mean(len(a) + len(b) for _, _, (a, b) in rows),
-                 mean(p for p, _, _ in rows), mean(h for _, h, _ in rows))
-        return score, rejected, mean(p == 100 for p, _, _ in rows)
+        rejected = [sorted({i for _, _, bad, _ in rows for i in bad[j]}) for j in (0, 1)]
+        score = (-mean(len(a) + len(b) for _, _, (a, b), _ in rows),
+                 mean(p for p, _, _, _ in rows), mean(h for _, h, _, _ in rows),
+                 -mean(left for _, _, _, left in rows))
+        return score, rejected, mean(p == 100 for p, _, _, _ in rows)

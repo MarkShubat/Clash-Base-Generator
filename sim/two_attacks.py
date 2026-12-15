@@ -105,6 +105,8 @@ def district_battle(serve, pool, library, cards, *, survivors=False):
             formula=district_score(palette, items, remaining),
             rejected=attack.rejected_deployments(result, deployments, actors),
             remaining=remaining, unrestored=unrestored,
+            building_hp=sum(h for h, item in zip(remaining, items)
+                            if palette[item["key"]]["group"] not in ("trap", "wall")),
             hp_left=sum(hp for i, hp in enumerate(remaining) if palette[items[i]["key"]]["group"] != "trap"),
         )
 

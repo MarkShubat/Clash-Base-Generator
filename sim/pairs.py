@@ -10,6 +10,7 @@ from pathlib import Path
 import two_attacks as district
 import army
 import army_genome
+import pair_islands
 import base_genome
 import drops
 import layout
@@ -43,7 +44,7 @@ class Search:
     def check(self):
         rng = random.Random(1)
         seed = district.SEED
-        p, hp, bad = self.arena.trial(self.reference, self.baseline, seed)
+        p, hp, bad, _ = self.arena.trial(self.reference, self.baseline, seed)
         print(f"Эталон {seed}: {p}% HP={hp} отказы={bad}")
         failed = p != 100 or any(bad)
         base = self.random_base(rng)
@@ -103,9 +104,7 @@ class Search:
                 rows.append((score, bad, full, fixed))
             return rows
 
-        def rank(row):
-            (valid, damage, hp), _, full, _ = row
-            return valid, full, damage, hp
+        rank = pair_islands.rank
 
         def confirmed(row):
             return row[0][0] == 0 and row[2] >= 2 / 3
@@ -119,33 +118,24 @@ class Search:
                           cycle=cycle, champions=champions)
         new_pairs = new_bases = 0
         event = "-"
+        details = ""
         if phase == "ATTACK":
-            rows = batch(target, hall, train)
-            cells = self.cells(target)
-            if gen > params["warmup"]:
-                scale = 2 if stalled >= 25 else 1
-                children = []
-                for _, bad, _, pair in rows:
-                    child = pair.copy()
-                    i = rng.randrange(2)
-                    child[i] = army_genome.mutate(
-                        rng, pair[i], self.limits, self.cfg["army_mutation"],
-                        params["time"] * scale, params["distance"] * scale,
-                        min(1, params["share"] * scale), cells, bad[i])
-                    children.append(child)
-                new_pairs = len({digest(p) for p in children} - {digest(r[3]) for r in rows})
-                rows.extend(batch(target, children, train))
-            unique = {}
-            for row in sorted(rows, key=rank, reverse=True):
-                unique.setdefault(digest([r["orders"] for r in row[3]]), row)
-            ranked = list(unique.values())
+            ranked, islands, resets, details, new_pairs = pair_islands.evolve(
+                self, state, rng, target, batch, train, age)
+            if resets:
+                event = "restart_islands_" + "_".join(map(str, resets))
             limit = self.cfg["storage"]["hall_attacks"]
             hall = [r[3] for r in ranked[:limit]]
             best = entry(target, ranked)
             results = [(rank(ranked[0]), best)]
             peak = rank(ranked[0])
-            stalled = stalled + 1 if peak <= tuple(state.get("peak", [])) else 0
-            next_state.update(peak=list(peak), stagnation=stalled, hall=hall)
+            previous = state.get("peak", [])
+            stalled = stalled + 1 if peak <= tuple(previous) and len(previous) == len(peak) else 0
+            damage_stall = (state.get("damage_stagnation", 0) + 1
+                            if peak[:3] <= tuple(previous[:3]) else 0)
+            next_state.update(peak=list(peak), stagnation=stalled, hall=hall, islands=islands,
+                              damage_stagnation=damage_stall)
+            details = f" damage_stagnation={damage_stall} fitness_stagnation={stalled} {details}"
             candidates = [r[3] for r in ranked if r[0][0] == 0 and r[2] > 0]
             wins = [r for r in batch(target, candidates, check) if confirmed(r)]
             if wins:
@@ -159,13 +149,8 @@ class Search:
                 hall[:] = ([winner[3]] + [p for p in hall if p != winner[3]])[:limit]
                 next_state.update(phase="DEFENSE", phase_generation=0, stagnation=0, peak=[])
                 event = "confirmed"
-            elif stalled in (50, 100, 200):
-                keep = max(1, round(len(hall) * 0.7)) if stalled == 50 else min(2, len(hall))
-                if stalled == 200:
-                    keep = 1
-                    next_state["stagnation"] = 0
-                hall[keep:] = [self.random_pair(rng, target) for _ in range(limit - keep)]
-                event = f"restart_{stalled}"
+                next_state.pop("islands")
+                next_state["damage_stagnation"] = 0
         elif phase == "DEFENSE":
             # Keep the winning attack and every historical champion fixed.
             panel = list({digest(p): p for p in hall + champions}.values())
@@ -179,9 +164,9 @@ class Search:
             for base in bases:
                 rows = batch(base, panel, check)
                 # A rejected command must not turn a full clear into a defensive win.
-                key = max((r[2], *r[0][1:]) for r in rows)
+                key = max(rank(r)[1:] for r in rows)
                 record = entry(base, rows)
-                strongest = max(rows, key=lambda r: (r[2], *r[0][1:]))
+                strongest = max(rows, key=lambda r: rank(r)[1:])
                 record.update(pair=strongest[3], score=strongest[0], verified=strongest[2])
                 results.append((key, record))
             results.sort(key=lambda row: row[0])
@@ -196,7 +181,7 @@ class Search:
         self.stats = (f"phase={phase} phase_generation={age} cycle={cycle} "
                       f"next_phase={next_state['phase']} event={event} stagnation={stalled} "
                       f"clears={totals[0]}/{totals[1]} champions={len(champions)} "
-                      f"new_bases={new_bases} new_pairs={new_pairs} leader_changed={int(changed)}")
+                      f"new_bases={new_bases} new_pairs={new_pairs} leader_changed={int(changed)}{details}")
         self.event = event
         return next_state, results
 
@@ -213,6 +198,10 @@ def run(search, folder, count, resume, seed, workers=1):
             raise ValueError("Папка занята. Для продолжения добавьте --resume")
         state = search.start(seed)
         storage.save_generation(folder, 0, state, settings["keep_states"])
+    if resume and "islands" not in state and state.get("phase") == "ATTACK":
+        backup = folder / "pre_islands" / "state.json"
+        if not backup.exists():
+            storage.save_json(backup, state)
     if resume and "phase" not in state:
         backup = folder / "legacy"
         if not (backup / "state.json").exists():
@@ -252,7 +241,7 @@ def run(search, folder, count, resume, seed, workers=1):
             storage.save_json(folder / "champions" / f"{gen:06d}.json",
                               dict(best, cycle=state["cycle"],
                                    champions=state["champions"][previous_count:]))
-        if search.event == "restart_200":
+        if search.event.startswith("restart_islands_"):
             storage.save_json(folder / "diagnostics" / f"{gen:06d}.json",
                               dict(best, generation=gen, stats=search.stats, peak=state["peak"]))
         storage.keep_best(folder, results, settings["elite_bases"])
