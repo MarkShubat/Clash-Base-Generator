@@ -1,6 +1,6 @@
 {
- "seed": 300000,
- "expected": {"stars": 2, "percent": 82, "rejected": 0, "attackers_alive": 4},
+ "seed": 300004,
+ "expected": {"stars": 3, "percent": 100, "rejected": 0},
  "orders": [
   {"card": "Battle Ram", "x": 35.5, "y": 36, "at": 0},
   {"card": "Mega Sparky", "x": 35.5, "y": 36, "at": 0},

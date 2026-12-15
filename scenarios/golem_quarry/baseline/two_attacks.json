@@ -1,0 +1,95 @@
+{
+ "note": "sim/two_attacks.sh scenario.json --base base.json --seeds 8 --tries 100; вторая атака - копия первой (second.json); перенос: OK; отказов 0/0",
+ "seeds": {
+  "300000": {
+   "first": {
+    "stars": 2,
+    "percent": 82
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  },
+  "300001": {
+   "first": {
+    "stars": 2,
+    "percent": 82
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  },
+  "300002": {
+   "first": {
+    "stars": 2,
+    "percent": 88
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  },
+  "300003": {
+   "first": {
+    "stars": 2,
+    "percent": 83
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  },
+  "300004": {
+   "first": {
+    "stars": 3,
+    "percent": 100
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  },
+  "300005": {
+   "first": {
+    "stars": 2,
+    "percent": 80
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  },
+  "300006": {
+   "first": {
+    "stars": 2,
+    "percent": 80
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  },
+  "300007": {
+   "first": {
+    "stars": 3,
+    "percent": 100
+   },
+   "after_second": {
+    "stars": 3,
+    "percent": 100
+   }
+  }
+ },
+ "mean": {
+  "after_first": {
+   "stars": 2.25,
+   "percent": 86.9
+  },
+  "after_second": {
+   "stars": 3.0,
+   "percent": 100.0
+  }
+ }
+}

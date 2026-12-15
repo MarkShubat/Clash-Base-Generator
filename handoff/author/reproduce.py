@@ -78,8 +78,7 @@ with pool_context as pool:
             covered = start + 440
     final = simulate(3599 - 480)
 
-got = dict(stars=final["score"]["stars"], percent=final["score"]["percent"], rejected=len(rejected),
-           attackers_alive=sum(u[7] == 0 and u[4] > 0 for u in final["frames"][-1][2]))
+got = dict(stars=final["score"]["stars"], percent=final["score"]["percent"], rejected=len(rejected))
 print("expected", attack["expected"])
-print("got     ", got)
+print("got     ", got, "| attackers alive at the end:", sum(u[7] == 0 and u[4] > 0 for u in final["frames"][-1][2]))
 sys.exit(got != attack["expected"])

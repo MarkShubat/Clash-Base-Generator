@@ -1,0 +1,150 @@
+{
+ "name": "gq_baseline_second",
+ "district": "GolemQuarryDistrict",
+ "orders": [
+  {
+   "card": "Battle Ram",
+   "x": 35.5,
+   "y": 36,
+   "at": 0
+  },
+  {
+   "card": "Mega Sparky",
+   "x": 35.5,
+   "y": 36,
+   "at": 0
+  },
+  {
+   "card": "Endless Haste",
+   "x": 33.8,
+   "y": 29.5,
+   "at": 4
+  },
+  {
+   "card": "Battle Ram",
+   "x": 35.5,
+   "y": 36,
+   "at": 36
+  },
+  {
+   "card": "Battle Ram",
+   "x": 43.5,
+   "y": 23.2,
+   "at": 65
+  },
+  {
+   "card": "Super Giant",
+   "x": 33.3,
+   "y": 32.1,
+   "at": 117
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 37.7,
+   "y": 30.5,
+   "at": 131
+  },
+  {
+   "card": "Heal",
+   "x": 17.5,
+   "y": 30.6,
+   "at": 393
+  },
+  {
+   "card": "InfernoDragon",
+   "x": 32.5,
+   "y": 25.5,
+   "at": 423
+  },
+  {
+   "card": "Jump",
+   "x": 46.3,
+   "y": 46.5,
+   "at": 782
+  },
+  {
+   "card": "Super Giant",
+   "x": 18.6,
+   "y": 34.9,
+   "at": 1018
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 10.2,
+   "y": 26.7,
+   "at": 1077
+  },
+  {
+   "card": "Battle Ram",
+   "x": 10.5,
+   "y": 34.4,
+   "at": 1516
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 8.9,
+   "y": 39.4,
+   "at": 1699
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 46.6,
+   "y": 39.9,
+   "at": 1871
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 48.3,
+   "y": 40.1,
+   "at": 1962
+  },
+  {
+   "card": "Battle Ram",
+   "x": 5.4,
+   "y": 15.6,
+   "at": 2148
+  },
+  {
+   "card": "Battle Ram",
+   "x": 17,
+   "y": 17,
+   "at": 2216
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 13.5,
+   "y": 15.5,
+   "at": 2377
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 13.5,
+   "y": 15.5,
+   "at": 2378
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 13.5,
+   "y": 15.5,
+   "at": 2640
+  },
+  {
+   "card": "Skeleton Barrel Squad",
+   "x": 47.8,
+   "y": 2.1,
+   "at": 2871
+  },
+  {
+   "card": "Battle Ram",
+   "x": 32.5,
+   "y": 11.4,
+   "at": 2927
+  },
+  {
+   "card": "Super Barbarian",
+   "x": 48.1,
+   "y": 5,
+   "at": 2972
+  }
+ ]
+}
