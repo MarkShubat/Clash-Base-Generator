@@ -186,7 +186,11 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--run", default="gq")
     parser.add_argument("--workers", type=int, default=1, help="Число параллельных исполнителей движка")
+    parser.add_argument("--profile", type=int, metavar="N",
+                        help="P1: N замеров каждого режима на одном и заданном числе workers")
     args = parser.parse_args()
+    if args.profile is not None and (args.profile < args.workers or args.generations or args.resume):
+        parser.error("--profile требует N >= workers и несовместим с --generations и --resume")
     if args.workers < 1:
         parser.error("--workers должен быть положительным")
     if not args.run.isidentifier() or args.generations < 0 or (args.resume and not args.generations):
@@ -210,6 +214,18 @@ def main():
 
     command = serve.linux_worker_command(archive=Path(os.environ["CLASH_TRIAL_RUNTIME"]),
                                          bundle=serve.PREPARED_BUNDLE)
+    if args.profile is not None:
+        from pair_profile import profile
+
+        def make_battle(probe):
+            return district.district_battle(serve, probe, library, cards, survivors=True)
+
+        search = Search(None, cells, cfg, limits)
+        attack = (search.reference, search.baseline[0], district.SEED)
+        for workers in dict.fromkeys((1, args.workers)):
+            with serve.ReplayPool(workers, worker_command=command) as pool:
+                profile(pool, make_battle, attack, workers, args.profile)
+        return
     with serve.ReplayPool(args.workers, worker_command=command) as pool:
         battle = district.district_battle(serve, pool, library, cards, survivors=True)
         arena = Arena(battle, lambda r: district.carried_spells(r, cards, library),
