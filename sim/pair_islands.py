@@ -1,9 +1,11 @@
-"""Four independent populations. Exchange waves, never compete for another island's slots."""
+"""Eight independent populations. Exchange waves, never compete for another island's slots."""
 import army_genome
+import pair_meta
 from pair_arena import digest
 
 SIZE = 4
-PATIENCE = (50, 75, 100, 125)
+NAMES = ("elite", "random", "wide", "cross") + pair_meta.NAMES
+PATIENCE = (50, 75, 100, 125, 80, 90, 110, 120)
 
 
 def identity(pair):
@@ -26,13 +28,15 @@ def evolve(search, state, rng, target, batch, train, age):
     params = search.cfg["cycle"]
     cells = search.cells(target)
 
-    def fresh():
+    def fresh(i, slot):
+        if NAMES[i] in pair_meta.NAMES:
+            return pair_meta.seed_pair(search, rng, target, cells, NAMES[i], slot)
         return search.random_pair(rng, target)
 
-    islands = state.get("islands")
-    if not islands:
-        islands = [dict(pairs=state["hall"])] + [
-            dict(pairs=[fresh() for _ in range(SIZE)]) for _ in PATIENCE[1:]]
+    # Append to a copy so a resumed four-island run retains every parent and clock.
+    islands = list(state.get("islands") or [dict(pairs=state["hall"])])
+    for i in range(len(islands), len(NAMES)):
+        islands.append(dict(pairs=[fresh(i, slot) for slot in range(SIZE)]))
     parents = [batch(target, island["pairs"], train) for island in islands]
     old = {identity(row[3]) for group in parents for row in group}
     all_rows, updated, restarts = [], [], []
@@ -66,8 +70,9 @@ def evolve(search, state, rng, target, batch, train, age):
             chosen = chosen[:1]
             stall = 0
         accepted += sum(identity(p) not in old for p in chosen)
-        chosen.extend(fresh() for _ in range(SIZE - len(chosen)))
-        updated.append(dict(pairs=chosen, best=list(best), stall=stall))
+        offset = age % SIZE if restarts and restarts[-1] == i else 0
+        chosen.extend(fresh(i, (offset + slot) % SIZE) for slot in range(SIZE - len(chosen)))
+        updated.append(dict(name=NAMES[i], pairs=chosen, best=list(best), stall=stall))
     population = [p for island in updated for p in island["pairs"]]
     def army(pair, waves):
         return tuple(tuple(sorted(o["card"] for o in pair[k]["orders"]
@@ -75,5 +80,6 @@ def evolve(search, state, rng, target, batch, train, age):
     stats = f"accepted_children={accepted}/{generated}"
     for label, waves in (("armies", [0, 1]), ("wave1", [0]), ("wave2", [1])):
         stats += f" unique_{label}={len({army(p, waves) for p in population})}/{len(population)}"
+    stats += " island_damage=" + ",".join(f"{i['name']}={i['best'][2]}" for i in updated)
     return (select(all_rows), updated, restarts, stats,
             len({identity(r[3]) for r in all_rows} - old))

@@ -123,7 +123,7 @@ class PairTest(unittest.TestCase):
             p.run(search, folder, 1, True, 5, workers=2)
             self.assertEqual(p.layout.read_json(folder/"pre_islands/state.json"), state)
             saved = p.layout.read_json(folder/"state.json")
-            self.assertEqual([len(i["pairs"]) for i in saved["islands"]], [4]*4)
+            self.assertEqual([len(i["pairs"]) for i in saved["islands"]], [4]*8)
             self.assertIn("unique_armies=", search.stats)
             self.assertEqual(search.step(saved, 1), search.step(saved, 4))
 
@@ -136,7 +136,7 @@ class PairTest(unittest.TestCase):
             island["stall"] = p.pair_islands.PATIENCE[i] - 1
         self.arena.evaluate = lambda *args: ((0, 77, 9, -90), [[], []], 0)
         updated, results = search.step(state)
-        self.assertEqual(search.event, "restart_islands_0_1_2_3")
+        self.assertEqual(search.event, "restart_islands_0_1_2_3_4_5_6_7")
         self.assertEqual(updated["bases"], state["bases"])
         self.assertEqual(updated["hall"][0], results[0][1]["pair"])
         self.assertEqual(updated["damage_stagnation"], 1)

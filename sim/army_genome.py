@@ -14,16 +14,21 @@ def random_recipe(rng, district, items, name, config, settings, zone):
     while fit := [n for n in cost if cost[n] <= left]:
         cards.append(rng.choice(fit))
         left -= cost[cards[-1]]
+    spells, left = [], config["spell_spaces"]
+    while fit := [n for n, c in config["spells"].items() if c <= left]:
+        spells.append(rng.choice(fit))
+        left -= config["spells"][spells[-1]]
+    return deploy(rng, district, items, name, settings, zone, cards, spells)
+
+
+def deploy(rng, district, items, name, settings, zone, cards, spells):
+    """Sample positions and timings independently of the roster generator."""
     points = [rng.choice(sorted(zone)) for _ in range(settings["points"])]
     orders = []
     for card in cards:
         x, y = rng.choice(points)
         orders.append({"card": card, "x": x, "y": y, "at": rng.randint(0, settings["drop_ticks"])})
     targets = [item for item in items if item["key"] != "Wall" and item["key"] not in layout.MODES]
-    spells, left = [], config["spell_spaces"]
-    while fit := [n for n, c in config["spells"].items() if c <= left]:
-        spells.append(rng.choice(fit))
-        left -= config["spells"][spells[-1]]
     for card in spells:
         target = rng.choice(targets)
         width, height = base_genome.catalog()[target["key"]]["width"], base_genome.catalog()[target["key"]]["height"]
