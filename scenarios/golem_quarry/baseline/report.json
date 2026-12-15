@@ -1,6 +1,6 @@
 {
- "base": "gq_dh5_default_valid.json",
- "base_sha256": "e40540be48eba455d987413af32a777db795e9db8aa90c9a069dfb467dd46368",
+ "base": "base.json",
+ "base_sha256": "6ca2ce605a7d83fb532e2fae6bc56436667aa01cb0cd3d1a8973cd9dfb285c75",
  "selection_seeds": [
   1284,
   1285,

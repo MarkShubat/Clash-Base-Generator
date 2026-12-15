@@ -265,6 +265,8 @@ def main():
 
     target = ROOT / f"scenarios/{slug}/baseline"
     coevolve.save(target / "base.json", base)
+    document["base"] = "base.json"
+    document["base_sha256"] = hashlib.sha256((target / "base.json").read_bytes()).hexdigest()
     coevolve.save(target / "scenario.json", recipe)
     coevolve.save(target / "report.json", document)
     with gzip.open(target / f"replay_seed{check[0]}.json.gz", "wt", encoding="utf-8") as out:
