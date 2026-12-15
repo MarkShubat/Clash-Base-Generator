@@ -71,65 +71,134 @@ class Search:
         params = self.cfg["cycle"]
         gen = state["generation"] + 1
         rng = random.Random(f"{state['seed']}/{gen}")
-        seeds = range(params["seed_from"], params["seed_from"] + params["seeds"])
-        bases, hall = state["bases"].copy(), state["hall"].copy()
-        for base in state["bases"]:
-            child = base_genome.mutate(rng, base, params["radius"], params["changes"], self.cfg)
-            if child and len(self.cells(child)) >= self.cfg["min_deploy_cells"]:
-                bases.append(child)
+        phase = state.get("phase", "ATTACK")
+        age = state.get("phase_generation", 0) + 1
+        cycle = state.get("cycle", 1)
+        stalled = state.get("stagnation", 0)
+        champions = state.get("champions", []).copy()
+        target = state["bases"][0]
+        hall = state["hall"].copy()
+        start = params["seed_from"]
+        train = range(start, start + params["seeds"])
+        check = range(train.stop, train.stop + 3)
+        jobs = {}
+        totals = [0, 0]
 
-        parents = {digest(b) for b in state["bases"]}
-        mutants = {digest(b) for b in bases} - parents
-        attacks = set()
-        evaluated = {}
-
-        def batch(base, pairs, cells):
-            # Submit each distinct evaluation once. Consume in input order for ties.
-            jobs = []
-            base_key = digest(base)
+        def batch(base, pairs, seeds):
+            cells = self.cells(base)
+            pending = []
             for pair in pairs:
                 fixed = [drops.snap(r, cells, self.limits["spells"]) for r in pair]
-                key = base_key, digest(fixed)
-                if key not in evaluated:
-                    evaluated[key] = pool.submit(self.arena.evaluate, base, fixed, seeds)
-                jobs.append((evaluated[key], fixed))
-            return [(*job.result(), fixed) for job, fixed in jobs]
+                key = digest(base), digest(fixed), seeds
+                fresh = key not in jobs
+                if fresh:
+                    jobs[key] = pool.submit(self.arena.evaluate, base, fixed, seeds)
+                pending.append((jobs[key], fixed, fresh))
+            rows = []
+            for job, fixed, fresh in pending:
+                score, bad, full = job.result()
+                if fresh:
+                    totals[0] += round(full * len(seeds))
+                    totals[1] += len(seeds)
+                rows.append((score, bad, full, fixed))
+            return rows
 
-        target = bases[0]
-        cells = self.cells(target)
-        if gen > params["warmup"]:
-            ranked = []
-            parents_rows = batch(target, hall, cells)
-            children = []
-            for pair, (_, bad, _, _) in zip(hall, parents_rows):
-                child = pair.copy()
-                i = rng.randrange(2)
-                child[i] = army_genome.mutate(rng, pair[i], self.limits, self.cfg["army_mutation"],
-                                               params["time"], params["distance"], params["share"], cells, bad[i])
-                if digest(child) != digest(pair):
-                    attacks.add(digest(child))
-                children.append(child)
-            child_rows = batch(target, children, cells)
-            for pair, parent_row, child, child_row in zip(hall, parents_rows, children, child_rows):
-                ranked.extend([(parent_row[0], pair), (child_row[0], child)])
-            ranked.sort(key=lambda x: x[0], reverse=True)
-            unique = {digest([r["orders"] for r in pair]): pair for _, pair in ranked}
-            hall = list(unique.values())[:self.cfg["storage"]["hall_attacks"]]
+        def rank(row):
+            (valid, damage, hp), _, full, _ = row
+            return valid, full, damage, hp
 
-        results = []
-        for base in bases:
-            cells = self.cells(base)
-            rows = batch(base, hall, cells)
-            worst = max(range(len(hall)), key=lambda i: rows[i][0])
-            score = rows[worst][0]
-            results.append((score[1:], dict(base=base, pair=rows[worst][3], score=score,
-                                            full=sum(r[2] for r in rows) / len(rows))))
-        results.sort(key=lambda row: row[0])
-        winners = [entry["base"] for _, entry in results[:params["bases"]]]
-        selected = len(mutants & {digest(b) for b in winners})
-        self.stats = (f"new_bases={len(mutants)} kept={selected} new_pairs={len(attacks)} "
-                      f"leader_changed={int(digest(winners[0]) != digest(state['bases'][0]))}")
-        return dict(state, generation=gen, bases=winners, hall=hall), results
+        def confirmed(row):
+            return row[0][0] == 0 and row[2] >= 2 / 3
+
+        def entry(base, rows):
+            best = max(rows, key=rank)
+            return dict(base=base, pair=best[3], score=best[0],
+                        full=sum(r[2] for r in rows) / len(rows))
+
+        next_state = dict(state, generation=gen, phase=phase, phase_generation=age,
+                          cycle=cycle, champions=champions)
+        new_pairs = new_bases = 0
+        event = "-"
+        if phase == "ATTACK":
+            rows = batch(target, hall, train)
+            cells = self.cells(target)
+            if gen > params["warmup"]:
+                scale = 2 if stalled >= 25 else 1
+                children = []
+                for _, bad, _, pair in rows:
+                    child = pair.copy()
+                    i = rng.randrange(2)
+                    child[i] = army_genome.mutate(
+                        rng, pair[i], self.limits, self.cfg["army_mutation"],
+                        params["time"] * scale, params["distance"] * scale,
+                        min(1, params["share"] * scale), cells, bad[i])
+                    children.append(child)
+                new_pairs = len({digest(p) for p in children} - {digest(r[3]) for r in rows})
+                rows.extend(batch(target, children, train))
+            unique = {}
+            for row in sorted(rows, key=rank, reverse=True):
+                unique.setdefault(digest([r["orders"] for r in row[3]]), row)
+            ranked = list(unique.values())
+            limit = self.cfg["storage"]["hall_attacks"]
+            hall = [r[3] for r in ranked[:limit]]
+            best = entry(target, ranked)
+            results = [(rank(ranked[0]), best)]
+            peak = rank(ranked[0])
+            stalled = stalled + 1 if peak <= tuple(state.get("peak", [])) else 0
+            next_state.update(peak=list(peak), stagnation=stalled, hall=hall)
+            candidates = [r[3] for r in ranked if r[0][0] == 0 and r[2] > 0]
+            wins = [r for r in batch(target, candidates, check) if confirmed(r)]
+            if wins:
+                winner = max(wins, key=rank)
+                best.update(pair=winner[3], score=winner[0], verified=winner[2])
+                known = {digest(p) for p in champions}
+                for row in wins:
+                    if digest(row[3]) not in known:
+                        champions.append(row[3])
+                        known.add(digest(row[3]))
+                hall[:] = ([winner[3]] + [p for p in hall if p != winner[3]])[:limit]
+                next_state.update(phase="DEFENSE", phase_generation=0, stagnation=0, peak=[])
+                event = "confirmed"
+            elif stalled in (50, 100, 200):
+                keep = max(1, round(len(hall) * 0.7)) if stalled == 50 else min(2, len(hall))
+                if stalled == 200:
+                    keep = 1
+                    next_state["stagnation"] = 0
+                hall[keep:] = [self.random_pair(rng, target) for _ in range(limit - keep)]
+                event = f"restart_{stalled}"
+        elif phase == "DEFENSE":
+            # Keep the winning attack and every historical champion fixed.
+            panel = list({digest(p): p for p in hall + champions}.values())
+            bases = state["bases"].copy()
+            for base in state["bases"]:
+                child = base_genome.mutate(rng, base, params["radius"], params["changes"], self.cfg)
+                if child and len(self.cells(child)) >= self.cfg["min_deploy_cells"]:
+                    bases.append(child)
+                    new_bases += 1
+            results = []
+            for base in bases:
+                rows = batch(base, panel, check)
+                # A rejected command must not turn a full clear into a defensive win.
+                key = max((r[2], *r[0][1:]) for r in rows)
+                record = entry(base, rows)
+                strongest = max(rows, key=lambda r: (r[2], *r[0][1:]))
+                record.update(pair=strongest[3], score=strongest[0], verified=strongest[2])
+                results.append((key, record))
+            results.sort(key=lambda row: row[0])
+            next_state["bases"] = [e["base"] for _, e in results[:params["bases"]]]
+            if results[0][0][0] < 2 / 3:
+                next_state.update(phase="ATTACK", phase_generation=0, cycle=cycle+1,
+                                  stagnation=0, peak=[])
+                event = "held"
+        else:
+            raise ValueError(f"Unknown phase: {phase}")
+        changed = digest(next_state["bases"][0]) != digest(target)
+        self.stats = (f"phase={phase} phase_generation={age} cycle={cycle} "
+                      f"next_phase={next_state['phase']} event={event} stagnation={stalled} "
+                      f"clears={totals[0]}/{totals[1]} champions={len(champions)} "
+                      f"new_bases={new_bases} new_pairs={new_pairs} leader_changed={int(changed)}")
+        self.event = event
+        return next_state, results
 
 
 def run(search, folder, count, resume, seed, workers=1):
@@ -144,8 +213,15 @@ def run(search, folder, count, resume, seed, workers=1):
             raise ValueError("Папка занята. Для продолжения добавьте --resume")
         state = search.start(seed)
         storage.save_generation(folder, 0, state, settings["keep_states"])
+    if resume and "phase" not in state:
+        backup = folder / "legacy"
+        if not (backup / "state.json").exists():
+            for old in folder.glob("elite_*.json"):
+                storage.save_json(backup / old.name, layout.read_json(old))
+            storage.save_json(backup / "state.json", state)
     for _ in range(count):
         start = monotonic()
+        previous_count = len(state.get("champions", []))
         before = search.arena.battles
         gen = state["generation"] + 1
 
@@ -170,6 +246,15 @@ def run(search, folder, count, resume, seed, workers=1):
         line += (f" battles={battles} elapsed={elapsed:.1f}s "
                  f"battles/s={battles/max(elapsed, 1e-9):.2f} workers={workers} "
                  f"{search.stats}")
+        storage.save_json(folder / "best_base.json", best["base"])
+        storage.save_json(folder / "best_attack.json", best["pair"])
+        if search.event == "confirmed":
+            storage.save_json(folder / "champions" / f"{gen:06d}.json",
+                              dict(best, cycle=state["cycle"],
+                                   champions=state["champions"][previous_count:]))
+        if search.event == "restart_200":
+            storage.save_json(folder / "diagnostics" / f"{gen:06d}.json",
+                              dict(best, generation=gen, stats=search.stats, peak=state["peak"]))
         storage.keep_best(folder, results, settings["elite_bases"])
         storage.save_generation(folder, gen, state, settings["keep_states"])
         with (folder / "metrics.log").open("a") as stream:

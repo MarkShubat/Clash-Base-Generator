@@ -65,3 +65,75 @@ class PairTest(unittest.TestCase):
             self.assertEqual((a/"state.json").read_bytes(), (b/"state.json").read_bytes())
             self.assertEqual(json.loads((a/"state.json").read_text())["generation"], 2)
             self.assertLessEqual(len(self.arena.cache), 4)
+
+    def phased_search(self):
+        def cells(base):
+            return p.base_genome.approx_zone(*p.layout.board_of(base)[:2])
+
+        return p.Search(self.arena, cells, p.base_genome.load(), p.army.load())
+
+    def test_legacy_and_phase_transitions(self):
+        search = self.phased_search()
+        state = search.start(3)
+        state["generation"] = 262
+        original = state["bases"][0]
+        outcomes = {2: 1, 3: 1/3}
+
+        def evaluate(base, pair, seeds):
+            full = outcomes[len(seeds)] if base == original else 0
+            return (0, 90 + 10 * full, 2), [[], []], full
+
+        self.arena.evaluate = evaluate
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            p.storage.save_json(folder/"state.json", state)
+            p.storage.save_json(folder/"elite_1.json", {"base": original})
+            def resume():
+                p.run(search, folder, 1, True, 999, workers=2)
+                return p.layout.read_json(folder/"state.json")
+
+            first = resume()
+            self.assertEqual(first["generation"], 263)
+            self.assertEqual(first["phase"], "ATTACK")
+            self.assertEqual(first["bases"], state["bases"])
+            self.assertEqual(p.layout.read_json(folder/"best_base.json"), original)
+            outcomes[3] = 2/3
+            second = resume()
+            self.assertEqual(second["phase"], "DEFENSE")
+            self.assertTrue(second["champions"])
+            self.assertEqual(p.layout.read_json(folder/"best_attack.json"), second["hall"][0])
+            self.assertTrue((folder/"champions/000264.json").exists())
+            third = resume()
+            self.assertEqual(third["phase"], "ATTACK")
+            self.assertEqual(third["cycle"], 2)
+            self.assertNotEqual(third["bases"][0], original)
+            self.assertEqual(third["hall"], second["hall"])
+            self.assertEqual(third["champions"], second["champions"])
+            self.assertEqual(p.layout.read_json(folder/"legacy/state.json"), state)
+            self.assertEqual(p.layout.read_json(folder/"legacy/elite_1.json")["base"], original)
+
+    def test_restart_keeps_target_and_elite(self):
+        search = self.phased_search()
+        state = search.start(9)
+        state.update(generation=500, peak=[0, 0, 77, 1])
+        self.arena.evaluate = lambda *args: ((0, 77, 1), [[], []], 0)
+        for n in (50, 100, 200):
+            state["stagnation"] = n - 1
+            updated, results = search.step(state)
+            self.assertEqual(search.event, f"restart_{n}")
+            self.assertEqual(updated["phase"], "ATTACK")
+            self.assertEqual(updated["bases"], state["bases"])
+            self.assertEqual(updated["hall"][0], results[0][1]["pair"])
+            self.assertEqual(len(updated["hall"]), search.cfg["storage"]["hall_attacks"])
+            self.assertEqual(updated["stagnation"], n % 200)
+
+    def test_historical_champion_blocks_defense(self):
+        search = self.phased_search()
+        state = search.start(8)
+        champion = state["hall"].pop()
+        champion[0]["name"] = "historical"
+        state.update(phase="DEFENSE", champions=[champion])
+        self.arena.evaluate = lambda base, pair, seeds: (
+            (0, 100, 10), [[], []], int(pair[0]["name"] == champion[0]["name"]))
+        updated, _ = search.step(state)
+        self.assertEqual(updated["phase"], "DEFENSE")
