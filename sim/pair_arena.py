@@ -13,10 +13,19 @@ def digest(value):
 
 class Arena:
     def __init__(self, battle, carry, limit):
-        self.battle = battle
+        self._battle = battle
+        self.battles = 0
+        self.progress = None
         self.carry = carry
         self.limit = limit
         self.cache = {}
+
+    def battle(self, *args):
+        result = self._battle(*args)
+        self.battles += 1
+        if self.progress:
+            self.progress(self.battles)
+        return result
 
     def trial(self, base, pair, seed):
         first, second = pair

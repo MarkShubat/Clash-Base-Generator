@@ -30,6 +30,7 @@ class PairTest(unittest.TestCase):
         self.assertEqual((score, bad, full), ((-0.5, 100, 10.5), [[], [2]], 1))
         self.arena.trial({}, [{}, {"other": True}], 1)
         self.assertEqual(len(self.calls), 4)
+        self.assertEqual(self.arena.battles, 4)
         self.assertEqual(self.calls[-1], dict(remaining=[50], carry=["spell"]))
 
     def test_resume(self):
@@ -40,6 +41,10 @@ class PairTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp)/"a", Path(tmp)/"b"
             p.run(search, a, 2, False, 1)
+            lines = (a/"metrics.log").read_text().splitlines()
+            self.assertEqual(sum(int(x.split("battles=")[1].split()[0]) for x in lines), len(self.calls))
+            self.assertIn("new_pairs=0 ", lines[0])
+            self.assertIn("leader_changed=0", lines[1])
             p.run(search, b, 1, False, 1)
             self.arena.cache.clear()
             p.run(search, b, 1, True, 99)
