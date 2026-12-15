@@ -198,6 +198,10 @@ def run(search, folder, count, resume, seed, workers=1):
             raise ValueError("Папка занята. Для продолжения добавьте --resume")
         state = search.start(seed)
         storage.save_generation(folder, 0, state, settings["keep_states"])
+    if resume and len(state.get("islands", [])) == 8:
+        backup = folder / "pre_dragons" / "state.json"
+        if not backup.exists():
+            storage.save_json(backup, state)
     if resume and len(state.get("islands", [])) == 4:
         backup = folder / "pre_meta" / "state.json"
         if not backup.exists():

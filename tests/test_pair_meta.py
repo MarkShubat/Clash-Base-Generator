@@ -21,11 +21,18 @@ class MetaTest(unittest.TestCase):
                     recipe = dict(orders=[dict(card=c) for c in cards + spells])
                     self.assertFalse(p.army.problems(recipe, limits))
                     if kind == "hybrid" and not wave:
-                        self.assertEqual(cards, ["Rocket Balloon Squad"] * 16)
+                        self.assertEqual(cards, ["Rocket Balloon Squad"] * 16 + [m.MINIONS])
                         self.assertEqual(spells, [m.HASTE, m.GRAVE, m.GRAVE])
                         continue
                     self.assertEqual(p.army.spaces(recipe, limits)[0], 250)
                     role = ("golem", "sparky")[n % 2] if kind == "hybrid" else kind
+                    if kind == "dragons":
+                        if not wave or n % 4 >= 2:
+                            self.assertIn(cards.count("Super Dragon"), [2, 3])
+                            self.assertTrue(set(m.AIR) <= set(cards))
+                            self.assertEqual(spells, [m.FROST if wave else m.HASTE, m.GRAVE, m.GRAVE])
+                            continue
+                        role = ("golem", "sparky")[n % 4]
                     if role == "ground":
                         self.assertTrue({m.HOG, m.MINER} <= set(cards))
                         self.assertLessEqual(cards.count(m.PEKKA), 1)
@@ -47,13 +54,25 @@ class MetaTest(unittest.TestCase):
                             haste += m.HASTE in spells
         self.assertTrue(330 < haste < 390)
 
-    def test_four_to_eight(self):
+    def test_legacy_balloon_child(self):
+        wave = {"orders": [dict(card=m.BALLOON, at=10, x=1, y=2)] * 16}
+        full = p.pair_islands.fill_wave(random.Random(5), wave, p.army.load())
+        self.assertEqual(p.army.spaces(full, p.army.load()), (250, 0))
+        self.assertEqual(len(wave["orders"]), 16)
+
+    def test_four_to_nine(self):
+        self.check_resume(4, "pre_meta")
+
+    def test_eight_to_nine(self):
+        self.check_resume(8, "pre_dragons")
+
+    def check_resume(self, count, backup_name):
         arena = p.Arena(None, None, 4)
         arena.evaluate = lambda *args: ((0, 87, 10, -100), [[], []], 0)
         search = p.Search(arena, lambda b: p.base_genome.approx_zone(*p.layout.board_of(b)[:2]),
                           p.base_genome.load(), p.army.load())
         state, _ = search.step(search.start(4))
-        state["islands"] = state["islands"][:4]
+        state["islands"] = state["islands"][:count]
         for island in state["islands"]:
             island.pop("name")
             island["stall"] = 10
@@ -61,11 +80,11 @@ class MetaTest(unittest.TestCase):
             folder = Path(tmp)
             p.storage.save_json(folder/"state.json", state)
             p.run(search, folder, 1, True, 4)
-            backup = p.layout.read_json(folder/"pre_meta/state.json")
+            backup = p.layout.read_json(folder/backup_name/"state.json")
             saved = p.layout.read_json(folder/"state.json")
             self.assertEqual(backup, state)
             self.assertEqual(saved["bases"], state["bases"])
-            self.assertEqual(len(saved["islands"]), 8)
+            self.assertEqual(len(saved["islands"]), 9)
             for i, old in enumerate(state["islands"]):
                 self.assertEqual(saved["islands"][i]["pairs"], old["pairs"])
                 self.assertEqual(saved["islands"][i]["stall"], 11)

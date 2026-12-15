@@ -1,11 +1,30 @@
-"""Eight independent populations. Exchange waves, never compete for another island's slots."""
+"""Nine independent populations. Exchange waves, never compete for another island's slots."""
+import army
 import army_genome
 import pair_meta
 from pair_arena import digest
 
 SIZE = 4
 NAMES = ("elite", "random", "wide", "cross") + pair_meta.NAMES
-PATIENCE = (50, 75, 100, 125, 80, 90, 110, 120)
+PATIENCE = (50, 75, 100, 125, 80, 90, 110, 120, 105)
+
+
+def fill_wave(rng, recipe, limits):
+    """Fill new offspring without rewriting checkpoint parents or champions."""
+    left = limits["troop_spaces"] - army.spaces(recipe, limits)[0]
+    if left <= 0:
+        return recipe
+    orders = recipe["orders"].copy()
+    units = limits["units"]
+    anchors = [o for o in orders if o["card"] in units]
+    while left:
+        fit = [card for card, unit in units.items() if unit["spaces"] <= left]
+        if not fit or not anchors:
+            break
+        card = pair_meta.MINIONS if left == 10 and pair_meta.MINIONS in fit else rng.choice(fit)
+        orders.append({**rng.choice(anchors), "card": card})
+        left -= units[card]["spaces"]
+    return {**recipe, "orders": sorted(orders, key=lambda o: o["at"])}
 
 
 def identity(pair):
@@ -58,7 +77,7 @@ def evolve(search, state, rng, target, batch, train, age):
                             rng, pair[k], search.limits, search.cfg["army_mutation"],
                             params["time"] * scale, params["distance"] * scale,
                             min(1, params["share"] * scale), cells, bad[k])
-                children.append(child)
+                children.append([fill_wave(rng, r, search.limits) for r in child])
         generated += len(children)
         group = select(rows + batch(target, children, train))
         all_rows.extend(group)

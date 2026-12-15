@@ -3,10 +3,12 @@ import army
 import army_genome
 import layout
 
-NAMES = ("golem", "sparky", "ground", "hybrid")
+NAMES = ("golem", "sparky", "ground", "hybrid", "dragons")
 HASTE, FROST, GRAVE = "Endless Haste", "Frost", "Graveyard"
 GIANT, HOG, BARB, RAM = "Super Giant", "Hog Squad", "Super Barbarian", "Battle Ram"
 MINER, PEKKA = "Super Miner", "Super PEKKA"
+BALLOON, MINIONS = "Rocket Balloon Squad", "Minion Squad"
+AIR = [BALLOON, "Skeleton Barrel Squad", "InfernoDragon"]
 SUPPORT = [GIANT, HOG, BARB, RAM]
 
 
@@ -17,9 +19,17 @@ def roster(rng, kind, wave, slot, limits):
     alternate = (slot >> wave) & 1
     if kind == "hybrid":
         if wave == 0:
-            balloon = "Rocket Balloon Squad"
-            return [balloon] * (budget // cost[balloon]), [HASTE, GRAVE, GRAVE]
+            return [BALLOON] * 16 + [MINIONS], [HASTE, GRAVE, GRAVE]
         kind = ("golem", "sparky")[slot % 2]
+    if kind == "dragons":
+        if wave == 0 or slot >= 2:
+            # 2x40 + 10x15 + 2x10 or 3x40 + 8x15 + 10.
+            dragons = 2 + slot % 2
+            cards = ["Super Dragon"] * dragons + AIR + rng.choices(AIR, k=11 - 2 * dragons)
+            cards += [MINIONS] * (4 - dragons)
+            return cards, [FROST if wave else HASTE, GRAVE, GRAVE]
+        kind = ("golem", "sparky")[slot]
+        alternate = rng.randrange(2)
     if kind == "golem":
         cards = ["Mountain Golem"]
         if slot < 2:
@@ -63,6 +73,8 @@ def seed_pair(search, rng, target, cells, kind, slot):
         recipe = army_genome.deploy(rng, district, items, f"wave{wave+1}",
                                     search.cfg["random_attack"], cells, cards, spells)
         errors = army.problems(recipe, search.limits)
+        if army.spaces(recipe, search.limits)[0] != search.limits["troop_spaces"]:
+            errors.append("Incomplete meta army")
         if errors:
             raise ValueError((kind, errors))
         pair.append(recipe)
