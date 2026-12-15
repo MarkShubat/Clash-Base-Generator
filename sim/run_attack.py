@@ -70,11 +70,13 @@ def allow_fractions(native_trial):
     original = native_trial.compile_orders
 
     def compile_orders(request, library, database, size, margin, end):
-        orders = request["orders"]
-        whole = [{**o, "x": cell(o["x"]), "y": cell(o["y"])} for o in orders]
-        avatar, commands = original({**request, "orders": whole}, library, database, size, margin, end)
-        sent = [o for o in orders if o["at"] <= end]
-        for order, command in zip(sent, commands[len(request.get("carry", [])):], strict=True):
+        orders, carry = request["orders"], request.get("carry", [])
+        whole = [[{**o, "x": cell(o["x"]), "y": cell(o["y"])} for o in rows] for rows in (orders, carry)]
+        avatar, commands = original({**request, "orders": whole[0], "carry": whole[1]},
+                                    library, database, size, margin, end)
+        # перенесённые заклинания идут первыми командами
+        sent = [*carry, *(o for o in orders if o["at"] <= end)]
+        for order, command in zip(sent, commands, strict=True):
             command["c"].update({axis: round((order[axis] + margin + 0.5) * 512) for axis in ("x", "y")})
         return avatar, commands
 
@@ -126,6 +128,15 @@ def first_appearances(result):
             if unit[7] == 0 and name not in found:
                 found[name] = (frame[0], round(unit[2], 1), round(unit[3], 1))
     return found
+
+
+def alive_at_end(view):
+    """Живые атакующие в последнем кадре: отдельные тела (и призванные), не места в армии и не карты."""
+    alive = Counter(alias(view["actors"].get(u[1], str(u[1])))
+                    for u in view["frames"][-1][2] if u[7] == 0 and u[4] > 0)
+    if not alive:
+        return "0"
+    return f"{alive.total()} ({', '.join(f'{name} {count}' for name, count in alive.most_common())})"
 
 
 def deployment_observations(request, commands, library, end_tick):
@@ -233,10 +244,9 @@ def main():
                 json.dumps({"start": start, "final": final}), encoding="utf-8")
             refused = {i: view for view in views for i in view["rejected"]}
             rejected = [recipe["orders"][i]["card"] for i in sorted(refused)]
-            alive = sum(1 for u in final["frames"][-1][2] if u[7] == 0 and u[4] > 0)
             score = final["score"]
             print(f"{recipe['name']}: отклонено {rejected or 0} | {score['stars']}* {score['percent']}% "
-                  f"| живых в конце {alive}")
+                  f"| живых в конце {alive_at_end(final)}")
             for i in sorted(refused):
                 order = recipe["orders"][i]
                 print(f"  #{i + 1} {order['at'] / 20:g}с {order['card']} ({order['x']},{order['y']}): "
