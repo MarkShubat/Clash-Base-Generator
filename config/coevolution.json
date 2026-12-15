@@ -1,4 +1,5 @@
 {
+ "cycle": {"bases": 3, "pairs": 3, "warmup": 1, "attempts": 10, "radius": 4, "changes": 2, "time": 20, "distance": 2.0, "share": 0.15, "seed_from": 1284, "seeds": 2},
  "min_deploy_cells": 100,
  "random_base": {
   "attempts": 30,
@@ -37,7 +38,7 @@
   "keep_states": 3,
   "elite_bases": 5,
   "hall_attacks": 8,
-  "cache_entries": 200000,
+  "cache_entries": 2048,
   "folder_warn_mb": 200
  }
 }

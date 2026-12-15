@@ -58,7 +58,14 @@ def district_score(palette, items, remaining):
     return stars, percent
 
 
-def district_battle(serve, pool, library, cards):
+def survivor_hp(result, tick):
+    """Все живые атакующие, включая призванных. В native HP в сотых."""
+    sides = {row[0]: row[1] for row in dict(result["actorVisualFrames"])[tick]}
+    return sum(row[4] for row in dict(result["actorFrames"])[tick]
+               if row[4] > 0 and sides[row[0]] == 0) / 100
+
+
+def district_battle(serve, pool, library, cards, *, survivors=False):
     """battle(document, recipe, seed, state=None) -> итог атаки и состояние района после неё."""
     native = serve.native_trial
     catalogue = serve.village_editor.catalogue()[0]
@@ -77,6 +84,8 @@ def district_battle(serve, pool, library, cards):
                       calendar=dict(events=[]), timestamp=seed, end_tick=end, cmd=commands)
         native.resume_district(replay, request, placed, catalogue)  # убирает разрушенное из placed и базы
         deployments, ticks = attack.deployment_observations(request, commands, library, end)
+        if survivors:
+            ticks = sorted({*ticks, end})
         observations = dict(actor_ticks=ticks, actor_health=True, actor_visuals=True) if ticks else {}
         result = pool.run(replay, tuple(sorted({0, *ticks, end})), defenses=True, **observations)
         frames = {frame["tick"]: {placed[b["id"]][0]: b["hp"] for b in frame["buildings"] if b["id"] in placed}
@@ -92,6 +101,7 @@ def district_battle(serve, pool, library, cards):
             stars, percent = result["stars"], result["destruction"]
         return dict(
             stars=stars, percent=percent,
+            **({"survivor_hp": survivor_hp(result, end)} if survivors else {}),
             formula=district_score(palette, items, remaining),
             rejected=attack.rejected_deployments(result, deployments, actors),
             remaining=remaining, unrestored=unrestored,
