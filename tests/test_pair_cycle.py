@@ -33,6 +33,20 @@ class PairTest(unittest.TestCase):
         self.assertEqual(self.arena.battles, 4)
         self.assertEqual(self.calls[-1], dict(remaining=[50], carry=["spell"]))
 
+    def test_parallel_cache(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        barrier = Barrier(4)
+        def battle(base, recipe, seed, state=None):
+            if state:
+                barrier.wait(timeout=3)
+            return self.arena._battle(base, recipe, seed, state)
+        arena = p.Arena(battle, lambda r: [], 4)
+        with ThreadPoolExecutor(4) as pool:
+            rows = list(pool.map(lambda n: arena.trial({}, [{}, {"n": n}], 1), range(4)))
+        self.assertEqual(arena.battles, 5)
+        self.assertEqual(len(rows), 4)
+
     def test_resume(self):
         def cells(base):
             return p.base_genome.approx_zone(*p.layout.board_of(base)[:2])
@@ -47,7 +61,7 @@ class PairTest(unittest.TestCase):
             self.assertIn("leader_changed=0", lines[1])
             p.run(search, b, 1, False, 1)
             self.arena.cache.clear()
-            p.run(search, b, 1, True, 99)
+            p.run(search, b, 1, True, 99, workers=4)
             self.assertEqual((a/"state.json").read_bytes(), (b/"state.json").read_bytes())
             self.assertEqual(json.loads((a/"state.json").read_text())["generation"], 2)
             self.assertLessEqual(len(self.arena.cache), 4)

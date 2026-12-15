@@ -1,4 +1,6 @@
 """Оценка двух атак. Кэш живёт только в рамках одного запуска."""
+from concurrent.futures import Future
+from threading import Lock
 from hashlib import sha256
 from statistics import mean
 
@@ -19,22 +21,47 @@ class Arena:
         self.carry = carry
         self.limit = limit
         self.cache = {}
+        self.pending = {}
+        self.lock = Lock()
+        self.counter_lock = Lock()
 
     def battle(self, *args):
         result = self._battle(*args)
-        self.battles += 1
-        if self.progress:
-            self.progress(self.battles)
+        with self.counter_lock:
+            self.battles += 1
+            if self.progress:
+                self.progress(self.battles)
         return result
+
+    def first_attack(self, base, first, seed):
+        key = digest(base), digest(first), seed
+        with self.lock:
+            if key in self.cache:
+                return self.cache[key]
+            pending = self.pending.get(key)
+            if pending is None:
+                future = self.pending[key] = Future()
+        if pending is not None:
+            return pending.result()
+        try:
+            result = self.battle(base, first, seed)
+            with self.lock:
+                self.cache[key] = result
+                storage.trim(self.cache, self.limit)
+            future.set_result(result)
+            return result
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
+        finally:
+            with self.lock:
+                del self.pending[key]
 
     def trial(self, base, pair, seed):
         first, second = pair
-        key = digest(base), digest(first), seed
-        if key not in self.cache:
-            self.cache[key] = self.battle(base, first, seed)
-            storage.trim(self.cache, self.limit)
+        initial = self.first_attack(base, first, seed)
         a, b = district.two_attacks(self.battle, base, first, second, seed,
-                                    self.carry(first), self.cache[key])
+                                    self.carry(first), initial)
         errors = district.problems(a, b)
         if errors:
             raise ValueError(errors)

@@ -1,5 +1,6 @@
 """Golem Quarry. Без аргументов выполняется только проверка C4."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 import random
 import sys
@@ -62,7 +63,11 @@ class Search:
         pairs = [self.baseline] + [self.random_pair(rng, bases[0]) for _ in range(params["pairs"] - 1)]
         return dict(generation=0, bases=bases, hall=pairs, seed=seed, config=self.cfg, limits=self.limits)
 
-    def step(self, state):
+    def step(self, state, workers=1):
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return self._step(state, pool)
+
+    def _step(self, state, pool):
         params = self.cfg["cycle"]
         gen = state["generation"] + 1
         rng = random.Random(f"{state['seed']}/{gen}")
@@ -78,28 +83,35 @@ class Search:
         attacks = set()
         evaluated = {}
 
-        def evaluate(base, pair, cells):
-            fixed = [drops.snap(r, cells, self.limits["spells"]) for r in pair]
-            # Набор seeds одинаков в пределах поколения.
-            key = digest(base), digest(fixed)
-            if key not in evaluated:
-                evaluated[key] = self.arena.evaluate(base, fixed, seeds)
-            return (*evaluated[key], fixed)
+        def batch(base, pairs, cells):
+            # Submit each distinct evaluation once. Consume in input order for ties.
+            jobs = []
+            base_key = digest(base)
+            for pair in pairs:
+                fixed = [drops.snap(r, cells, self.limits["spells"]) for r in pair]
+                key = base_key, digest(fixed)
+                if key not in evaluated:
+                    evaluated[key] = pool.submit(self.arena.evaluate, base, fixed, seeds)
+                jobs.append((evaluated[key], fixed))
+            return [(*job.result(), fixed) for job, fixed in jobs]
 
         target = bases[0]
         cells = self.cells(target)
         if gen > params["warmup"]:
             ranked = []
-            for pair in hall:
-                score, bad, _, _ = evaluate(target, pair, cells)
-                ranked.append((score, pair))
+            parents_rows = batch(target, hall, cells)
+            children = []
+            for pair, (_, bad, _, _) in zip(hall, parents_rows):
                 child = pair.copy()
                 i = rng.randrange(2)
                 child[i] = army_genome.mutate(rng, pair[i], self.limits, self.cfg["army_mutation"],
                                                params["time"], params["distance"], params["share"], cells, bad[i])
                 if digest(child) != digest(pair):
                     attacks.add(digest(child))
-                ranked.append((evaluate(target, child, cells)[0], child))
+                children.append(child)
+            child_rows = batch(target, children, cells)
+            for pair, parent_row, child, child_row in zip(hall, parents_rows, children, child_rows):
+                ranked.extend([(parent_row[0], pair), (child_row[0], child)])
             ranked.sort(key=lambda x: x[0], reverse=True)
             unique = {digest([r["orders"] for r in pair]): pair for _, pair in ranked}
             hall = list(unique.values())[:self.cfg["storage"]["hall_attacks"]]
@@ -107,7 +119,7 @@ class Search:
         results = []
         for base in bases:
             cells = self.cells(base)
-            rows = [evaluate(base, pair, cells) for pair in hall]
+            rows = batch(base, hall, cells)
             worst = max(range(len(hall)), key=lambda i: rows[i][0])
             score = rows[worst][0]
             results.append((score[1:], dict(base=base, pair=rows[worst][3], score=score,
@@ -120,7 +132,7 @@ class Search:
         return dict(state, generation=gen, bases=winners, hall=hall), results
 
 
-def run(search, folder, count, resume, seed):
+def run(search, folder, count, resume, seed, workers=1):
     settings = search.cfg["storage"]
     path = folder / "state.json"
     if resume:
@@ -145,7 +157,7 @@ def run(search, folder, count, resume, seed):
         if live:
             search.arena.progress = progress
         try:
-            state, results = search.step(state)
+            state, results = search.step(state, workers)
         finally:
             if live:
                 search.arena.progress = None
@@ -153,7 +165,10 @@ def run(search, folder, count, resume, seed):
         gen = state["generation"]
         best = results[0][1]
         line = f"{gen} score={best['score']} 100%={best['full']:.1%}"
-        line += (f" battles={search.arena.battles-before} elapsed={monotonic()-start:.1f}s "
+        elapsed = monotonic() - start
+        battles = search.arena.battles - before
+        line += (f" battles={battles} elapsed={elapsed:.1f}s "
+                 f"battles/s={battles/max(elapsed, 1e-9):.2f} workers={workers} "
                  f"{search.stats}")
         storage.keep_best(folder, results, settings["elite_bases"])
         storage.save_generation(folder, gen, state, settings["keep_states"])
@@ -170,7 +185,10 @@ def main():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--run", default="gq")
+    parser.add_argument("--workers", type=int, default=1, help="Число параллельных исполнителей движка")
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers должен быть положительным")
     if not args.run.isidentifier() or args.generations < 0 or (args.resume and not args.generations):
         parser.error("Нужно простое имя прогона, для --resume задайте число поколений")
     engine = Path(os.environ["ENGINE"])
@@ -192,13 +210,13 @@ def main():
 
     command = serve.linux_worker_command(archive=Path(os.environ["CLASH_TRIAL_RUNTIME"]),
                                          bundle=serve.PREPARED_BUNDLE)
-    with serve.ReplayPool(1, worker_command=command) as pool:
+    with serve.ReplayPool(args.workers, worker_command=command) as pool:
         battle = district.district_battle(serve, pool, library, cards, survivors=True)
         arena = Arena(battle, lambda r: district.carried_spells(r, cards, library),
                       cfg["storage"]["cache_entries"])
         search = Search(arena, cells, cfg, limits)
         if args.generations:
-            run(search, ROOT / "data/interim/pairs" / args.run, args.generations, args.resume, args.seed)
+            run(search, ROOT / "data/interim/pairs" / args.run, args.generations, args.resume, args.seed, args.workers)
         else:
             search.check()
 
