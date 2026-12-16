@@ -84,8 +84,10 @@ def choose(cfg, stats, index):
 
 
 def passed(p, cfg):
-    if p["rejected"]:
-        return False
+    return not p["rejected"] and meets_target(p, cfg)
+
+
+def meets_target(p, cfg):
     if cfg["objective"] == "tournament":
         return p["two"] == 0
     return p["clear"] < 2/3 and p["damage"] <= cfg["target"]
@@ -234,7 +236,13 @@ def step(search, state, rng, batch):
         if not held:
             failed = [*failed, identity]
     event = "held" if held else "stalled" if stall >= cfg["patience"] else "-"
-    if cfg["mode"] == "adaptive" and passed(stats[focus], cfg) and not held:
+    rejected = [name for name, row in stats.items() if row["rejected"]]
+    # A fixed reference cannot adapt to this layout. Hand control back without
+    # certifying the defense or learning protection from an incomplete panel.
+    if (cfg["mode"] == "adaptive" and rejected == ["baseline"] and key[0] == 0
+            and all(meets_target(row, cfg) for row in stats.values())):
+        event = "baseline_rejected"
+    elif cfg["mode"] == "adaptive" and passed(stats[focus], cfg) and not held:
         remaining = {k: p for k, p in stats.items() if not passed(p, cfg)}
         if remaining:
             if key[0] == 0:
@@ -244,7 +252,7 @@ def step(search, state, rng, batch):
     if failed:
         state["defense_stage"]["failed"] = failed
     if event != "-":
-        if key[0] == 0 and identity not in failed:
+        if event != "baseline_rejected" and key[0] == 0 and identity not in failed:
             state["protection"] = remember(stats, memory, cfg)
         if cfg["mode"] == "sequential":
             state["sequence_index"] = index + 1
@@ -254,6 +262,7 @@ def step(search, state, rng, batch):
     details = (f" focus={focus} worst_damage={max(p['damage'] for p in stats.values()):.2f}"
                f" worst_two={max(p['two'] for p in stats.values()):.3f} regression={key[0]}"
                f" defense_seed={TRAIN.start} validation_seed={best.get('validation_start', '-')}")
+    details += f" rejected_groups={','.join(rejected) or '-'}"
     if split:
         origin = next(i for i, record in enumerate(records) if record is best)
         slot = origin if origin < len(parents) else children.index(origin)
@@ -283,7 +292,7 @@ def save(folder, state, best, event):
             if name not in archive or list(score) < archive[name]:
                 archive[name] = list(score)
                 storage.save_json(out / f"best_{name}.json", best)
-    if event in ("stalled", "held"):
+    if event in ("stalled", "held", "baseline_rejected"):
         storage.save_json(out / f"last_{event}.json", best)
 
 

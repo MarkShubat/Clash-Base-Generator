@@ -221,3 +221,36 @@ def test_explorer_can_cross_a_valley_but_cannot_displace_leader():
     assert keep(3, 1, 2) == ["leader", "meta", "explore"]
     assert keep(3, 12, 2) == ["leader", "meta", "worse"]
     assert keep(4, 24, 2) == ["leader", "worse", "explore"]
+
+
+@pytest.mark.parametrize("damage,other,expected", [
+    (61, None, "baseline_rejected"), (88, None, "-"), (61, "champion:1", "-")])
+def test_baseline_rejection_handoff(monkeypatch, tmp_path, damage, other, expected):
+    s, state = setup(damage, islands=True)
+    state["defense_stage"] = {"focus": "baseline", "stall": 5}
+    original = d.evaluate
+
+    def evaluate(*args):
+        record = original(*args)
+        record["profile"]["baseline"].update(rejected=1, damage=48)
+        if other:
+            record["profile"][other]["rejected"] = 1
+        return record
+
+    monkeypatch.setattr(d, "evaluate", evaluate)
+    after, results = s.step(state, 2)
+    assert s.event == expected
+    assert "rejected_groups=baseline" in s.stats
+    assert "validation_start" not in results[0][1]
+    assert not after.get("protection")
+    if expected == "-":
+        assert after["phase"] == "DEFENSE"
+        return
+    assert after["phase"] == "ATTACK" and after["cycle"] == 2
+    assert after["bases"][0] == results[0][1]["base"]
+    assert "defense_stage" not in after
+    d.save(tmp_path, after, results[0][1], expected)
+    assert (tmp_path/"defense/last_baseline_rejected.json").exists()
+    assert not (tmp_path/"defense/last_held.json").exists()
+    assert not after["defense_records"]
+    s.step(after, 2)
