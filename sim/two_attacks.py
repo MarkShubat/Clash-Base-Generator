@@ -65,7 +65,20 @@ def survivor_hp(result, tick):
                if row[4] > 0 and sides[row[0]] == 0) / 100
 
 
-def district_battle(serve, pool, library, cards, *, survivors=False):
+def deployment_history(items, palette, frames, before, checkpoints):
+    """Visible destruction immediately before troop commands, encoded as bit sets."""
+    visible = {i for i, item in enumerate(items)
+               if palette[item["key"]]["group"] != "trap" and not palette[item["key"]].get("hidden")}
+    initial = sum(1 << i for i in visible if before is not None and before[i] <= 0)
+    alive = [i for i in visible if frames[0].get(i, 0) > 0]
+    history = {0: initial}
+    for at, tick in checkpoints.items():
+        if tick in frames:
+            history[at] = initial | sum(1 << i for i in alive if frames[tick].get(i, 0) <= 0)
+    return history
+
+
+def district_battle(serve, pool, library, cards, *, survivors=False, trace=False):
     """battle(document, recipe, seed, state=None) -> итог атаки и состояние района после неё."""
     native = serve.native_trial
     catalogue = serve.village_editor.catalogue()[0]
@@ -87,7 +100,13 @@ def district_battle(serve, pool, library, cards, *, survivors=False):
         if survivors:
             ticks = sorted({*ticks, end})
         observations = dict(actor_ticks=ticks, actor_health=True, actor_visuals=True) if ticks else {}
-        result = pool.run(replay, tuple(sorted({0, *ticks, end})), defenses=True, **observations)
+        # Only building snapshots. Do not request additional actor observations.
+        checkpoints = {}
+        if trace:
+            checkpoints = {recipe["orders"][i]["at"]: when - 1 for i, when, _ in deployments
+                           if when > 1 and recipe["orders"][i]["at"] > 0}
+        samples = tuple(sorted({0, *ticks, *checkpoints.values(), end}))
+        result = pool.run(replay, samples, defenses=True, **observations)
         frames = {frame["tick"]: {placed[b["id"]][0]: b["hp"] for b in frame["buildings"] if b["id"] in placed}
                   for frame in result["frames"]}
         unrestored = []
@@ -101,6 +120,8 @@ def district_battle(serve, pool, library, cards, *, survivors=False):
             stars, percent = result["stars"], result["destruction"]
         return dict(
             stars=stars, percent=percent,
+            **({"zones": deployment_history(items, palette, frames, state and state["remaining"], checkpoints)}
+               if trace else {}),
             **({"survivor_hp": survivor_hp(result, end)} if survivors else {}),
             formula=district_score(palette, items, remaining),
             rejected=attack.rejected_deployments(result, deployments, actors),

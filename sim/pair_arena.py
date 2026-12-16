@@ -23,6 +23,7 @@ class Arena:
         self.cache = {}
         self.pending = {}
         self.results = {}
+        self.histories = {}
         self.result_limit = 0
         self.hits = self.misses = 0
         self.lock = Lock()
@@ -72,7 +73,12 @@ class Arena:
         if errors:
             raise ValueError(errors)
         hp = a["survivor_hp"] + (b["survivor_hp"] if a["percent"] < 100 else 0)
-        return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"], b.get("stars")
+        zones = (a.get("zones"), b.get("zones") if a["percent"] < 100 else None)
+        return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"], b.get("stars"), zones
+
+    def training_histories(self, base, pair, seeds):
+        with self.lock:
+            return self.histories.get((digest([base, pair]), tuple(seeds)), ())
 
     def cached_trial(self, key, base, pair, seed):
         # Only compact results here. Training and verification use disjoint seeds.
@@ -88,11 +94,18 @@ class Arena:
         return row
 
     def evaluate(self, base, pair, seeds, stars=False):
+        seeds = tuple(seeds)
+        key = digest([base, pair])
         if self.result_limit:
-            key = digest([base, pair])
             rows = [self.cached_trial((key, s), base, pair, s) for s in seeds]
         else:
             rows = [self._trial(base, pair, seed) for seed in seeds]
+        if rows and rows[0][5][0] is not None:
+            # Also retain the latest parent panel when pair result caching is off.
+            with self.lock:
+                self.histories.pop((key, seeds), None)
+                self.histories[key, seeds] = tuple(r[5] for r in rows)
+                storage.trim(self.histories, 256)
         outcomes = [r[4] for r in rows]
         rows = [r[:4] for r in rows]
         rejected = [sorted({i for _, _, bad, _ in rows for i in bad[j]}) for j in (0, 1)]

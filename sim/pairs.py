@@ -460,7 +460,7 @@ def main():
                 profile(pool, make_battle, attack, workers, args.profile)
         return
     with serve.ReplayPool(args.workers, worker_command=command) as pool:
-        battle = district.district_battle(serve, pool, library, cards, survivors=True)
+        battle = district.district_battle(serve, pool, library, cards, survivors=True, trace=bool(args.generations))
         arena = Arena(battle, lambda r: district.carried_spells(r, cards, library),
                       cfg["storage"]["cache_entries"])
         search = Search(arena, cells, cfg, limits)

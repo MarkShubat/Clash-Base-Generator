@@ -84,6 +84,34 @@ def advance(rng, recipe, costs, available):
     return dict(recipe, orders=orders)
 
 
+def reinforce(rng, recipe, costs, histories, reachable):
+    """Keep the prefix intact. Move one card or a group at the same or a later tick."""
+    if not histories or not all(histories):
+        return None
+    orders = recipe["orders"].copy()
+    units = drops.units(recipe, costs)
+    times = sorted({orders[i]["at"] for i in units if orders[i]["at"] > 0})
+    rng.shuffle(times)
+    for at in times:
+        if any(at not in h or h[at] == h[0] for h in histories):
+            continue
+        # A cell must have opened within this attack on every training seed.
+        opened = [reachable(h[at]) - reachable(h[0]) for h in histories]
+        cells = set.intersection(*opened)
+        if not cells:
+            continue
+        first = rng.choice([i for i in units if orders[i]["at"] == at])
+        others = [i for i in units if i != first and orders[i]["at"] >= at]
+        group = [first]
+        if others and rng.random() < .5:
+            group += rng.sample(others, rng.randint(1, len(others)))
+        x, y = rng.choice(sorted(cells))
+        for i in group:
+            orders[i] = dict(orders[i], x=x, y=y, late=True)
+        return dict(recipe, orders=orders)
+    return None
+
+
 def opening_archive(rows):
     """Compare first waves by results with distinct follow-ups on one train panel."""
     groups = defaultdict(dict)
@@ -111,6 +139,13 @@ class Policy:
         self.operations = Counter()
         self.wins = Counter()
         self.zone_trials = 0
+        self.zones = {0: cells}
+
+    def reachable(self, mask):
+        if mask not in self.zones:
+            dead = frozenset(i for i in range(mask.bit_length()) if mask & (1 << i))
+            self.zones[mask] = self.search.after_cells(self.target, dead)
+        return self.zones[mask]
 
     def fresh(self, pair, chaos):
         return [spells.edit(self.rng, r, self.limits, self.goals, "init", chaos=chaos) for r in pair]
@@ -163,10 +198,22 @@ class Policy:
                 child = refine(rng, island["steady"])
             else:
                 choices = ["first", "second", "both", "redeploy"]
+                if getattr(self.search, "after_cells", None) and hasattr(self.search.arena, "training_histories"):
+                    choices += ["reinforce1", "reinforce2"]
                 if leaders[0][2] or leaders[0][0][1] >= 95:
                     choices += ["local", "local", "second"]
                 op = pick(rng, history, choices)
-                if op == "redeploy":
+                moved = None
+                if op in ("reinforce1", "reinforce2"):
+                    wave = 0 if op == "reinforce1" else 1
+                    traces = self.search.arena.training_histories(self.target, pair, self.train)
+                    moved = reinforce(rng, pair[wave], self.costs, [t[wave] for t in traces], self.reachable)
+                    if moved is None:
+                        op = "redeploy"
+                if moved is not None:
+                    child = pair.copy()
+                    child[wave] = moved
+                elif op == "redeploy":
                     child = pair.copy()
                     child[wave] = army_genome.redeploy(rng, pair[wave], self.limits, self.cells)
                 elif op == "local":
