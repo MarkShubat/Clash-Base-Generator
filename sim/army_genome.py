@@ -4,7 +4,6 @@ import army
 import base_genome
 import coevo
 import drops
-import layout
 from run_attack import LAST
 
 
@@ -74,10 +73,11 @@ def redeploy(rng, recipe, limits, zone):
 
 def deploy(rng, district, items, name, settings, zone, cards, spells, limits):
     orders = troop_plan(rng, cards, zone, limits)
-    targets = [item for item in items if item["key"] != "Wall" and item["key"] not in layout.MODES]
+    catalog = base_genome.catalog()
+    targets = [item for item in items if item["key"] != "Wall" and catalog[item["key"]]["kind"] != "trap"]
     for card in spells:
         target = rng.choice(targets)
-        width, height = base_genome.catalog()[target["key"]]["width"], base_genome.catalog()[target["key"]]["height"]
+        width, height = catalog[target["key"]]["width"], catalog[target["key"]]["height"]
         orders.append({"card": card, "x": target["x"] + (width - 1) / 2, "y": target["y"] + (height - 1) / 2,
                        "at": rng.randint(settings["spell_first"], settings["spell_last"])})
     return {"name": name, "district": district, "orders": sorted(orders, key=lambda o: o["at"])}
