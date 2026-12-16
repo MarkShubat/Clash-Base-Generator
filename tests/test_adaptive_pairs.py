@@ -173,6 +173,16 @@ class AdaptiveTest(unittest.TestCase):
             doc.pop("verify_seed")
             doc.pop("champions")
             path.write_text(json.dumps(doc))
+            log = folder / "metrics.log"
+            with log.open("a") as stream:
+                for n in range(2, 2103):
+                    print(f"{n} score=(0, 90)", file=stream)
+            p.storage.record_metrics(folder, "2103 score=(0, 92)")
+            p.storage.record_metrics(folder, "2103 score=(0, 93)")
+            lines = log.read_text().splitlines()
+            self.assertEqual(len(lines), 1000)
+            self.assertTrue(lines[0].startswith("1104 "))
+            self.assertEqual(lines[-1], "2103 score=(0, 93)")
             audit(s.arena, folder, [1], 4, 700000, "test")
             report = p.layout.read_json(next((folder/"audit").glob("*.json")))
             self.assertEqual(report["summary"]["clears"], 100)

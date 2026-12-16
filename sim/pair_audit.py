@@ -40,6 +40,9 @@ def audit(arena, folder, generations, workers, start, engine):
             for line in log.read_text().splitlines():
                 if line.startswith(f"{gen} ") and "event=confirmed " in line:
                     verify = int(line.split("verify_seed=")[1].split()[0])
+        index = folder / "legacy_verify_seeds.json"
+        if verify is None and index.is_file():
+            verify = layout.read_json(index).get(str(gen))
         if verify is None or start <= verify + 2:
             raise ValueError("Неизвестна исходная панель или пересечение seed")
         pairs = {digest(p): p for p in [doc["pair"], *doc.get("champions", [])]}

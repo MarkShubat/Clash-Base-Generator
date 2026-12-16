@@ -298,9 +298,12 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
                               dict(best, generation=gen, stats=search.stats, peak=state["peak"]))
         storage.keep_best(folder, results, settings["elite_bases"])
         storage.save_generation(folder, gen, state, settings["keep_states"])
-        with (folder / "metrics.log").open("a") as stream:
-            print(line, file=stream)
-        print(line, flush=True)
+        storage.record_metrics(folder, line)
+        fields = dict(field.split("=", 1) for field in search.stats.split() if "=" in field)
+        event = "" if search.event == "-" else " " + search.event
+        print(f"{gen} C{fields['cycle']} {fields['phase']} {fields['phase_generation']} "
+              f"{best['score'][1]:.1f}% V={fields['verify_clears']} {elapsed:.1f}s{event}",
+              flush=True)
         if storage.folder_mb(folder) > settings["folder_warn_mb"]:
             print("ВНИМАНИЕ: превышен размер папки прогона")
 
