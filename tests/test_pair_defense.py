@@ -155,3 +155,69 @@ def test_switch_to_tournament_keeps_parents():
     d.configure(one, dict(objective="tournament"))
     assert [i["pairs"] for i in one["islands"]] == parents
     assert s.step(one, 2)[0]["phase"] == "DEFENSE"
+
+
+def test_compact_quarry_preserves_inventory_and_front():
+    from collections import Counter
+    s, state = setup()
+    base = state["bases"][0]
+    def inventory(doc):
+        return Counter((o["key"], o["level"], o.get("mode")) for o in p.layout.board_of(doc)[1])
+    for seed in range(5):
+        child = d.defense_islands.compact(random.Random(seed), base, s.cfg)
+        assert child and not p.layout.validate(child)
+        assert inventory(child) == inventory(base)
+        assert len(s.cells(child)) >= s.cfg["min_deploy_cells"]
+        items = p.layout.board_of(child)[1]
+        def mean_x(key):
+            xs = [o["x"] for o in items if o["key"] == key]
+            return sum(xs)/len(xs)
+        assert mean_x("Cannon") < mean_x("Wall") < mean_x("Small Hut")
+
+
+def test_defense_lineages_resume_and_reset():
+    s, state = setup(96, islands=True)
+    first, _ = s.step(state, 2)
+    assert first["defense_island_age"] == 1
+    assert first["bases"][0] == state["bases"][0]
+    assert first["bases"][1] != state["bases"][1]
+    assert first["bases"][2] != state["bases"][2]
+    assert "winner_island=elite" in s.stats and "new_bases=3" in s.stats
+    restored = json.loads(json.dumps(first))
+    direct, _ = s.step(first, 2)
+    resumed, _ = search(fixed(96, 2)).step(restored, 2)
+    assert resumed["bases"] == direct["bases"]
+    assert resumed["defense_island_age"] == 2
+    assert resumed["bases"][1] == first["bases"][1]
+    d.configure(resumed, {"islands": False})
+    assert "defense_island_age" not in resumed
+
+
+def test_island_leader_resists_new_clear(monkeypatch):
+    s, state = setup(91, islands=True)
+    state["defense_stage"] = {"focus": "hall"}
+    original = d.evaluate
+    def evaluate(base, groups, batch, seeds, tournament):
+        record = original(base, groups, batch, seeds, tournament)
+        if base != state["bases"][0]:
+            record["profile"]["hall"].update(damage=89)
+            record["profile"]["champion:1"].update(damage=100, clear=1)
+        return record
+    monkeypatch.setattr(d, "evaluate", evaluate)
+    after, _ = s.step(state, 2)
+    assert after["bases"][0] == state["bases"][0]
+
+
+def test_explorer_can_cross_a_valley_but_cannot_displace_leader():
+    def entry(name, damage, rejected=0):
+        return dict(base=name, profile={"hall": dict(damage=damage, rejected=rejected)})
+    rows = [entry("leader", 80), entry("meta", 85), entry("explore", 90),
+            entry("worse", 95), entry("invalid", 99, 1)]
+    def keep(child, age, seed):
+        return d.defense_islands.survivors(
+            rows, [None, 3, child], rows[0], age, random.Random(seed),
+            lambda r: r["profile"]["hall"]["damage"])
+    assert keep(3, 1, 1) == ["leader", "meta", "worse"]
+    assert keep(3, 1, 2) == ["leader", "meta", "explore"]
+    assert keep(3, 12, 2) == ["leader", "meta", "worse"]
+    assert keep(4, 24, 2) == ["leader", "worse", "explore"]

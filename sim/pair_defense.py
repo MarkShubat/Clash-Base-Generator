@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import random
 
 import base_genome
+import defense_islands
 import drops
 import layout
 import pair_meta
@@ -29,6 +30,8 @@ def configure(state, overrides):
                 and 1 <= int(number) <= len(state.get("champions", []))):
             raise ValueError(f"Неизвестная стратегия или номер чемпиона {name}")
     if cfg != old:
+        if cfg["islands"] != old.get("islands") or cfg["mode"] != old.get("mode"):
+            state.pop("defense_island_age", None)
         state.pop("defense_stage", None)
         if cfg["sequence"] != old.get("sequence"):
             state["sequence_index"] = 0
@@ -164,21 +167,29 @@ def step(search, state, rng, batch):
     params = search.cfg["cycle"]
     bases = parents.copy()
     attempts = []
-    for i, base in enumerate(parents):
-        child, op = mutate(search, state, base, rng)
+    split = cfg["islands"] and cfg["mode"] == "adaptive" and len(parents) >= 3
+    age = state.get("defense_island_age", 0)
+    def local(base):
+        return mutate(search, state, base, rng)
+    proposals = (defense_islands.propose(search, parents, rng, age, local) if split
+                 else map(local, parents))
+    children = []
+    for i, (child, op) in enumerate(proposals):
         valid = child and len(search.cells(child)) >= search.cfg["min_deploy_cells"]
+        children.append(len(bases) if valid else None)
         if op:
             attempts.append((op, i, len(bases) if valid else None))
         if valid:
             bases.append(child)
-    if cfg["islands"] and len(parents) > 1:
+    if cfg["islands"] and not split and len(parents) > 1:
         child = base_genome.crossover(rng, parents[0], rng.choice(parents[1:]), search.cfg)
         if child and len(search.cells(child)) >= search.cfg["min_deploy_cells"]:
             bases.append(child)
     records = [evaluate(b, groups, batch, TRAIN, tournament) for b in bases]
     index = state.get("sequence_index", 0)
     focus = stage.get("focus") or choose(cfg, records[0]["profile"], index)
-    results = [(selection(r, focus, memory, cfg), r) for r in records]
+    priority = "all" if split else focus
+    results = [(selection(r, priority, memory, cfg), r) for r in records]
     if attempts:
         history = {k: [a*.95, b*.95] for k, (a, b) in state.get("defense_operators", {}).items()}
         for op, parent, child in attempts:
@@ -188,20 +199,25 @@ def step(search, state, rng, batch):
     results.sort(key=lambda item: item[0])
     key, best = results[0]
     stats = best["profile"]
-    # Keep a protected leader, an unrestricted explorer and optionally a rotating specialist.
-    survivors = [best]
-    remaining = [r for _, r in results[1:]]
-    if cfg["islands"] and remaining and params["bases"] >= 3:
-        name = pair_meta.NAMES[state["generation"] % len(pair_meta.NAMES)]
-        specialist = min(remaining, key=lambda r: selection(r, name, {}, cfg))
-        survivors.append(specialist)
-        remaining.remove(specialist)
-    if remaining and params["bases"] > 1:
-        explorer = min(remaining, key=lambda r: selection(r, focus, {}, cfg))
-        survivors.append(explorer)
-        remaining.remove(explorer)
-    state["bases"] = [r["base"] for r in (survivors + remaining)[:params["bases"]]]
-    previous = tuple(stage["best"]) if "best" in stage else selection(records[0], focus, memory, cfg)
+    if split:
+        state["bases"] = defense_islands.survivors(
+            records, children, best, age, rng, lambda r: selection(r, "all", {}, cfg))
+        state["defense_island_age"] = age + 1
+    else:
+        # Keep a protected leader, an unrestricted explorer and optionally a rotating specialist.
+        survivors = [best]
+        remaining = [r for _, r in results[1:]]
+        if cfg["islands"] and remaining and params["bases"] >= 3:
+            name = pair_meta.NAMES[state["generation"] % len(pair_meta.NAMES)]
+            specialist = min(remaining, key=lambda r: selection(r, name, {}, cfg))
+            survivors.append(specialist)
+            remaining.remove(specialist)
+        if remaining and params["bases"] > 1:
+            explorer = min(remaining, key=lambda r: selection(r, focus, {}, cfg))
+            survivors.append(explorer)
+            remaining.remove(explorer)
+        state["bases"] = [r["base"] for r in (survivors + remaining)[:params["bases"]]]
+    previous = tuple(stage["best"]) if "best" in stage else selection(records[0], priority, memory, cfg)
     stall = stage.get("stall", 0) + 1 if key >= previous else 0
     state["defense_stage"] = dict(focus=focus, best=list(key), stall=stall)
     best.update(focus=focus, objective=cfg["objective"], generation=state["generation"])
@@ -238,6 +254,14 @@ def step(search, state, rng, batch):
     details = (f" focus={focus} worst_damage={max(p['damage'] for p in stats.values()):.2f}"
                f" worst_two={max(p['two'] for p in stats.values()):.3f} regression={key[0]}"
                f" defense_seed={TRAIN.start} validation_seed={best.get('validation_start', '-')}")
+    if split:
+        origin = next(i for i, record in enumerate(records) if record is best)
+        slot = origin if origin < len(parents) else children.index(origin)
+        details += f" defense_island_age={age+1} winner_island={('elite', 'meta', 'explore')[min(slot, 2)]}"
+        for i, name in enumerate(("meta", "explore"), 1):
+            idx = children[i]
+            damage = max(p["damage"] for p in records[idx]["profile"].values()) if idx is not None else "-"
+            details += f" {name}_trial={damage}"
     return results, event, stall, len(bases)-len(parents), details
 
 
