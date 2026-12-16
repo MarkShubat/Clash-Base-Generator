@@ -3,7 +3,7 @@ import base_genome as genome
 import layout
 
 
-def compact(rng, base, cfg):
+def quarry_seed(rng, base, cfg):
     district, source, _ = layout.board_of(base)
     if district != "GolemQuarryDistrict":
         return genome.random_base(rng, base, cfg)
@@ -15,23 +15,44 @@ def compact(rng, base, cfg):
     houses = {"Slanted House", "Small Hut", "Wooden House"}
     walls = [i for i, obj in enumerate(items) if obj["key"] == "Wall"]
     front = [i for i, obj in enumerate(items) if obj["key"] in houses]
-    core = [i for i in range(len(items)) if i not in walls and i not in front]
+    traps = [i for i, obj in enumerate(items) if obj["key"] in layout.MODES
+             or obj["key"] == "Zap Trap"]
+    core = [i for i in range(len(items)) if i not in walls + front + traps]
     rng.shuffle(core)
     axis = rng.randrange(12, 38)
     cells = [(x, y) for y, row in enumerate(grid.cells)
              for x, cell in enumerate(row) if cell == "grass"]
-    cells.sort(key=lambda xy: xy[0] + .35 * abs(xy[1]-axis) + rng.random()*4)
-    for group in (core, walls, front):
-        if group is walls:
-            # Prefer contiguous strips across the approach.
-            cells.sort(key=lambda xy: (abs(xy[0]-18), xy[1]))
-        elif group is front:
-            cells.sort(key=lambda xy: abs(xy[0]-25) + rng.random()*5)
+    cells.sort(key=lambda xy: xy[0] + .25 * abs(xy[1]-axis) + rng.random()*9)
+
+    # Reserve space around footprints only while seeding buildings.
+    # Neither walls nor traps consume this spacing budget.
+    reserved = set()
+    wider = rng.uniform(.1, .6)
+    approach = rng.randrange(21, 26)
+    offsets = [rng.randint(-3, 3) for _ in range(0, layout.SIZE, 6)]
+    for group in (core, front, walls, traps):
+        if group is front:
+            cells.sort(key=lambda xy: abs(xy[0]-approach-6) + rng.random()*7)
+        elif group is walls:
+            cells.sort(key=lambda xy: (abs(xy[0]-approach-offsets[xy[1]//6]), xy[1]))
+        elif group is traps:
+            cells.sort(key=lambda xy: abs(xy[0]-approach) + rng.random()*16)
+        building = group is core or group is front
         for i in sorted(group, key=lambda j: -len(grid.footprint(j, 0, 0))):
             for x, y in cells:
-                if grid.fits(i, x, y):
-                    grid.put(i, x, y)
-                    break
+                if building and (x, y) in reserved:
+                    continue
+                if not grid.fits(i, x, y):
+                    continue
+                if building:
+                    if not reserved.isdisjoint(grid.footprint(i, x, y)):
+                        continue
+                    gap = 2 if rng.random() < wider else 1
+                    w, h = grid.size(i)
+                    reserved.update((a, b) for a in range(x-gap, x+w+gap)
+                                    for b in range(y-gap, y+h+gap))
+                grid.put(i, x, y)
+                break
             else:
                 return None
     return genome.finish(base, items, district, cfg)
@@ -41,7 +62,7 @@ def propose(search, parents, rng, age, local):
     """One proposal per slot, including periodic fresh starts and migration."""
     for i, base in enumerate(parents):
         if i == 1 and age % 24 == 0:
-            child = compact(rng, base, search.cfg)
+            child = quarry_seed(rng, base, search.cfg)
         elif i == 2 and age % 12 == 0:
             child = genome.random_base(rng, base, search.cfg)
         elif i == 2 and age % 4 == 0:

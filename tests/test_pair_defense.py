@@ -157,18 +157,28 @@ def test_switch_to_tournament_keeps_parents():
     assert s.step(one, 2)[0]["phase"] == "DEFENSE"
 
 
-def test_compact_quarry_preserves_inventory_and_front():
+def test_spaced_quarry_preserves_inventory_and_front():
     from collections import Counter
     s, state = setup()
     base = state["bases"][0]
     def inventory(doc):
         return Counter((o["key"], o["level"], o.get("mode")) for o in p.layout.board_of(doc)[1])
     for seed in range(5):
-        child = d.defense_islands.compact(random.Random(seed), base, s.cfg)
+        child = d.defense_islands.quarry_seed(random.Random(seed), base, s.cfg)
         assert child and not p.layout.validate(child)
         assert inventory(child) == inventory(base)
         assert len(s.cells(child)) >= s.cfg["min_deploy_cells"]
         items = p.layout.board_of(child)[1]
+        grid = p.base_genome.Grid(p.layout.board_of(child)[0], items)
+        occupied = set()
+        for i, obj in enumerate(items):
+            if obj["key"] in {"Wall", "Log Trap", "Mine", "Zap Trap"}:
+                continue
+            footprint = grid.footprint(i, obj["x"], obj["y"])
+            assert all((x+dx, y+dy) not in occupied for x, y in footprint
+                       for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+            occupied.update(footprint)
+
         def mean_x(key):
             xs = [o["x"] for o in items if o["key"] == key]
             return sum(xs)/len(xs)

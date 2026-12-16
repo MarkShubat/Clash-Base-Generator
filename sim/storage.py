@@ -45,8 +45,11 @@ def trim(cache, limit):
         del cache[next(iter(cache))]
 
 
+METRICS_LIMIT = 250
+
+
 def record_metrics(folder, line):
-    """Keep the latest 1000 distinct generations, preserving legacy audit seeds."""
+    """Keep the latest distinct generations, preserving legacy audit seeds."""
     path = folder / "metrics.log"
     rows = {}
     seeds = {}
@@ -62,11 +65,11 @@ def record_metrics(folder, line):
                     if match:
                         seeds[number] = int(match[1])
     rows[int(line.split()[0])] = line
-    if len(rows) > 1000 and seeds:
+    if len(rows) > METRICS_LIMIT and seeds:
         index = folder / "legacy_verify_seeds.json"
         old = json.loads(index.read_text()) if index.exists() else {}
         if old != old | seeds:
             save_json(index, old | seeds)
     tmp = path.with_suffix(".log.tmp")
-    tmp.write_text("".join(rows[n] + "\n" for n in sorted(rows)[-1000:]), encoding="utf-8")
+    tmp.write_text("".join(rows[n] + "\n" for n in sorted(rows)[-METRICS_LIMIT:]), encoding="utf-8")
     tmp.replace(path)
