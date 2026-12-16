@@ -110,3 +110,38 @@ class ReinforcementTest(unittest.TestCase):
         child = army_genome.mutate_army(rng, self.recipe, self.limits, dict(weights={"remove": 1}, refill=0))
         self.assertLess(army.spaces(child, self.limits)[0], 250)
         self.assertEqual(army.spaces(pair_islands.fill_wave(rng, child, self.limits), self.limits), (250, 3))
+
+    def test_weight_and_observed_orders(self):
+        def battle(base, recipe, seed, state=None):
+            start = int(state is not None)
+            return dict(percent=50, formula=(1, 50), remaining=[0, 1], survivor_hp=0,
+                        building_hp=1, rejected=[2] if seed == 2 else [], unrestored=[],
+                        observed=(2, 3), zones={0: start, 200: 3})
+        arena = Arena(battle, lambda r: [], 32)
+        arena.result_limit = 32
+        train = range(1, 3)
+        row = (*arena.evaluate({}, self.pair, train), self.pair)
+        search = SimpleNamespace(arena=arena, limits=self.limits, cfg=base_genome.load(),
+                                 after_cells=lambda b, dead: {(0, 0)} | {(i+1, 0) for i in dead})
+        for weight in (1, 2):
+            search.reinforce_weight = weight
+            with patch.object(adaptive.spells, "targets", return_value={}):
+                policy = adaptive.Policy(search, {}, random.Random(1), {}, train, 23, {(0, 0)})
+            policy.counts, policy.extra_spell, policy.parents = [2], 1, [[row], [row]]
+            with patch.object(adaptive, "pick", side_effect=["move", "reinforce1"]) as pick, \
+                 patch.object(adaptive.spells, "edit", return_value=self.recipe):
+                policy.children(0, {}, [row], None, pair_islands.fill_wave, None)
+            choices = pick.call_args.args[2]
+            for op in ("reinforce1", "reinforce2"):
+                self.assertEqual(choices.count(op), weight)
+            self.assertIn("redeploy", choices)
+            child = dict(orders=[dict(o, x=x, late=True) for o, x in
+                                 zip(self.recipe["orders"], [0, 0, 2, 1, 2, 2])])
+            pair = [child, child]
+            arena.evaluate({}, pair, train)
+            for k in (1, 2):
+                policy.observe(f"reinforce{k}", self.pair, pair)
+            metrics = policy.metrics([pair])
+            self.assertIn("opened1=3/4", metrics)
+            self.assertIn("opened2=1/4", metrics)
+            self.assertIn("reinforce_rejected2=1", metrics)

@@ -164,6 +164,7 @@ def evolve(search, state, rng, target, batch, train, age):
         if policy:
             learning = adaptive.learn(island, labels, evaluated[:len(children)], rows, rank)
             for (op, parent), child in zip(labels, evaluated):
+                policy.observe(op, parent[3], child[3])
                 policy.wins[op] += int(rank(child) > rank(parent))
         pools.append((group, shortlist, learning))
         finalists.extend(shortlist)

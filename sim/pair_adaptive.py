@@ -84,6 +84,12 @@ def advance(rng, recipe, costs, available):
     return dict(recipe, orders=orders)
 
 
+def opened_at(histories, reachable, at):
+    if not histories or any(not h or at not in h or h[at] == h[0] for h in histories):
+        return set()
+    return set.intersection(*(reachable(h[at]) - reachable(h[0]) for h in histories))
+
+
 def reinforce(rng, recipe, costs, histories, reachable):
     """Keep the prefix intact. Move one card or a group at the same or a later tick."""
     if not histories or not all(histories):
@@ -93,11 +99,7 @@ def reinforce(rng, recipe, costs, histories, reachable):
     times = sorted({orders[i]["at"] for i in units if orders[i]["at"] > 0})
     rng.shuffle(times)
     for at in times:
-        if any(at not in h or h[at] == h[0] for h in histories):
-            continue
-        # A cell must have opened within this attack on every training seed.
-        opened = [reachable(h[at]) - reachable(h[0]) for h in histories]
-        cells = set.intersection(*opened)
+        cells = opened_at(histories, reachable, at)
         if not cells:
             continue
         first = rng.choice([i for i in units if orders[i]["at"] == at])
@@ -139,6 +141,8 @@ class Policy:
         self.operations = Counter()
         self.wins = Counter()
         self.zone_trials = 0
+        self.weight = getattr(search, "reinforce_weight", 2)
+        self.drops = [Counter(), Counter()]
         self.zones = {0: cells}
 
     def reachable(self, mask):
@@ -200,13 +204,20 @@ class Policy:
                 choices = ["first", "second", "both", "redeploy"]
                 if getattr(self.search, "after_cells", None) and hasattr(self.search.arena, "training_histories"):
                     choices += ["reinforce1", "reinforce2"]
+                    traces = self.search.arena.training_histories(self.target, pair, self.train)
+                    # Duplicate only feasible options. Keep the original draw and fallback for A/B.
+                    if self.weight == 2 and traces:
+                        for k, recipe in enumerate(pair):
+                            times = {recipe["orders"][n]["at"] for n in drops.units(recipe, self.costs)}
+                            histories = [t[k] for t in traces]
+                            if any(opened_at(histories, self.reachable, at) for at in sorted(times) if at > 0):
+                                choices.append(f"reinforce{k+1}")
                 if leaders[0][2] or leaders[0][0][1] >= 95:
                     choices += ["local", "local", "second"]
                 op = pick(rng, history, choices)
                 moved = None
                 if op in ("reinforce1", "reinforce2"):
                     wave = 0 if op == "reinforce1" else 1
-                    traces = self.search.arena.training_histories(self.target, pair, self.train)
                     moved = reinforce(rng, pair[wave], self.costs, [t[wave] for t in traces], self.reachable)
                     if moved is None:
                         op = "redeploy"
@@ -255,6 +266,31 @@ class Policy:
             children.append(child)
         return children, labels
 
+    def observe(self, op, parent, child):
+        """Count changed troop commands per training seed, including cached evaluations."""
+        if op not in ("reinforce1", "reinforce2"):
+            return
+        k = int(op[-1]) - 1
+        counts = self.drops[k]
+        before = Counter(digest(o) for o in parent[k]["orders"])
+        changed = set()
+        for i, order in enumerate(child[k]["orders"]):
+            key = digest(order)
+            before[key] -= 1
+            if before[key] < 0 and order.get("late") and order["card"] not in self.costs:
+                changed.add(i)
+        for zones, observed, rejected in self.search.arena.training_drops(self.target, child, self.train):
+            history = zones[k]
+            for i in changed.intersection(observed[k]):
+                order = child[k]["orders"][i]
+                counts["attempts"] += 1
+                if i in rejected[k]:
+                    counts["rejected"] += 1
+                elif history and order["at"] in history:
+                    if (not drops.inside(order, self.reachable(history[0]))
+                            and drops.inside(order, self.reachable(history[order["at"]]))):
+                        counts["opened"] += 1
+
     def metrics(self, population):
         fields = []
         for k in (0, 1):
@@ -265,4 +301,8 @@ class Policy:
         fields.append("operators=" + (",".join(f"{k}:{n}" for k, n in self.operations.items()) or "-"))
         fields.append("operator_wins=" + (",".join(f"{k}:{self.wins[k]}" for k in self.operations) or "-"))
         fields.append(f"zone_trials={self.zone_trials}")
+        fields.append(f"reinforce_weight={self.weight}")
+        for k, counts in enumerate(self.drops, 1):
+            fields.append(f"opened{k}={counts['opened']}/{counts['attempts']}")
+            fields.append(f"reinforce_rejected{k}={counts['rejected']}")
         return " ".join(fields)

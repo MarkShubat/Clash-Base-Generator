@@ -74,9 +74,13 @@ class Arena:
             raise ValueError(errors)
         hp = a["survivor_hp"] + (b["survivor_hp"] if a["percent"] < 100 else 0)
         zones = (a.get("zones"), b.get("zones") if a["percent"] < 100 else None)
-        return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"], b.get("stars"), zones
+        observed = (a.get("observed", ()), b.get("observed", ()) if a["percent"] < 100 else ())
+        return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"], b.get("stars"), zones, observed
 
     def training_histories(self, base, pair, seeds):
+        return tuple(row[0] for row in self.training_drops(base, pair, seeds))
+
+    def training_drops(self, base, pair, seeds):
         with self.lock:
             return self.histories.get((digest([base, pair]), tuple(seeds)), ())
 
@@ -104,7 +108,7 @@ class Arena:
             # Also retain the latest parent panel when pair result caching is off.
             with self.lock:
                 self.histories.pop((key, seeds), None)
-                self.histories[key, seeds] = tuple(r[5] for r in rows)
+                self.histories[key, seeds] = tuple((r[5], r[6], r[2]) for r in rows)
                 storage.trim(self.histories, 256)
         outcomes = [r[4] for r in rows]
         rows = [r[:4] for r in rows]

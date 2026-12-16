@@ -385,6 +385,8 @@ def main():
     parser.add_argument("--profile", type=int, metavar="N",
                         help="P1: N замеров каждого режима на одном и заданном числе workers")
     parser.add_argument("--adaptive", action="store_true", help="Включить 10 островов и сохранить режим")
+    parser.add_argument("--reinforce-weight", type=int, choices=(1, 2), default=2,
+                        help="Вес доступных подкреплений в adaptive на этот запуск (1 — контроль)")
     parser.add_argument("--no-pair-cache", action="store_true", help="Отключить кэш пар на этот запуск")
     parser.add_argument("--audit", nargs="+", type=int, metavar="GEN",
                         help="Проверить сохранённых чемпионов отдельно от обучения")
@@ -473,6 +475,7 @@ def main():
                                      capture_output=True, text=True).stdout.strip() or "unknown"
             pair_audit.audit(arena, folder, args.audit, args.workers, args.audit_start, version)
         elif args.generations:
+            search.reinforce_weight = args.reinforce_weight
             search.after_cells = lambda base, dead: zone.reachable(
                 catalogue, layout.engine_board(base)["board"], dead)
             run(search, folder, args.generations, args.resume, args.seed, args.workers,

@@ -120,7 +120,8 @@ def district_battle(serve, pool, library, cards, *, survivors=False, trace=False
             stars, percent = result["stars"], result["destruction"]
         return dict(
             stars=stars, percent=percent,
-            **({"zones": deployment_history(items, palette, frames, state and state["remaining"], checkpoints)}
+            **({"zones": deployment_history(items, palette, frames, state and state["remaining"], checkpoints),
+                "observed": tuple(i for i, _, _ in deployments if recipe["orders"][i].get("late"))}
                if trace else {}),
             **({"survivor_hp": survivor_hp(result, end)} if survivors else {}),
             formula=district_score(palette, items, remaining),
