@@ -198,10 +198,10 @@ def second_zone(search, base, pair, seeds):
     return common
 
 
-def training_record(search, base, groups, batch, seeds, tournament):
+def training_record(search, base, groups, batch, seeds, tournament, initial=None):
     """One complete trial per recipe. Only a successful replay resolves a rejection."""
     pairs = [pair for group in groups.values() for pair in group]
-    rows = list(batch(base, pairs, seeds))
+    rows = list(batch(base, pairs, seeds) if initial is None else initial)
     repairs = []
     cells = None
     spells = search.limits["spells"]
@@ -234,7 +234,7 @@ def training_record(search, base, groups, batch, seeds, tournament):
     return result
 
 
-def step(search, state, rng, batch):
+def step(search, state, rng, batch, schedule_panel=None):
     cfg = state["defense"]
     tournament = cfg["objective"] == "tournament"
     groups = panel(search, state)
@@ -271,10 +271,13 @@ def step(search, state, rng, batch):
     children = [[] for _ in parents]
     style = "-"
     operations = []
+    candidate_ops = {}
     for i, (child, op) in zip(slots, proposals, strict=True):
         valid = child and len(search.cells(child)) >= search.cfg["min_deploy_cells"]
         if split:
             label = op or ("restart" if i in resets else "wide")
+            if valid:
+                candidate_ops[len(bases)] = label
             operations.append(f"{defense_islands.LINES[i]}:{label}{'' if valid else '!'}")
         children[i].append(len(bases) if valid else None)
         if op in defense_islands.STYLES:
@@ -289,8 +292,14 @@ def step(search, state, rng, batch):
             bases.append(child)
     evaluated = [*active, *range(len(parents), len(bases))]
     records = [dict(base=b) for b in bases]
-    for j in evaluated:
-        records[j] = training_record(search, bases[j], groups, batch, seeds, tournament)
+    initial = [None] * len(evaluated)
+    if schedule_panel:
+        pairs = [p for group in groups.values() for p in group]
+        # Keep the opening histories until every base has had its repair pass.
+        search.arena.history_limit = max(256, 2 * len(evaluated) * len(pairs))
+        initial = schedule_panel([bases[j] for j in evaluated], pairs, seeds)
+    for j, rows in zip(evaluated, initial, strict=True):
+        records[j] = training_record(search, bases[j], groups, batch, seeds, tournament, rows)
     if rotated:
         # Re-measure protected opponents against the incumbent on this panel.
         anchor = records[0]["profile"]
@@ -316,6 +325,7 @@ def step(search, state, rng, batch):
         kept = defense_islands.survivors(
             records, children, best, resets, rng, lambda r: selection(r, "all", {}, cfg), state,
             focus_rank=lambda r: selection(r, focus, {}, cfg))
+        migrations = defense_islands.migrate(state, records, children, kept, best, tournament)
         state["bases"], state["reserve_bases"] = kept[:3], kept[3:]
         state["defense_island_age"] = age + 1
     else:
@@ -387,6 +397,13 @@ def step(search, state, rng, batch):
         details += f" defense_ops={','.join(operations)}"
         origin = next(i for i, record in enumerate(records) if record is best)
         slot = origin if origin < len(parents) else next(i for i, trials in enumerate(children) if origin in trials)
+        winner_op = candidate_ops.get(origin, "incumbent" if origin == 0 else "parent")
+        best.update(winner_island=defense_islands.LINES[slot], winner_op=winner_op,
+                    migrations=migrations)
+        details += f" winner_op={winner_op} migrations={','.join(migrations) or '-'}"
+        details += " line_wins=" + ",".join(
+            f"{defense_islands.LINES[i]}:{sum(j is not None and scores[j] < scores[i] for j in children[i])}"
+            for i in active)
         details += f" defense_island_age={age+1} winner_island={defense_islands.LINES[slot]}"
         details += f" meta_style={style} defense_budget={','.join(str(len(c)) for c in children)}"
         details += f" line_stalls={','.join(map(str, state['line_stalls']))}"

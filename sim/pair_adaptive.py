@@ -47,6 +47,14 @@ def behavior(pair):
                    for k, r in enumerate(pair) for o in r["orders"])
 
 
+def diversity(pairs):
+    signatures = [behavior(pair) for pair in pairs]
+    unique = len({frozenset(sig.items()) for sig in signatures})
+    distances = [1 - (a & b).total() / max(1, (a | b).total())
+                 for i, a in enumerate(signatures) for b in signatures[:i]]
+    return f"{unique}/{len(pairs)}:{mean(distances) if distances else 0:.3f}"
+
+
 def unusual(group, population):
     best = group[0]
     signatures = [behavior(p) for p in population]
@@ -140,6 +148,7 @@ class Policy:
         self.openings = state.get("openings", [])
         self.operations = Counter()
         self.wins = Counter()
+        self.donors = defaultdict(list)
         self.zone_trials = 0
         self.weight = getattr(search, "reinforce_weight", 2)
         self.drops = [Counter(), Counter()]
@@ -171,7 +180,8 @@ class Policy:
             parent = leaders[j % len(leaders)]
             pair = parent[3]
             wave = rng.randrange(2)
-            donor = rng.choice(rng.choice([pool for k, pool in enumerate(self.parents) if k != i]))[3]
+            donor_index = rng.choice([k for k in range(len(self.parents)) if k != i])
+            donor = rng.choice(self.parents[donor_index])[3]
             if chaos and j == 0:
                 op, child = "random", fresh(i, j)
             elif chaos and j == 1:
@@ -261,6 +271,7 @@ class Policy:
                 outcomes = [self.search.arena.first_attack(self.target, pair[0], s)["remaining"]
                             for s in self.train]
                 child[1] = spells.finish_target(child[1], self.goals, outcomes)
+            self.donors[i].append(donor_index if op in ("cross", "radical", "crossover") else None)
             labels.append((op, parent))
             self.operations[op] += 1
             children.append(child)

@@ -24,6 +24,7 @@ class Arena:
         self.pending = {}
         self.results = {}
         self.histories = {}
+        self.history_limit = 256
         self.result_limit = 0
         self.hits = self.misses = 0
         self.lock = Lock()
@@ -109,7 +110,7 @@ class Arena:
             with self.lock:
                 self.histories.pop((key, seeds), None)
                 self.histories[key, seeds] = tuple((r[5], r[6], r[2]) for r in rows)
-                storage.trim(self.histories, 256)
+                storage.trim(self.histories, self.history_limit)
         outcomes = [r[4] for r in rows]
         rows = [r[:4] for r in rows]
         rejected = [sorted({i for _, _, bad, _ in rows for i in bad[j]}) for j in (0, 1)]

@@ -96,6 +96,11 @@ class Search:
         start = params["seed_from"] + width + 3 + epoch * (2 * width + 3)
         train = range(start, start + width)
         verify = start + 2 * width
+        if phase == "ATTACK" and state.get("adaptive"):
+            # Disjoint from training, offline audits, and defense validation.
+            verify = 10_000_000 + 3 * gen
+            if verify + 3 > defense.TRAIN.start or start + 2 * width > 10_000_000:
+                raise ValueError("Исчерпан диапазон seed для атаки")
         if phase == "DEFENSE":
             verify = state.get("verify_seed", params["seed_from"] + width)
         check = range(verify, verify + 3)
@@ -108,7 +113,7 @@ class Search:
 
         defense_train = defense.training_seeds(state)
 
-        def batch(base, pairs, seeds):
+        def submit(base, pairs, seeds):
             cells = self.cells(base)
             pending = []
             for pair in pairs:
@@ -121,6 +126,9 @@ class Search:
                     jobs[key] = pool.submit(self.arena.evaluate, base, fixed, seeds,
                                             **({"stars": True} if track_stars else {}))
                 pending.append((jobs[key], fixed, fresh))
+            return pending
+
+        def collect(pending, seeds):
             rows = []
             for job, fixed, fresh in pending:
                 score, bad, full = job.result()
@@ -135,6 +143,14 @@ class Search:
                     counts[stage][1] += len(seeds)
                 rows.append((score, bad, full, fixed))
             return rows
+
+        def batch(base, pairs, seeds):
+            return collect(submit(base, pairs, seeds), seeds)
+
+        def schedule_panel(bases, pairs, seeds):
+            # Only the coordinator waits. All bases share the existing worker pool.
+            pending = [submit(base, pairs, seeds) for base in bases]
+            return [collect(group, seeds) for group in pending]
 
         rank = pair_islands.rank
 
@@ -187,6 +203,15 @@ class Search:
                               damage_stagnation=damage_stall)
             details = f" damage_stagnation={damage_stall} fitness_stagnation={stalled} {details}"
             candidates = [r[3] for r in ranked if r[0][0] == 0 and pair_islands.success(r) > 0]
+            if state.get("adaptive"):
+                # Do not reroll an unchanged recipe on the same layout and objective.
+                context = digest([target, bool(tournament)]).hex()
+                seen = set(state.get("checked_pairs", [])) if state.get("checked_base") == context else set()
+                fresh = [p for p in candidates if pair_islands.identity(p).hex() not in seen]
+                details += f" verify_skipped={len(candidates)-len(fresh)}"
+                candidates = fresh
+                seen.update(pair_islands.identity(p).hex() for p in candidates)
+                next_state.update(checked_base=context, checked_pairs=sorted(seen))
             wins = [r for r in batch(target, candidates, check) if confirmed(r)]
             if wins:
                 winner = max(wins, key=rank)
@@ -202,14 +227,20 @@ class Search:
                 next_state.pop("islands")
                 next_state.pop("openings", None)
                 origin = self.origins[pair_islands.identity(winner[3])]
-                details += f" confirmed_origin={origin}"
-                best.update(verify_seed=verify, origin=origin)
+                sources = self.attack_sources.get(pair_islands.identity(winner[3]), ["parent"])
+                details += f" confirmed_origin={origin} confirmed_sources={','.join(sources)}"
+                best["confirmed_sources"] = sources
+                best["winning_origins"] = [
+                    dict(pair=pair_islands.identity(r[3]).hex(), island=self.origins[pair_islands.identity(r[3])],
+                         sources=self.attack_sources.get(pair_islands.identity(r[3]), ["parent"]))
+                    for r in wins]
+                best.update(verify_seed=verify, origin=origin, training_stop=train.stop + width)
                 if policy:
                     best.update(objective=policy["objective"])
                     details += " breached=1"
                 next_state["damage_stagnation"] = 0
         elif phase == "DEFENSE" and policy:
-            results, event, stalled, new_bases, details = defense.step(self, next_state, rng, batch)
+            results, event, stalled, new_bases, details = defense.step(self, next_state, rng, batch, schedule_panel)
         elif phase == "DEFENSE":
             # Keep the winning attack and every historical champion fixed.
             panel = list({digest(p): p for p in hall + champions}.values())
@@ -240,7 +271,7 @@ class Search:
         self.stats = (f"phase={phase} phase_generation={age} cycle={cycle} "
                       f"next_phase={next_state['phase']} event={event} stagnation={stalled} "
                       f"clears={totals[0]}/{totals[1]} champions={len(champions)} "
-                      f"new_bases={new_bases} new_pairs={new_pairs} leader_changed={int(changed)}{details}")
+                      f"new_bases={new_bases} new_pairs={new_pairs} leader_changed={int(changed)} {details.lstrip()}")
         if policy and phase == "DEFENSE":
             verify = results[0][1].get("validation_start", "-")
         self.stats += f" panel={start if phase == 'ATTACK' else '-'} verify_seed={verify}"
@@ -410,15 +441,19 @@ def main():
     parser.add_argument("--audit-defense", nargs="+", choices=("current", "human", "clear", "tournament",
                         "universal", *defense.pair_meta.NAMES))
     parser.add_argument("--fresh-recipes", action="store_true", help="Новые пары для --audit-defense")
-    parser.add_argument("--samples", type=int, default=10)
+    parser.add_argument("--samples", type=int)
     args = parser.parse_args()
+    if args.samples is None:
+        args.samples = 100 if args.audit else 10
+    if args.samples < 1:
+        parser.error("--samples должен быть положительным")
     if args.fresh_recipes and not args.audit_defense:
         parser.error("--fresh-recipes требует --audit-defense")
     if args.audit_start is None:
         args.audit_start = 800000 if args.audit_defense else 700000
     if args.audit_defense and (args.profile is not None or args.audit or args.generations or args.resume
                                or args.adaptive or args.samples < 1 or args.audit_start < 1
-                               or args.audit_start + args.samples > defense.TRAIN.start):
+                               or args.audit_start + args.samples > 10_000_000):
         parser.error("Для --audit-defense нужен отдельный запуск и свободный диапазон seed")
     options = {k: vars(args)[k] for k in defense.DEFAULTS if vars(args)[k] is not None}
     if options and not args.generations:
@@ -430,7 +465,7 @@ def main():
         if options.setdefault("mode", mode) != mode:
             parser.error("Параметр специализации не соответствует режиму")
     if args.audit and (args.profile is not None or args.generations or args.resume or args.adaptive
-                       or min(args.audit) < 1 or args.audit_start < 1):
+                       or min(args.audit) < 1 or args.audit_start < 1 or args.audit_start + args.samples > 10_000_000):
         parser.error("--audit требует положительные номера и отдельный запуск")
     if (args.adaptive or args.no_pair_cache) and not args.generations:
         parser.error("Для настройки поиска укажите --generations")
@@ -488,7 +523,7 @@ def main():
             import subprocess
             version = subprocess.run(["git", "-C", str(engine), "rev-parse", "HEAD"],
                                      capture_output=True, text=True).stdout.strip() or "unknown"
-            pair_audit.audit(arena, folder, args.audit, args.workers, args.audit_start, version)
+            pair_audit.audit(arena, folder, args.audit, args.workers, args.audit_start, version, args.samples)
         elif args.generations:
             search.reinforce_weight = args.reinforce_weight
             run(search, folder, args.generations, args.resume, args.seed, args.workers,

@@ -188,3 +188,60 @@ def test_size_swap_repacks_obstacles():
     assert p.base_genome.transplant(grid, {0: (20, 20), 1: (10, 10)})
     assert grid.taken[12, 10] == 1 and len(grid.taken) == 14
     assert grid.taken[items[2]["x"], items[2]["y"]] == 2
+
+
+def test_specialist_refresh_requires_stall_and_gap():
+    lines = defense.defense_islands
+    records = [dict(base=i, profile={"hall": dict(damage=80 if not i else 89, two=0, rejected=0)})
+               for i in range(6)]
+    state = dict(line_stalls=[5]*6, line_progress=[1]*6)
+    keep = list(range(6))
+    trials = [[None] for _ in keep]
+    state["line_stalls"][5] = 4
+    assert lines.migrate(state, records, trials, keep, records[0], False) == ["walls"]
+    assert keep == [0, 1, 2, 0, 4, 5]
+    assert state["line_stalls"][3] == state["line_progress"][3] == 0
+    state["line_stalls"][5] = 5
+    records[5]["profile"]["hall"]["damage"] = 87
+    assert not lines.migrate(state, records, trials, keep, records[0], False)
+    records[5]["profile"]["hall"]["two"] = 1/3
+    assert lines.migrate(state, records, trials, keep, records[0], True) == ["local"]
+
+
+def test_parallel_panel_matches_serial_and_tracks_incumbent():
+    from test_pair_defense import setup
+    import copy
+    s, state = setup(96, islands=True)
+    first, rows = s.step(copy.deepcopy(state), 1)
+    one = s.stats
+    second, parallel = s.step(state, 8)
+    assert first == second and rows == parallel
+    assert "winner_op=incumbent" in one and "line_wins=" in one
+    assert "winner_op=incumbent" in s.stats
+
+
+def test_fresh_checks_and_behavior_metrics():
+    import json
+    s = search()
+    state = dict(s.start(22), adaptive=1)
+    def evaluate(base, pair, seeds):
+        return (0, 93, 0, 0), [[], []], 0 if len(seeds) == 3 else 1
+    s.arena.evaluate = evaluate
+    first, _ = s.step(state, 1)
+    assert "verify_seed=10000003" in s.stats and first["checked_pairs"]
+    after, _ = s.step(json.loads(json.dumps(first)), 2)
+    assert "verify_seed=10000006" in s.stats and "island_behavior=elite:" in s.stats
+    assert "verify_skipped=0 " not in s.stats and "verify_skipped=" in s.stats
+    assert set(first["checked_pairs"]) <= set(after["checked_pairs"])
+    assert any(":cross:" in op for sources in s.attack_sources.values() for op in sources)
+
+
+def test_independent_audit_sample_size(tmp_path):
+    from pair_audit import audit
+    s = search()
+    path = tmp_path / "champions" / "000014.json"
+    p.storage.save_json(path, dict(base=s.reference, pair=s.baseline, verify_seed=1293))
+    audit(s.arena, tmp_path, [14], 2, 710000, "test", samples=40)
+    report = p.layout.read_json(next((tmp_path/"audit").glob("*-40.json")))
+    assert report["summary"]["samples"] == len(report["rows"]) == 40
+    assert [r["seed"] for r in report["rows"]] == list(range(710000, 710040))

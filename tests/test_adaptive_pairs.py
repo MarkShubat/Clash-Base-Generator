@@ -169,7 +169,7 @@ class AdaptiveTest(unittest.TestCase):
             old = (folder/"state.json").read_bytes()
             path = folder/"champions/000001.json"
             doc = json.loads(path.read_bytes())
-            self.assertEqual(doc["verify_seed"], 1293)
+            self.assertEqual(doc["verify_seed"], 10_000_003)
             doc.pop("verify_seed")
             doc.pop("champions")
             path.write_text(json.dumps(doc))
@@ -189,7 +189,9 @@ class AdaptiveTest(unittest.TestCase):
             self.assertEqual(len(report["original"]), 3)
             self.assertEqual(old, (folder/"state.json").read_bytes())
             with self.assertRaises(ValueError):
-                audit(s.arena, folder, [1], 1, 1295, "test")
+                audit(s.arena, folder, [1], 1, 1292, "test")
+            with self.assertRaises(ValueError):
+                audit(s.arena, folder, [1], 1, 10_000_003, "test")
 
 
 def test_troop_freedom_and_spell_preservation():

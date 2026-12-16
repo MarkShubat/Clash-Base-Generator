@@ -206,3 +206,25 @@ def survivors(records, children, winner, resets, rng, rank, state, focus_rank=No
             keep.append(pick["base"])
     state.update(line_stalls=stalls, line_progress=progress)
     return keep
+
+
+def migrate(state, records, children, kept, winner, tournament):
+    """Only compare scheduled specialists on the same panel after local selection."""
+    def risk(record):
+        return max(row["two" if tournament else "damage"] for row in record["profile"].values())
+
+    migrations = []
+    if any(row["rejected"] for row in winner["profile"].values()):
+        return migrations
+    for i in (3, 5):
+        if not children[i] or state["line_stalls"][i] < 5:
+            continue
+        survivor = next(records[j] for j in [i, *children[i]]
+                        if j is not None and records[j]["base"] == kept[i])
+        if risk(survivor) - risk(winner) + 1e-9 < (1/3 if tournament else 8):
+            continue
+        kept[i] = winner["base"]
+        state["line_stalls"][i] = 0
+        state["line_progress"][i] = 0
+        migrations.append(LINES[i])
+    return migrations

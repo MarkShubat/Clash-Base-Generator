@@ -27,7 +27,7 @@ def check_repeat(arena, base, pair, seed):
     return row
 
 
-def audit(arena, folder, generations, workers, start, engine):
+def audit(arena, folder, generations, workers, start, engine, samples=100):
     for gen in generations:
         source = folder / "champions" / f"{gen:06d}.json"
         doc = layout.read_json(source)
@@ -43,7 +43,9 @@ def audit(arena, folder, generations, workers, start, engine):
         index = folder / "legacy_verify_seeds.json"
         if verify is None and index.is_file():
             verify = layout.read_json(index).get(str(gen))
-        if verify is None or start <= verify + 2:
+        if (verify is None or samples < 1 or start < 1 or start + samples > 10_000_000
+                or (verify < 10_000_000 and start <= verify + 2)
+                or (verify >= 10_000_000 and start < doc.get("training_stop", 700_000))):
             raise ValueError("Неизвестна исходная панель или пересечение seed")
         pairs = {digest(p): p for p in [doc["pair"], *doc.get("champions", [])]}
         for key, pair in pairs.items():
@@ -52,14 +54,16 @@ def audit(arena, folder, generations, workers, start, engine):
             original = [check_repeat(arena, base, pair, verify)]
             original.extend(run_one(s) for s in range(verify+1, verify+3))
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                rows = list(pool.map(run_one, range(start, start + 100)))
+                rows = list(pool.map(run_one, range(start, start + samples)))
             values = [r["percent"] for r in rows]
             summary = dict(clears=sum(r["percent"] == 100 and not any(r["rejected"]) for r in rows),
                            rejected_trials=sum(any(r["rejected"]) for r in rows),
                            mean=mean(values), median=median(values), minimum=min(values),
                            maximum=max(values), stddev=pstdev(values))
-            out = folder / "audit" / f"{gen:06d}-{key.hex()[:12]}-{start}.json"
+            summary["samples"] = samples
+            suffix = "" if samples == 100 else f"-{samples}"
+            out = folder / "audit" / f"{gen:06d}-{key.hex()[:12]}-{start}{suffix}.json"
             storage.save_json(out, dict(generation=gen, engine=engine, base=base, pair=pair,
                                         original=original, repeat_ok=True, summary=summary, rows=rows))
-            print(f"{out.name} valid_clears={summary['clears']}/100 "
+            print(f"{out.name} valid_clears={summary['clears']}/{samples} "
                   f"mean={summary['mean']:.2f} rejected_trials={summary['rejected_trials']}", flush=True)

@@ -81,6 +81,7 @@ def evolve(search, state, rng, target, batch, train, age):
               if state.get("adaptive") else None)
     names = NAMES + (("chaos",) if policy else ())
     search.origins = {}
+    search.attack_sources = {}
 
     def fresh(i, slot):
         if names[i] in pair_meta.NAMES:
@@ -107,6 +108,9 @@ def evolve(search, state, rng, target, batch, train, age):
             policy.openings = adaptive.opening_archive([r for group in parents for r in group])
     else:
         parents = [batch(target, island["pairs"], train) for island in islands]
+    for island in islands:
+        for key, sources in island.get("sources", {}).items():
+            search.attack_sources[bytes.fromhex(key)] = list(sources)
     old = {identity(row[3]) for group in parents for row in group}
     updated, restarts = [], []
     offspring = set()
@@ -163,7 +167,13 @@ def evolve(search, state, rng, target, batch, train, age):
         learning = {}
         if policy:
             learning = adaptive.learn(island, labels, evaluated[:len(children)], rows, rank)
-            for (op, parent), child in zip(labels, evaluated):
+            for (op, parent), child, donor in zip(labels, evaluated, policy.donors[i]):
+                key = identity(child[3])
+                if key not in old:
+                    source = f"{names[i]}:{op}" + (f":{names[donor]}" if donor is not None else "")
+                    sources = search.attack_sources.setdefault(key, [])
+                    if source not in sources:
+                        sources.append(source)
                 policy.observe(op, parent[3], child[3])
                 policy.wins[op] += int(rank(child) > rank(parent))
         pools.append((group, shortlist, learning))
@@ -217,6 +227,12 @@ def evolve(search, state, rng, target, batch, train, age):
         offset = age % SIZE if restarts and restarts[-1] == i else 0
         chosen.extend(fresh(i, (offset + slot) % SIZE) for slot in range(SIZE - len(chosen)))
         archive = [r[3] for r in top if r[0][0] == 0 and success(r) > 0][:2]
+        if policy:
+            retained = [*chosen, *(archive or island.get("archive", []))]
+            if learning.get("steady"):
+                retained.append(learning["steady"])
+            learning["sources"] = {key.hex(): search.attack_sources[key] for p in retained
+                                   if (key := identity(p)) in search.attack_sources}
         updated.append(dict(name=names[i], pairs=chosen, best=list(best), stall=stall, **learning,
                             panel=train.start, archive=archive or island.get("archive", [])))
     population = [p for island in updated for p in island["pairs"]]
@@ -230,6 +246,12 @@ def evolve(search, state, rng, target, batch, train, age):
     if policy:
         search.openings = adaptive.opening_archive([r for group, _, _ in pools for r in group])
         stats += " " + policy.metrics(population)
+        stats += " island_behavior=" + ",".join(
+            f"{island['name']}:{adaptive.diversity(island['pairs'])}" for island in updated)
+        new_ids = offspring - old
+        stats += " island_accepted=" + ",".join(
+            f"{island['name']}:{sum(identity(p) in new_ids for p in island['pairs'])}"
+            for island in updated)
         stats += " island_train_clears=" + ",".join(train_counts)
         stats += " island_review_clears=" + ",".join(review_counts)
         stats += " budget=" + (",".join(map(str, policy.counts)) if generated else "-")
