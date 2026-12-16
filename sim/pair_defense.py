@@ -4,6 +4,7 @@ import random
 
 import base_genome
 import defense_islands
+import defense_feedback as feedback
 import drops
 import layout
 import pair_meta
@@ -21,7 +22,7 @@ def training_seeds(state):
 
 
 DEFAULTS = dict(mode="adaptive", objective="clear", target=87, tolerance=3,
-                patience=20, focus="all", sequence=list(pair_meta.NAMES), islands=False)
+                patience=20, focus="all", sequence=list(pair_meta.NAMES), islands=False, feedback=True)
 
 
 def configure(state, overrides):
@@ -40,7 +41,11 @@ def configure(state, overrides):
         if not (prefix == "champion" and number.isdecimal()
                 and 1 <= int(number) <= len(state.get("champions", []))):
             raise ValueError(f"Неизвестная стратегия или номер чемпиона {name}")
-    if cfg != old:
+    if not cfg["feedback"] or cfg["objective"] != old.get("objective", "clear"):
+        state.pop("defense_hints", None)
+        state.pop("feedback_history", None)
+    # Adding the default to legacy checkpoints must not reset validation/stagnation.
+    if cfg != dict(old, feedback=cfg["feedback"]):
         if cfg["islands"] != old.get("islands") or cfg["mode"] != old.get("mode"):
             for name in ("defense_island_age", "line_progress", "line_stalls", "reserve_bases"):
                 state.pop(name, None)
@@ -198,7 +203,7 @@ def second_zone(search, base, pair, seeds):
     return common
 
 
-def training_record(search, base, groups, batch, seeds, tournament, initial=None):
+def training_record(search, base, groups, batch, seeds, tournament, initial=None, capture=None):
     """One complete trial per recipe. Only a successful replay resolves a rejection."""
     pairs = [pair for group in groups.values() for pair in group]
     rows = list(batch(base, pairs, seeds) if initial is None else initial)
@@ -225,6 +230,8 @@ def training_record(search, base, groups, batch, seeds, tournament, initial=None
             if row[0][0] >= 0:
                 rows[i] = row
                 resolved.add(i)
+    if capture is not None:
+        capture[digest(base).hex()] = rows
     result = evaluate(base, groups, lambda *_: rows, seeds, tournament)
     start = 0
     for name, group in groups.items():
@@ -265,8 +272,17 @@ def step(search, state, rng, batch, schedule_panel=None):
     else:
         active = slots = list(range(len(parents)))
         resets = set()
+    enabled = split and cfg.get("feedback", True)
+    hints = state.get("defense_hints", {})
+    learning = state.get("feedback_history", {})
+    chance = feedback.probability(learning)
+    def guided(base, roll):
+        if roll < chance:
+            return feedback.propose(search, base, hints.get(digest(base).hex(), {}), learning, rng)
+        return None
     bases = parents.copy()
-    proposals = (defense_islands.propose(search, parents, rng, age, local, slots, resets, state["line_stalls"])
+    proposals = (defense_islands.propose(search, parents, rng, age, local, slots, resets, state["line_stalls"],
+                                          guided if enabled else None)
                  if split else map(local, parents))
     children = [[] for _ in parents]
     style = "-"
@@ -298,8 +314,9 @@ def step(search, state, rng, batch, schedule_panel=None):
         # Keep the opening histories until every base has had its repair pass.
         search.arena.history_limit = max(256, 2 * len(evaluated) * len(pairs))
         initial = schedule_panel([bases[j] for j in evaluated], pairs, seeds)
+    capture = {} if enabled else None
     for j, rows in zip(evaluated, initial, strict=True):
-        records[j] = training_record(search, bases[j], groups, batch, seeds, tournament, rows)
+        records[j] = training_record(search, bases[j], groups, batch, seeds, tournament, rows, capture)
     if rotated:
         # Re-measure protected opponents against the incumbent on this panel.
         anchor = records[0]["profile"]
@@ -326,6 +343,40 @@ def step(search, state, rng, batch, schedule_panel=None):
             records, children, best, resets, rng, lambda r: selection(r, "all", {}, cfg), state,
             focus_rank=lambda r: selection(r, focus, {}, cfg))
         migrations = defense_islands.migrate(state, records, children, kept, best, tournament)
+        if enabled:
+            # Keep the most recent training data only for surviving layouts, including idle lines.
+            updated = {}
+            for base in kept:
+                identity_key = digest(base).hex()
+                if identity_key in updated:
+                    continue
+                if identity_key in capture:
+                    updated[identity_key] = feedback.summarize(
+                        search, base, groups, capture[identity_key], seeds, tournament)
+                elif identity_key in hints:
+                    updated[identity_key] = hints[identity_key]
+            state["defense_hints"] = updated
+            history = {k: [a*.95, b*.95] for k, (a, b) in learning.items()}
+            guided_wins = guided_trials = 0
+            for i in active:
+                if i == 4 or i in resets or not hints.get(digest(parents[i]).hex()):
+                    continue
+                for j in children[i]:
+                    if j is None:
+                        continue
+                    op = candidate_ops[j]
+                    if op == "major" or op.startswith("cross_"):
+                        continue
+                    win = int(scores[j] < scores[i])
+                    keys = ["ordinary"]
+                    if op in feedback.OPS:
+                        keys = ["guided", op]
+                        guided_trials += 1
+                        guided_wins += win
+                    for k in keys:
+                        a, b = history.get(k, (0, 0))
+                        history[k] = [a+win, b+1]
+            state["feedback_history"] = history
         state["bases"], state["reserve_bases"] = kept[:3], kept[3:]
         state["defense_island_age"] = age + 1
     else:
@@ -394,6 +445,10 @@ def step(search, state, rng, batch, schedule_panel=None):
     details += f" rejected_groups={','.join(rejected) or '-'}"
     details += f" repaired_pairs={sum(p.get('repaired', 0) for p in stats.values())} selection={priority}"
     if split:
+        details += f" feedback={int(enabled)}"
+        if enabled:
+            details += (f" feedback_rate={chance:.3f} guided_wins={guided_wins}/{guided_trials}"
+                        f" feedback_layouts={sum(bool(v) for v in updated.values())}")
         details += f" defense_ops={','.join(operations)}"
         origin = next(i for i, record in enumerate(records) if record is best)
         slot = origin if origin < len(parents) else next(i for i, trials in enumerate(children) if origin in trials)

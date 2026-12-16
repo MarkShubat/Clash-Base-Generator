@@ -74,7 +74,13 @@ class Arena:
         if errors:
             raise ValueError(errors)
         hp = a["survivor_hp"] + (b["survivor_hp"] if a["percent"] < 100 else 0)
-        zones = (a.get("zones"), b.get("zones") if a["percent"] < 100 else None)
+        def timeline(result):
+            history = result.get("zones")
+            if history is None:
+                return None
+            # -1 is the end of the wave, never a command tick. Do not mutate first-attack cache.
+            return {**history, -1: sum(1 << i for i, hp in enumerate(result["remaining"]) if hp <= 0)}
+        zones = (timeline(a), timeline(b) if a["percent"] < 100 else None)
         observed = (a.get("observed", ()), b.get("observed", ()) if a["percent"] < 100 else ())
         return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"], b.get("stars"), zones, observed
 

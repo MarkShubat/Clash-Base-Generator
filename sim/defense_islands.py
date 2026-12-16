@@ -124,7 +124,7 @@ def activate(state, rng):
     return parents, active, slots, resets
 
 
-def broad_trial(search, parents, i, rng, stalls):
+def broad_trial(search, parents, i, rng, stalls, guided=None):
     # Independent per scheduled slot. Retain a majority of specialist trials.
     roll = rng.random()
     major = .15 + .15 * min(stalls / 10, 1)
@@ -139,14 +139,16 @@ def broad_trial(search, parents, i, rng, stalls):
             child = genome.crossover(rng, parents[i], parents[j], search.proposal_cfg)
             if child:
                 return child, "cross_" + LINES[j]
+    elif guided and i != 4:
+        return guided(parents[i], roll - major - .15)
     return None
 
 
-def propose(search, parents, rng, age, local, slots, resets, stalls=None):
+def propose(search, parents, rng, age, local, slots, resets, stalls=None, guided=None):
     for i in slots:
         base = parents[i]
         if i not in resets:
-            trial = broad_trial(search, parents, i, rng, stalls[i] if stalls else 0)
+            trial = broad_trial(search, parents, i, rng, stalls[i] if stalls else 0, guided)
             if trial:
                 yield trial
                 continue

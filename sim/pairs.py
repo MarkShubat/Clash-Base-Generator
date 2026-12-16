@@ -436,6 +436,8 @@ def main():
     parser.add_argument("--target", type=float)
     parser.add_argument("--tolerance", type=float)
     parser.add_argument("--patience", type=int)
+    parser.add_argument("--defense-feedback", dest="feedback", action=argparse.BooleanOptionalAction,
+                        default=None, help="Направленные мутации по тренировочным боям островов защиты")
     parser.add_argument("--defense-islands", dest="islands", action=argparse.BooleanOptionalAction,
                         default=None)
     parser.add_argument("--audit-defense", nargs="+", choices=("current", "human", "clear", "tournament",
