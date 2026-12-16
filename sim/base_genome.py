@@ -81,8 +81,8 @@ def finish(document, items, district, config):
 
 # --- случайная база ---
 
-def random_base(rng, reference, config):
-    """Те же объекты (ключи, уровни), случайные позиции и режимы ловушек; стены - отрезками."""
+def random_base(rng, reference, config, *, free_walls=False):
+    """Те же объекты (ключи, уровни), случайные позиции и режимы ловушек; стены отрезками или по одной."""
     district, source, _ = layout.board_of(reference)
     settings = config["random_base"]
     for _ in range(settings["attempts"]):
@@ -91,7 +91,10 @@ def random_base(rng, reference, config):
         walls = [i for i, item in enumerate(items) if item["key"] == "Wall"]
         rest = sorted((i for i in range(len(items)) if i not in set(walls)),
                       key=lambda i: (-(grid.size(i)[0] * grid.size(i)[1]), i))
-        if all(scatter(rng, grid, i) for i in rest) and lay_walls(rng, grid, walls, settings):
+        if not all(scatter(rng, grid, i) for i in rest):
+            continue
+        if (all(scatter(rng, grid, i) for i in walls) if free_walls
+                else lay_walls(rng, grid, walls, settings)):
             for item in items:
                 if item["key"] in layout.MODES:
                     item["mode"] = rng.choice(layout.MODES[item["key"]])

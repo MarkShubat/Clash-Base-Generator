@@ -11,6 +11,7 @@ import two_attacks as district
 import army
 import army_genome
 import pair_islands
+import human_hall
 import pair_audit
 import pair_defense as defense
 import base_genome
@@ -25,6 +26,9 @@ BASELINE = ROOT / "scenarios/golem_quarry/baseline"
 
 
 class Search:
+    humans = ()
+    reference = None
+
     def __init__(self, arena, cells, cfg, limits):
         self.arena, self.cells, self.cfg, self.limits = arena, cells, cfg, limits
         self.reference = layout.read_json(BASELINE / "base.json")
@@ -140,9 +144,24 @@ class Search:
         new_pairs = new_bases = 0
         event = "-"
         details = ""
-        if phase == "ATTACK":
+        human = phase == "ATTACK" and self.humans and state.get("human_clock", 0) >= human_hall.PERIOD - 1
+        if human:
+            human_id, base, ranked, details, new_pairs = human_hall.train(
+                self, state, next_state, rng, batch, train)
+            age = next_state["phase_generation"]
+            results = [(rank(ranked[0]), dict(entry(base, ranked), human_id=human_id))]
+            event = "human_training"
+        elif phase == "ATTACK":
+            if self.humans:
+                next_state["human_clock"] = state.get("human_clock", 0) + 1
+            next_state.pop("human_guest", None)
             ranked, islands, resets, details, new_pairs = pair_islands.evolve(
                 self, state, rng, target, batch, train, age)
+            if state.get("human_guest"):
+                guest = [drops.snap(r, self.cells(target), self.limits["spells"]) for r in state["human_guest"]]
+                migrated = any(pair_islands.identity(guest) == pair_islands.identity(p)
+                               for p in islands[0]["pairs"])
+                details += f" human_retained={int(migrated)}"
             if state.get("adaptive"):
                 next_state["openings"] = self.openings or state.get("openings", [])
             if resets:
@@ -223,6 +242,7 @@ class Search:
             self.stats += f" defense={policy['mode']} objective={policy['objective']} target={policy['target']}"
             if track_stars:
                 self.stats += f" stars={results[0][1]['score'][4]:.3f}"
+        self.stats += f" human_bases={len(self.humans)}"
         self.event = event
         return next_state, results
 
@@ -286,6 +306,11 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
                 storage.save_json(backup, layout.read_json(path))
         defense.configure(state, options or {})
         print("defense", state["defense"], flush=True)
+    if search.reference is not None:
+        search.humans = human_hall.discover(search.reference, search.cells)
+    print(f"human_bases={len(search.humans)}", flush=True)
+    if not search.humans:
+        state.pop("human_guest", None)
     for _ in range(count):
         start = monotonic()
         previous_count = len(state.get("champions", []))
@@ -318,8 +343,12 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
         if state.get("adaptive"):
             line += (f" adaptive=1 cache_hits={search.arena.hits-hits}"
                      f" cache_misses={search.arena.misses-misses}")
-        storage.save_json(folder / "best_base.json", best["base"])
-        storage.save_json(folder / "best_attack.json", best["pair"])
+        if search.event == "human_training":
+            key = best["human_id"][:12]
+            storage.save_json(folder / "human" / f"{key}.json", dict(best, generation=gen))
+        else:
+            storage.save_json(folder / "best_base.json", best["base"])
+            storage.save_json(folder / "best_attack.json", best["pair"])
         if "profile" in best:
             defense.save(folder, state, best, search.event)
         if search.event == "confirmed":
@@ -329,7 +358,8 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
         if search.event.startswith("restart_islands_"):
             storage.save_json(folder / "diagnostics" / f"{gen:06d}.json",
                               dict(best, generation=gen, stats=search.stats, peak=state["peak"]))
-        storage.keep_best(folder, results, settings["elite_bases"])
+        if search.event != "human_training":
+            storage.keep_best(folder, results, settings["elite_bases"])
         storage.save_generation(folder, gen, state, settings["keep_states"])
         storage.record_metrics(folder, line)
         fields = dict(field.split("=", 1) for field in search.stats.split() if "=" in field)

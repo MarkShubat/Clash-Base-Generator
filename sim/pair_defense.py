@@ -40,7 +40,7 @@ def configure(state, overrides):
             raise ValueError(f"Неизвестная стратегия или номер чемпиона {name}")
     if cfg != old:
         if cfg["islands"] != old.get("islands") or cfg["mode"] != old.get("mode"):
-            for name in ("defense_island_age", "line_progress", "line_stalls"):
+            for name in ("defense_island_age", "line_progress", "line_stalls", "reserve_bases"):
                 state.pop(name, None)
         state.pop("defense_stage", None)
         if cfg["sequence"] != old.get("sequence"):
@@ -222,14 +222,17 @@ def step(search, state, rng, batch):
     stage = state.get("defense_stage", {})
     parents = state["bases"]
     params = search.cfg["cycle"]
-    bases = parents.copy()
     attempts = []
-    split = cfg["islands"] and cfg["mode"] == "adaptive" and len(parents) >= 3
+    split = cfg["islands"] and cfg["mode"] == "adaptive" and len(parents) == 3
     age = state.get("defense_island_age", 0)
     def local(base):
         return mutate(search, state, base, rng)
-    slots, resets = (defense_islands.schedule(state, rng, len(parents)) if split
-                     else (list(range(len(parents))), set()))
+    if split:
+        parents, active, slots, resets = defense_islands.activate(state, rng)
+    else:
+        active = slots = list(range(len(parents)))
+        resets = set()
+    bases = parents.copy()
     proposals = (defense_islands.propose(search, parents, rng, age, local, slots, resets)
                  if split else map(local, parents))
     children = [[] for _ in parents]
@@ -247,7 +250,10 @@ def step(search, state, rng, batch):
         child = base_genome.crossover(rng, parents[0], rng.choice(parents[1:]), search.cfg)
         if child and len(search.cells(child)) >= search.cfg["min_deploy_cells"]:
             bases.append(child)
-    records = [training_record(search, b, groups, batch, seeds, tournament) for b in bases]
+    evaluated = [*active, *range(len(parents), len(bases))]
+    records = [dict(base=b) for b in bases]
+    for j in evaluated:
+        records[j] = training_record(search, bases[j], groups, batch, seeds, tournament)
     if rotated:
         # Re-measure protected opponents against the incumbent on this panel.
         anchor = records[0]["profile"]
@@ -258,19 +264,21 @@ def step(search, state, rng, batch):
     index = state.get("sequence_index", 0)
     focus = stage.get("focus") or choose(cfg, records[0]["profile"], index)
     priority = "all" if split else focus
-    results = [(selection(r, priority, memory, cfg), r) for r in records]
+    scores = {j: selection(records[j], priority, memory, cfg) for j in evaluated}
+    results = [(scores[j], records[j]) for j in evaluated]
     if attempts:
         history = {k: [a*.95, b*.95] for k, (a, b) in state.get("defense_operators", {}).items()}
         for op, parent, child in attempts:
             wins, n = history.get(op, (0, 0))
-            history[op] = [wins + int(child is not None and results[child][0] < results[parent][0]), n+1]
+            history[op] = [wins + int(child is not None and scores[child] < scores[parent]), n+1]
         state["defense_operators"] = history
     results.sort(key=lambda item: item[0])
     key, best = results[0]
     stats = best["profile"]
     if split:
-        state["bases"] = defense_islands.survivors(
+        kept = defense_islands.survivors(
             records, children, best, resets, rng, lambda r: selection(r, "all", {}, cfg), state)
+        state["bases"], state["reserve_bases"] = kept[:3], kept[3:]
         state["defense_island_age"] = age + 1
     else:
         # Keep a protected leader, an unrestricted explorer and optionally a rotating specialist.
@@ -339,10 +347,10 @@ def step(search, state, rng, batch):
     if split:
         origin = next(i for i, record in enumerate(records) if record is best)
         slot = origin if origin < len(parents) else next(i for i, trials in enumerate(children) if origin in trials)
-        details += f" defense_island_age={age+1} winner_island={('elite', 'meta', 'explore')[min(slot, 2)]}"
+        details += f" defense_island_age={age+1} winner_island={defense_islands.LINES[slot]}"
         details += f" meta_style={style} defense_budget={','.join(str(len(c)) for c in children)}"
         details += f" line_stalls={','.join(map(str, state['line_stalls']))}"
-        for i, name in enumerate(("meta", "explore"), 1):
+        for i, name in enumerate(defense_islands.LINES[1:], 1):
             idx = min((j for j in children[i] if j is not None),
                       key=lambda j: selection(records[j], "all", {}, cfg), default=None)
             damage = max(p["damage"] for p in records[idx]["profile"].values()) if idx is not None else "-"

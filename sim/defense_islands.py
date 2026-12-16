@@ -1,6 +1,9 @@
 """Persistent defense lineages. Geometry only affects proposals, never fitness."""
 import base_genome as genome
 import layout
+import defense_geometry as geometry
+
+LINES = ("elite", "meta", "explore", "walls", "chaos", "local")
 
 
 STYLES = ("rear", "clusters", "flank", "mixed")
@@ -90,22 +93,61 @@ def quarry_seed(rng, base, cfg, style=None):
     return genome.finish(base, items, district, cfg)
 
 
-def schedule(state, rng, size):
+def schedule(state, rng, size, active=None):
     """Reserve all restarts. Every second turn lets a productive line try twice."""
     age = state.get("defense_island_age", 0)
     stalls = state.get("line_stalls", [0]*size)
-    resets = {i for i, limit in PATIENCE.items() if not age or stalls[i] >= limit}
-    slots = list(range(size))
-    if age % 2 and size == 3 and not resets:
+    slots = list(range(size)) if active is None else active.copy()
+    resets = {i for i in slots if i in PATIENCE and (not age or stalls[i] >= PATIENCE[i])}
+    if age % 2 and len(slots) == 3 and not resets:
         progress = state.get("line_progress", [0]*size)
-        slots[age//2 % size] = rng.choices(range(size), [1+4*v for v in progress])[0]
+        replace = age//2 % size if active is None else 2
+        slots[replace] = rng.choices(slots, [1+4*progress[i] for i in slots])[0]
     return slots, resets
+
+
+def activate(state, rng):
+    """Keep three active parents and three trials, including on legacy checkpoints."""
+    parents = state["bases"] + state.get("reserve_bases", [state["bases"][0]] * 3)
+    for key in ("line_stalls", "line_progress"):
+        values = state.get(key, [])
+        state[key] = values + [0] * (len(LINES) - len(values))
+    age = state.get("defense_island_age", 0)
+    # One guaranteed turn per specialist every five steps; second slot is adaptive.
+    first = 1 + age % (len(LINES)-1)
+    others = [i for i in range(1, len(LINES)) if i != first]
+    second = rng.choices(others, [1+4*state["line_progress"][i] for i in others])[0] if age else 2
+    active = [0, first, second]
+    slots, resets = schedule(state, rng, len(LINES), active)
+    return parents, active, slots, resets
 
 
 def propose(search, parents, rng, age, local, slots, resets):
     for i in slots:
         base = parents[i]
-        if i == 1 and i in resets:
+        if i == 3:
+            candidates = list(geometry.WALLS)
+            rng.shuffle(candidates)
+            for op in candidates:
+                child = geometry.mutate(search, base, rng, op)
+                if child:
+                    yield child, op
+                    break
+            else:
+                yield local(base)
+        elif i == 4:
+            if rng.random() < .5:
+                yield genome.random_base(rng, base, search.cfg, free_walls=True), "scatter"
+            else:
+                op = rng.choice(geometry.GROUPS)
+                child = geometry.mutate(search, base, rng, op)
+                yield (child, op) if child else local(base)
+        elif i == 5:
+            if rng.random() < .5:
+                yield geometry.mutate(search, base, rng, "trap"), "trap"
+            else:
+                yield genome.mutate(rng, base, 1, 1, search.cfg), "fine"
+        elif i == 1 and i in resets:
             style = rng.choice(STYLES)
             yield quarry_seed(rng, base, search.cfg, style), style
         elif i == 2 and i in resets:
@@ -132,7 +174,7 @@ def survivors(records, children, winner, resets, rng, rank, state):
             restart = i in resets and candidate is not None
             stalls[i] = 0 if improved or restart else stalls[i]+1
             progress[i] = 0 if restart else .8*progress[i] + .2*improved
-            if candidate is not None and (restart or improved or (i == 2 and rng.random() < .25)):
+            if candidate is not None and (restart or improved or i == 4 or (i == 2 and rng.random() < .25)):
                 pick = candidate
         if i:
             keep.append(pick["base"])

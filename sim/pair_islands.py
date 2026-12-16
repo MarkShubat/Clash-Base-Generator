@@ -91,6 +91,9 @@ def evolve(search, state, rng, target, batch, train, age):
 
     # Append to a copy so a resumed four-island run retains every parent and clock.
     islands = list(state.get("islands") or [dict(pairs=state["hall"])])
+    if state.get("human_guest"):
+        # Audition the immigrant on this target before it can enter the hall.
+        islands[0] = dict(islands[0], pairs=[*islands[0]["pairs"], state["human_guest"]])
     for i in range(len(islands), len(names)):
         islands.append(dict(pairs=[fresh(i, slot) for slot in range(SIZE)]))
     if len(islands) != len(names):
