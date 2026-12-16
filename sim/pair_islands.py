@@ -2,6 +2,7 @@
 import army
 import army_genome
 import pair_meta
+import placement_brute
 from pair_arena import digest
 
 SIZE = 4
@@ -43,6 +44,27 @@ def select(rows):
     return list(unique.values())
 
 
+def refine(rng, pair):
+    """Move one order or shift its timing, preserving the other wave."""
+    child = pair.copy()
+    k = rng.randrange(2)
+    genome = list(placement_brute.zero_genome(pair[k]))
+    if genome:
+        genome[rng.randrange(len(genome))] = rng.choice(
+            [(-4, 0, 0), (4, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)])
+        child[k] = placement_brute.apply(pair[k], genome)
+    return child
+
+
+def combine(first, second):
+    """Both panels contain the same number of trials."""
+    a, b, f, pair = first
+    c, d, g, _ = second
+    return (tuple((x + y) / 2 for x, y in zip(a, c, strict=True)),
+            [sorted(set(x) | set(y)) for x, y in zip(b, d, strict=True)],
+            (f + g) / 2, pair)
+
+
 def evolve(search, state, rng, target, batch, train, age):
     params = search.cfg["cycle"]
     cells = search.cells(target)
@@ -58,16 +80,25 @@ def evolve(search, state, rng, target, batch, train, age):
         islands.append(dict(pairs=[fresh(i, slot) for slot in range(SIZE)]))
     parents = [batch(target, island["pairs"], train) for island in islands]
     old = {identity(row[3]) for group in parents for row in group}
-    all_rows, updated, restarts = [], [], []
-    accepted = generated = 0
+    updated, restarts = [], []
+    offspring = set()
+    accepted = generated = local = 0
+    extra = range(train.stop, train.stop + len(train))
+    finalists = []
+    pools = []
     for i, (island, rows) in enumerate(zip(islands, parents, strict=True)):
         stall = island.get("stall", 0)
         scale = (2 if stall >= 25 else 1) * (2 if i == 2 else 1)
         children = []
         if age > params["warmup"]:
-            for j, (_, bad, _, pair) in enumerate(select(rows)[:SIZE]):
+            leaders = select(rows)[:SIZE]
+            for j, (_, bad, _, pair) in enumerate(leaders):
                 child = pair.copy()
                 wave = rng.randrange(2)
+                if j == 1 and rank(leaders[0])[2] >= 95:
+                    children.append(refine(rng, leaders[0][3]))
+                    local += 1
+                    continue
                 if j == 0 and (age % 20 == 0 or (i == 3 and age % 3 == 0)):
                     donor = rng.choice([group for group in parents if group is not rows])
                     child[wave] = rng.choice(donor)[3][wave]
@@ -79,26 +110,47 @@ def evolve(search, state, rng, target, batch, train, age):
                             min(1, params["share"] * scale), cells, bad[k])
                 children.append([fill_wave(rng, r, search.limits) for r in child])
         generated += len(children)
-        group = select(rows + batch(target, children, train))
-        all_rows.extend(group)
-        best = rank(group[0])[:3]
-        stall = stall + 1 if best <= tuple(island.get("best", ())) else 0
+        archive = island.get("archive", [])
+        evaluated = batch(target, children + archive, train)
+        offspring.update(identity(r[3]) for r in evaluated[:len(children)])
+        group = select(rows + evaluated)
+        # Give a consistent near-clear a chance even if two lucky clears beat it.
+        steady = max(group, key=lambda r: (r[0][0], r[0][1]))
+        shortlist = select(group[:2] + [steady])
+        pools.append((group, shortlist))
+        finalists.extend(shortlist)
+
+    # Batch across islands to keep workers busy. Holdout never participates here.
+    reviews = batch(target, [r[3] for r in finalists], extra)
+    reviewed = {identity(r[3]): combine(r, v)
+                for r, v in zip(finalists, reviews, strict=True)}
+    for i, (island, (group, shortlist)) in enumerate(zip(islands, pools, strict=True)):
+        top = select([reviewed[identity(r[3])] for r in shortlist])
+        keys = {identity(r[3]) for r in top}
+        group = top + [r for r in group if identity(r[3]) not in keys]
+        best = rank(top[0])[:3]
+        # Never compare scores from different panels; retain the restart clock.
+        stall = island.get("stall", 0)
+        if island.get("panel") == train.start:
+            stall = stall + 1 if best <= tuple(island["best"]) else 0
         chosen = [row[3] for row in group[:SIZE]]
         if stall >= PATIENCE[i]:
             restarts.append(i)
             chosen = chosen[:1]
             stall = 0
-        accepted += sum(identity(p) not in old for p in chosen)
+        accepted += sum(identity(p) in offspring - old for p in chosen)
         offset = age % SIZE if restarts and restarts[-1] == i else 0
         chosen.extend(fresh(i, (offset + slot) % SIZE) for slot in range(SIZE - len(chosen)))
-        updated.append(dict(name=NAMES[i], pairs=chosen, best=list(best), stall=stall))
+        archive = [r[3] for r in top if r[0][0] == 0 and r[2] > 0][:2]
+        updated.append(dict(name=NAMES[i], pairs=chosen, best=list(best), stall=stall,
+                            panel=train.start, archive=archive or island.get("archive", [])))
     population = [p for island in updated for p in island["pairs"]]
     def army(pair, waves):
         return tuple(tuple(sorted(o["card"] for o in pair[k]["orders"]
                                   if o["card"] not in search.limits["spells"])) for k in waves)
-    stats = f"accepted_children={accepted}/{generated}"
+    stats = f"local={local} accepted_children={accepted}/{generated}"
     for label, waves in (("armies", [0, 1]), ("wave1", [0]), ("wave2", [1])):
         stats += f" unique_{label}={len({army(p, waves) for p in population})}/{len(population)}"
     stats += " island_damage=" + ",".join(f"{i['name']}={i['best'][2]}" for i in updated)
-    return (select(all_rows), updated, restarts, stats,
-            len({identity(r[3]) for r in all_rows} - old))
+    return (select(reviewed.values()), updated, restarts, stats,
+            len(offspring - old))

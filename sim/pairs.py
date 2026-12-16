@@ -79,9 +79,16 @@ class Search:
         champions = state.get("champions", []).copy()
         target = state["bases"][0]
         hall = state["hall"].copy()
-        start = params["seed_from"]
-        train = range(start, start + params["seeds"])
-        check = range(train.stop, train.stop + 3)
+        width = params["seeds"]
+        # Reserve the old training and verification seeds for legacy defense.
+        epoch = (gen - 1) // 15 + cycle - 1
+        start = params["seed_from"] + width + 3 + epoch * (2 * width + 3)
+        train = range(start, start + width)
+        verify = start + 2 * width
+        if phase == "DEFENSE":
+            verify = state.get("verify_seed", params["seed_from"] + width)
+        check = range(verify, verify + 3)
+        counts = {"train": [0, 0], "review": [0, 0], "verify": [0, 0]}
         jobs = {}
         totals = [0, 0]
 
@@ -101,6 +108,9 @@ class Search:
                 if fresh:
                     totals[0] += round(full * len(seeds))
                     totals[1] += len(seeds)
+                    stage = "verify" if seeds == check else "train" if seeds == train else "review"
+                    counts[stage][0] += round(full * len(seeds))
+                    counts[stage][1] += len(seeds)
                 rows.append((score, bad, full, fixed))
             return rows
 
@@ -129,7 +139,8 @@ class Search:
             best = entry(target, ranked)
             results = [(rank(ranked[0]), best)]
             peak = rank(ranked[0])
-            previous = state.get("peak", [])
+            previous = state.get("peak", []) if state.get("panel") == start else []
+            next_state["panel"] = start
             stalled = stalled + 1 if peak <= tuple(previous) and len(previous) == len(peak) else 0
             damage_stall = (state.get("damage_stagnation", 0) + 1
                             if peak[:3] <= tuple(previous[:3]) else 0)
@@ -147,7 +158,7 @@ class Search:
                         champions.append(row[3])
                         known.add(digest(row[3]))
                 hall[:] = ([winner[3]] + [p for p in hall if p != winner[3]])[:limit]
-                next_state.update(phase="DEFENSE", phase_generation=0, stagnation=0, peak=[])
+                next_state.update(phase="DEFENSE", verify_seed=verify, phase_generation=0, stagnation=0, peak=[])
                 event = "confirmed"
                 next_state.pop("islands")
                 next_state["damage_stagnation"] = 0
@@ -182,6 +193,8 @@ class Search:
                       f"next_phase={next_state['phase']} event={event} stagnation={stalled} "
                       f"clears={totals[0]}/{totals[1]} champions={len(champions)} "
                       f"new_bases={new_bases} new_pairs={new_pairs} leader_changed={int(changed)}{details}")
+        self.stats += f" panel={start if phase == 'ATTACK' else '-'} verify_seed={verify}"
+        self.stats += "".join(f" {stage}_clears={wins}/{n}" for stage, (wins, n) in counts.items())
         self.event = event
         return next_state, results
 
@@ -198,6 +211,10 @@ def run(search, folder, count, resume, seed, workers=1):
             raise ValueError("Папка занята. Для продолжения добавьте --resume")
         state = search.start(seed)
         storage.save_generation(folder, 0, state, settings["keep_states"])
+    if resume and "panel" not in state:
+        backup = folder / "pre_rotation" / "state.json"
+        if not backup.exists():
+            storage.save_json(backup, state)
     if resume and len(state.get("islands", [])) == 8:
         backup = folder / "pre_dragons" / "state.json"
         if not backup.exists():
