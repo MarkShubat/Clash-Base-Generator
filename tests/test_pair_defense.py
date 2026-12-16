@@ -162,7 +162,7 @@ def test_spaced_quarry_preserves_inventory_and_front():
     s, state = setup()
     base = state["bases"][0]
     def inventory(doc):
-        return Counter((o["key"], o["level"], o.get("mode")) for o in p.layout.board_of(doc)[1])
+        return Counter((o["key"], o["level"]) for o in p.layout.board_of(doc)[1])
     for seed in range(5):
         child = d.defense_islands.quarry_seed(random.Random(seed), base, s.cfg, "rear")
         assert child and not p.layout.validate(child)
@@ -291,7 +291,8 @@ def test_rejected_drop_gets_countertrial_without_mutating_source():
             rows.append((score, [[0], []] if failed else [[], []], int(not failed), candidate))
         return rows
     r = d.training_record(s, base, {"baseline": [pair]}, batch, d.TRAIN, False)
-    assert r["profile"]["baseline"]["rejected"] == 1
+    assert r["profile"]["baseline"]["rejected"] == 0
+    assert r["profile"]["baseline"]["repaired"] == 1
     assert r["profile"]["baseline"]["damage"] == 100
     assert order["late"] and order["x"] == -1
     assert r["pair"][0]["orders"][0]["at"] == 2500

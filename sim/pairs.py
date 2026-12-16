@@ -35,9 +35,14 @@ class Search:
         self.baseline = [drops.mark_late(layout.read_json(BASELINE / name), cells(self.reference),
                                          limits["spells"]) for name in ("scenario.json", "second.json")]
 
+    @property
+    def proposal_cfg(self):
+        # Check the reachable zone after generation, keeping checkpoint config intact.
+        return dict(self.cfg, min_deploy_cells=0)
+
     def random_base(self, rng):
         for _ in range(self.cfg["cycle"]["attempts"]):
-            base = base_genome.random_base(rng, self.reference, self.cfg)
+            base = base_genome.random_base(rng, self.reference, self.proposal_cfg)
             if base and len(self.cells(base)) >= self.cfg["min_deploy_cells"]:
                 return base
         raise ValueError("Не удалось создать стартовую базу")
@@ -107,7 +112,9 @@ class Search:
             cells = self.cells(base)
             pending = []
             for pair in pairs:
-                fixed = [drops.snap(r, cells, self.limits["spells"]) for r in pair]
+                fixed = (defense.prepare(pair, cells, self.limits["spells"])
+                         if policy and phase == "DEFENSE" else
+                         [drops.snap(r, cells, self.limits["spells"]) for r in pair])
                 key = digest(base), digest(fixed), seeds
                 fresh = key not in jobs
                 if fresh:
@@ -208,7 +215,7 @@ class Search:
             panel = list({digest(p): p for p in hall + champions}.values())
             bases = state["bases"].copy()
             for base in state["bases"]:
-                child = base_genome.mutate(rng, base, params["radius"], params["changes"], self.cfg)
+                child = base_genome.mutate(rng, base, params["radius"], params["changes"], self.proposal_cfg)
                 if child and len(self.cells(child)) >= self.cfg["min_deploy_cells"]:
                     bases.append(child)
                     new_bases += 1
@@ -400,10 +407,13 @@ def main():
     parser.add_argument("--patience", type=int)
     parser.add_argument("--defense-islands", dest="islands", action=argparse.BooleanOptionalAction,
                         default=None)
-    parser.add_argument("--audit-defense", nargs="+", choices=("current", "clear", "tournament",
+    parser.add_argument("--audit-defense", nargs="+", choices=("current", "human", "clear", "tournament",
                         "universal", *defense.pair_meta.NAMES))
+    parser.add_argument("--fresh-recipes", action="store_true", help="Новые пары для --audit-defense")
     parser.add_argument("--samples", type=int, default=10)
     args = parser.parse_args()
+    if args.fresh_recipes and not args.audit_defense:
+        parser.error("--fresh-recipes требует --audit-defense")
     if args.audit_start is None:
         args.audit_start = 800000 if args.audit_defense else 700000
     if args.audit_defense and (args.profile is not None or args.audit or args.generations or args.resume
@@ -462,13 +472,18 @@ def main():
                 profile(pool, make_battle, attack, workers, args.profile)
         return
     with serve.ReplayPool(args.workers, worker_command=command) as pool:
-        battle = district.district_battle(serve, pool, library, cards, survivors=True, trace=bool(args.generations))
+        battle = district.district_battle(serve, pool, library, cards, survivors=True, trace=bool(args.generations or args.audit_defense))
         arena = Arena(battle, lambda r: district.carried_spells(r, cards, library),
                       cfg["storage"]["cache_entries"])
         search = Search(arena, cells, cfg, limits)
         folder = ROOT / "data/interim/pairs" / args.run
+        search.after_cells = lambda base, dead: zone.reachable(
+            catalogue, layout.engine_board(base)["board"], dead)
         if args.audit_defense:
-            defense.audit(search, folder, args.audit_defense, args.workers, args.audit_start, args.samples)
+            if "human" in args.audit_defense:
+                search.humans = human_hall.discover(search.reference, search.cells)
+            defense.audit(search, folder, args.audit_defense, args.workers, args.audit_start,
+                          args.samples, fresh=args.fresh_recipes)
         elif args.audit:
             import subprocess
             version = subprocess.run(["git", "-C", str(engine), "rev-parse", "HEAD"],
@@ -476,8 +491,6 @@ def main():
             pair_audit.audit(arena, folder, args.audit, args.workers, args.audit_start, version)
         elif args.generations:
             search.reinforce_weight = args.reinforce_weight
-            search.after_cells = lambda base, dead: zone.reachable(
-                catalogue, layout.engine_board(base)["board"], dead)
             run(search, folder, args.generations, args.resume, args.seed, args.workers,
                 args.adaptive or not args.resume, args.no_pair_cache, options or None)
         else:

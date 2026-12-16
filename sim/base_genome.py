@@ -74,7 +74,8 @@ class Grid:
 def finish(document, items, district, config):
     """Документ с этой расстановкой, если она валидна и оставляет место для высадки; иначе None."""
     child = coevo.replace_items(document, items)
-    if deploy_cells(district, items) < config["min_deploy_cells"] or layout.validate(child):
+    if layout.validate(child) or (config["min_deploy_cells"] and
+                                  deploy_cells(district, items) < config["min_deploy_cells"]):
         return None
     return child
 
@@ -167,6 +168,40 @@ def shift(grid, indices, dx, dy):
     return False
 
 
+def transplant(grid, positions, radius=6):
+    """Place a fragment, repacking displaced neighbors locally. Roll back on failure."""
+    moving = set(positions)
+    for i, xy in positions.items():
+        moving.update(grid.taken[c] for c in grid.footprint(i, *xy) if c in grid.taken)
+    old = {i: (grid.items[i]["x"], grid.items[i]["y"]) for i in sorted(moving)}
+    for i in old:
+        grid.lift(i)
+    placed = []
+    def place(i, xy):
+        if not grid.fits(i, *xy):
+            return False
+        grid.put(i, *xy)
+        placed.append(i)
+        return True
+
+    if all(place(i, xy) for i, xy in positions.items()):
+        neighbors = sorted((i for i in old if i not in positions),
+                           key=lambda i: -len(grid.footprint(i, 0, 0)))
+        for i in neighbors:
+            x, y = old[i]
+            if not any(place(i, (x+a, y+b)) for r in range(1, radius+1)
+                       for a in range(-r, r+1) for b in range(-r, r+1)
+                       if max(abs(a), abs(b)) == r):
+                break
+        else:
+            return True
+    for i in placed:
+        grid.lift(i)
+    for i, xy in old.items():
+        grid.put(i, *xy)
+    return False
+
+
 def mutate(rng, document, radius, changes, config):
     """Валидная соседняя база с тем же набором объектов или None. Стены двигаются наравне со зданиями."""
     district, source, _ = layout.board_of(document)
@@ -175,8 +210,9 @@ def mutate(rng, document, radius, changes, config):
         items = [dict(item) for item in source]
         grid = Grid(district, items)
         walls = [i for i, item in enumerate(items) if item["key"] == "Wall"]
-        solid = [i for i in range(len(items)) if i not in set(walls) and items[i]["key"] not in layout.MODES]
-        traps = [i for i in range(len(items)) if items[i]["key"] in layout.MODES]
+        solid = [i for i in range(len(items)) if i not in walls and catalog()[items[i]["key"]]["kind"] != "trap"]
+        traps = [i for i, obj in enumerate(items) if catalog()[obj["key"]]["kind"] == "trap"]
+        switchable = [i for i in traps if items[i]["key"] in layout.MODES]
         for _ in range(rng.randint(1, changes)):
             op = rng.choices(list(weights), list(weights.values()))[0]
             dx, dy = rng.randint(-radius, radius), rng.randint(-radius, radius)
@@ -186,7 +222,7 @@ def mutate(rng, document, radius, changes, config):
                 cluster = [i for i, obj in enumerate(items)
                            if max(abs(obj[k] - anchor[k]) for k in ("x", "y")) <= span]
                 if len(cluster) > 1:
-                    shift(grid, cluster, dx, dy)
+                    transplant(grid, {i: (items[i]["x"]+dx, items[i]["y"]+dy) for i in cluster})
             elif op == "wall_move" and walls:
                 shift(grid, [rng.choice(walls)], dx, dy)
             elif op == "wall_segment" and walls:
@@ -201,14 +237,13 @@ def mutate(rng, document, radius, changes, config):
                 shift(grid, [i], dx, dy)
             elif op == "swap" and solid:
                 i = rng.choice(solid)
-                peers = [j for j in solid if grid.size(j) == grid.size(i) and items[j]["key"] != items[i]["key"]]
+                peers = [j for j in solid if items[j]["key"] != items[i]["key"]]
                 if peers:
                     j = rng.choice(peers)
                     (xi, yi), (xj, yj) = (items[i]["x"], items[i]["y"]), (items[j]["x"], items[j]["y"])
-                    grid.lift(i), grid.lift(j)
-                    grid.put(i, xj, yj), grid.put(j, xi, yi)
-            elif op == "mode" and traps:
-                i = rng.choice(traps)
+                    transplant(grid, {i: (xj, yj), j: (xi, yi)})
+            elif op == "mode" and switchable:
+                i = rng.choice(switchable)
                 items[i]["mode"] = rng.choice([m for m in layout.MODES[items[i]["key"]] if m != items[i].get("mode")])
         if items != source:
             child = finish(document, items, district, config)
@@ -221,25 +256,47 @@ def crossover(rng, parent, donor, config):
     """Copy a spatial cluster from a compatible parent, retaining object identities."""
     district, source, _ = layout.board_of(parent)
     other, target, _ = layout.board_of(donor)
-    if district != other or [i["key"] for i in source] != [i["key"] for i in target]:
+    if district != other or len(source) != len(target):
+        return None
+    def identity(o):
+        return o["key"], o["level"]
+    def location(o):
+        return o["x"], o["y"]
+    # Match shared cells first, including when the donor reordered duplicate objects.
+    available = {}
+    for i, obj in enumerate(source):
+        available.setdefault(identity(obj), {})[location(obj)] = i
+    aligned = [None] * len(source)
+    remaining = []
+    for obj in target:
+        pool = available.get(identity(obj), {})
+        if location(obj) in pool:
+            aligned[pool.pop(location(obj))] = obj
+        else:
+            remaining.append(obj)
+    for obj in remaining:
+        pool = available.get(identity(obj))
+        if not pool:
+            return None
+        aligned[pool.popitem()[1]] = obj
+    changed = [b for a, b in zip(source, aligned)
+               if location(a) != location(b) or a.get("mode") != b.get("mode")]
+    if not changed:
         return None
     for _ in range(config["base_mutation"]["tries"]):
-        anchor = rng.choice(target)
+        anchor = rng.choice(changed)
         radius = rng.randint(3, 8)
-        region = [i for i, item in enumerate(target)
-                  if max(abs(item[k] - anchor[k]) for k in ("x", "y")) <= radius]
+        region = {i: location(obj) for i, obj in enumerate(aligned)
+                  if max(abs(obj[k] - anchor[k]) for k in ("x", "y")) <= radius}
         items = [dict(item) for item in source]
-        grid = Grid(district, items)
+        if not transplant(Grid(district, items), region):
+            continue
         for i in region:
-            grid.lift(i)
-        for i in region:
-            x, y = target[i]["x"], target[i]["y"]
-            if not grid.fits(i, x, y):
-                break
-            grid.put(i, x, y)
-        else:
-            if items != source and items != target:
-                child = finish(parent, items, district, config)
-                if child:
-                    return child
+            if "mode" in aligned[i]:
+                items[i]["mode"] = aligned[i]["mode"]
+            else:
+                items[i].pop("mode", None)
+        child = finish(parent, items, district, config)
+        if child:
+            return child
     return None

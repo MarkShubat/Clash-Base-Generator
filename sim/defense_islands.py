@@ -22,8 +22,7 @@ def quarry_seed(rng, base, cfg, style=None):
     houses = {"Slanted House", "Small Hut", "Wooden House"}
     walls = [i for i, obj in enumerate(items) if obj["key"] == "Wall"]
     front = [i for i, obj in enumerate(items) if obj["key"] in houses]
-    traps = [i for i, obj in enumerate(items) if obj["key"] in layout.MODES
-             or obj["key"] == "Zap Trap"]
+    traps = [i for i, obj in enumerate(items) if genome.catalog()[obj["key"]]["kind"] == "trap"]
     core = [i for i in range(len(items)) if i not in walls + front + traps]
     rng.shuffle(core)
     style = style or rng.choice(STYLES)
@@ -90,6 +89,9 @@ def quarry_seed(rng, base, cfg, style=None):
                 break
             else:
                 return None
+    for i in traps:
+        if items[i]["key"] in layout.MODES:
+            items[i]["mode"] = rng.choice(layout.MODES[items[i]["key"]])
     return genome.finish(base, items, district, cfg)
 
 
@@ -122,9 +124,32 @@ def activate(state, rng):
     return parents, active, slots, resets
 
 
-def propose(search, parents, rng, age, local, slots, resets):
+def broad_trial(search, parents, i, rng, stalls):
+    # Independent per scheduled slot. Retain a majority of specialist trials.
+    roll = rng.random()
+    major = .15 + .15 * min(stalls / 10, 1)
+    if roll < major:
+        child = geometry.mutate(search, parents[i], rng, "major")
+        if child:
+            return child, "major"
+    elif roll < major + .15:
+        donors = [j for j, base in enumerate(parents) if base != parents[i]]
+        rng.shuffle(donors)
+        for j in donors:
+            child = genome.crossover(rng, parents[i], parents[j], search.proposal_cfg)
+            if child:
+                return child, "cross_" + LINES[j]
+    return None
+
+
+def propose(search, parents, rng, age, local, slots, resets, stalls=None):
     for i in slots:
         base = parents[i]
+        if i not in resets:
+            trial = broad_trial(search, parents, i, rng, stalls[i] if stalls else 0)
+            if trial:
+                yield trial
+                continue
         if i == 3:
             candidates = list(geometry.WALLS)
             rng.shuffle(candidates)
@@ -137,7 +162,7 @@ def propose(search, parents, rng, age, local, slots, resets):
                 yield local(base)
         elif i == 4:
             if rng.random() < .5:
-                yield genome.random_base(rng, base, search.cfg, free_walls=True), "scatter"
+                yield genome.random_base(rng, base, search.proposal_cfg, free_walls=True), "scatter"
             else:
                 op = rng.choice(geometry.GROUPS)
                 child = geometry.mutate(search, base, rng, op)
@@ -146,21 +171,19 @@ def propose(search, parents, rng, age, local, slots, resets):
             if rng.random() < .5:
                 yield geometry.mutate(search, base, rng, "trap"), "trap"
             else:
-                yield genome.mutate(rng, base, 1, 1, search.cfg), "fine"
+                yield genome.mutate(rng, base, 1, 1, search.proposal_cfg), "fine"
         elif i == 1 and i in resets:
             style = rng.choice(STYLES)
-            yield quarry_seed(rng, base, search.cfg, style), style
+            yield quarry_seed(rng, base, search.proposal_cfg, style), style
         elif i == 2 and i in resets:
-            yield genome.random_base(rng, base, search.cfg), None
-        elif i == 2 and age % 4 == 0:
-            yield genome.crossover(rng, base, rng.choice(parents[:2]), search.cfg), None
+            yield genome.random_base(rng, base, search.proposal_cfg), None
         elif i == 2:
-            yield genome.mutate(rng, base, 12, 8, search.cfg), None
+            yield genome.mutate(rng, base, 12, 8, search.proposal_cfg), None
         else:
             yield local(base)
 
 
-def survivors(records, children, winner, resets, rng, rank, state):
+def survivors(records, children, winner, resets, rng, rank, state, focus_rank=None):
     """Count failed search turns separately. Unscheduled lines keep their clocks."""
     keep = [winner["base"]]
     stalls = list(state.get("line_stalls", [0]*len(children)))
@@ -169,12 +192,15 @@ def survivors(records, children, winner, resets, rng, rank, state):
         parent = records[i]
         pick = parent
         if trials:
-            candidate = min((records[j] for j in trials if j is not None), key=rank, default=None)
-            improved = candidate is not None and rank(candidate) < rank(parent)
+            compare = focus_rank if i == 1 and focus_rank else rank
+            candidate = min((records[j] for j in trials if j is not None), key=compare, default=None)
+            improved = candidate is not None and compare(candidate) < compare(parent)
             restart = i in resets and candidate is not None
             stalls[i] = 0 if improved or restart else stalls[i]+1
             progress[i] = 0 if restart else .8*progress[i] + .2*improved
-            if candidate is not None and (restart or improved or i == 4 or (i == 2 and rng.random() < .25)):
+            neutral = i in (3, 5) and candidate is not None and compare(candidate) == compare(parent)
+            if candidate is not None and (restart or improved or neutral or i == 4
+                                          or (i == 2 and rng.random() < .25)):
                 pick = candidate
         if i:
             keep.append(pick["base"])

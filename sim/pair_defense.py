@@ -27,6 +27,8 @@ DEFAULTS = dict(mode="adaptive", objective="clear", target=87, tolerance=3,
 def configure(state, overrides):
     old = state.get("defense", {})
     cfg = {**DEFAULTS, **old, **{k: v for k, v in overrides.items() if v is not None}}
+    if "islands" not in old and overrides.get("islands") is None:
+        cfg["islands"] = cfg["mode"] == "adaptive"
     if not 0 < cfg["target"] < 100 or not 0 <= cfg["tolerance"] <= 100 or cfg["patience"] < 1:
         raise ValueError("Проверьте порог, допуск и лимит стагнации")
     if cfg["mode"] == "sequential" and not cfg["sequence"]:
@@ -73,7 +75,12 @@ def profile(groups, rows):
     it = iter(rows)
     for name, pairs in groups.items():
         section = [next(it) for _ in pairs]
-        result[name] = dict(damage=max(r[0][1] for r in section),
+        def worst_id(metric):
+            return digest(max(section, key=metric)[3]).hex()[:12]
+        result[name] = dict(damage_pair=worst_id(lambda r: r[0][1]),
+                            clear_pair=worst_id(lambda r: r[2]),
+                            two_pair=worst_id(lambda r: r[0][5]),
+                            damage=max(r[0][1] for r in section),
                             clear=max(r[2] for r in section),
                             stars=max(r[0][4] for r in section),
                             two=max(r[0][5] for r in section),
@@ -82,7 +89,7 @@ def profile(groups, rows):
 
 
 def danger(p, tournament):
-    return (p["stars"], p["damage"]) if tournament else (p["clear"], p["damage"])
+    return (p["two"], p["stars"], p["damage"]) if tournament else (p["clear"], p["damage"])
 
 
 def choose(cfg, stats, index):
@@ -129,7 +136,7 @@ def evaluate(base, groups, batch, seeds, tournament):
     rows = batch(base, [p for pairs in groups.values() for p in pairs], seeds)
     stats = profile(groups, rows)
     def threat(r):
-        return (r[0][4] if tournament else r[2], r[0][1], r[0][3], r[0][2])
+        return (*((r[0][5], r[0][4]) if tournament else (r[2],)), r[0][1], r[0][3], r[0][2])
     worst = max(rows, key=threat)
     unique = {digest(r[3]): r for r in rows}
     return dict(base=base, profile=stats, score=worst[0], pair=worst[3], verified=worst[2],
@@ -148,13 +155,13 @@ def selection(record, focus, memory, cfg):
     done = all(meets_target(stats[k], cfg) for k in names)
     return (regressions(stats, memory, cfg["tolerance"]),
             int(not done),
-            *(worst if done else primary), *worst, sum(v[1] for v in risks.values()),
+            *(worst if done else primary), *worst, sum(v[-1] for v in risks.values()),
             sum(p["rejected"] for p in stats.values()), record["score"][3], record["score"][2])
 
 
 def mutate(search, state, base, rng):
     params = search.cfg["cycle"]
-    cfg = search.cfg
+    cfg = search.proposal_cfg
     if state["defense"]["mode"] != "adaptive":
         return base_genome.mutate(rng, base, params["radius"], params["changes"], cfg), None
     # Pick a single operator per child so credit goes to the actual mutation.
@@ -169,36 +176,62 @@ def mutate(search, state, base, rng):
     return base_genome.mutate(rng, base, params["radius"], params["changes"], local), op
 
 
+def prepare(pair, cells, spells):
+    # An ordinary second wave may already be legal after the first attack.
+    return [drops.snap(pair[0], cells, spells), drops.mark_late(pair[1], cells, spells)]
+
+
+def second_zone(search, base, pair, seeds):
+    if not getattr(search, "after_cells", None):
+        return None
+    histories = search.arena.training_histories(base, pair, seeds)
+    if len(histories) != len(seeds):
+        return None
+    masks = {second[0] for _, second in histories if second and 0 in second}
+    if not masks:
+        return None
+    common = None
+    for mask in sorted(masks):
+        dead = frozenset(i for i in range(mask.bit_length()) if mask & (1 << i))
+        zone = search.after_cells(base, dead)
+        common = zone if common is None else common & zone
+    return common
+
+
 def training_record(search, base, groups, batch, seeds, tournament):
-    """Add legal alternatives without erasing rejected originals or mixing scores."""
+    """One complete trial per recipe. Only a successful replay resolves a rejection."""
     pairs = [pair for group in groups.values() for pair in group]
-    original = batch(base, pairs, seeds)
+    rows = list(batch(base, pairs, seeds))
     repairs = []
     cells = None
-    for i, (score, rejected, _, pair) in enumerate(original):
+    spells = search.limits["spells"]
+    for i, (score, rejected, _, pair) in enumerate(rows):
         if score[0] >= 0:
             continue
         if cells is None:
             cells = search.cells(base)
-        repaired = [drops.repair_rejected(r, bad, cells, search.limits["spells"])
-                    for r, bad in zip(pair, rejected, strict=True)]
+        first = drops.repair_rejected(pair[0], rejected[0], cells, spells)
+        zone = cells
+        if rejected[1] and first == pair[0]:
+            zone = second_zone(search, base, pair, seeds) or cells
+        second = drops.repair_rejected(pair[1], rejected[1], zone, spells)
+        repaired = [first, drops.mark_late(second, cells, spells)]
         if repaired != pair:
             repairs.append((i, repaired))
-    extra = {}
+    resolved = set()
     if repairs:
         retries = batch(base, [p for _, p in repairs], seeds)
-        extra = {i: row for (i, _), row in zip(repairs, retries, strict=True)}
-    expanded = {}
-    rows = []
-    offset = 0
+        for (i, _), row in zip(repairs, retries, strict=True):
+            if row[0][0] >= 0:
+                rows[i] = row
+                resolved.add(i)
+    result = evaluate(base, groups, lambda *_: rows, seeds, tournament)
+    start = 0
     for name, group in groups.items():
-        end = offset + len(group)
-        alternatives = [extra[i] for i in range(offset, end) if i in extra]
-        expanded[name] = list(group) + [r[3] for r in alternatives]
-        rows.extend(original[offset:end])
-        rows.extend(alternatives)
-        offset = end
-    return evaluate(base, expanded, lambda *_: rows, seeds, tournament)
+        end = start + len(group)
+        result["profile"][name].update(total=len(group), repaired=sum(i in resolved for i in range(start, end)))
+        start = end
+    return result
 
 
 def step(search, state, rng, batch):
@@ -233,12 +266,16 @@ def step(search, state, rng, batch):
         active = slots = list(range(len(parents)))
         resets = set()
     bases = parents.copy()
-    proposals = (defense_islands.propose(search, parents, rng, age, local, slots, resets)
+    proposals = (defense_islands.propose(search, parents, rng, age, local, slots, resets, state["line_stalls"])
                  if split else map(local, parents))
     children = [[] for _ in parents]
     style = "-"
+    operations = []
     for i, (child, op) in zip(slots, proposals, strict=True):
         valid = child and len(search.cells(child)) >= search.cfg["min_deploy_cells"]
+        if split:
+            label = op or ("restart" if i in resets else "wide")
+            operations.append(f"{defense_islands.LINES[i]}:{label}{'' if valid else '!'}")
         children[i].append(len(bases) if valid else None)
         if op in defense_islands.STYLES:
             style = op
@@ -247,7 +284,7 @@ def step(search, state, rng, batch):
         if valid:
             bases.append(child)
     if cfg["islands"] and not split and len(parents) > 1:
-        child = base_genome.crossover(rng, parents[0], rng.choice(parents[1:]), search.cfg)
+        child = base_genome.crossover(rng, parents[0], rng.choice(parents[1:]), search.proposal_cfg)
         if child and len(search.cells(child)) >= search.cfg["min_deploy_cells"]:
             bases.append(child)
     evaluated = [*active, *range(len(parents), len(bases))]
@@ -277,7 +314,8 @@ def step(search, state, rng, batch):
     stats = best["profile"]
     if split:
         kept = defense_islands.survivors(
-            records, children, best, resets, rng, lambda r: selection(r, "all", {}, cfg), state)
+            records, children, best, resets, rng, lambda r: selection(r, "all", {}, cfg), state,
+            focus_rank=lambda r: selection(r, focus, {}, cfg))
         state["bases"], state["reserve_bases"] = kept[:3], kept[3:]
         state["defense_island_age"] = age + 1
     else:
@@ -301,7 +339,7 @@ def step(search, state, rng, batch):
     if seeds != TRAIN:
         # Archive scores remain comparable even when training samples change.
         reference = {name: groups[name] for name in (*pair_meta.NAMES, "baseline")}
-        best["archive_profile"] = evaluate(best["base"], reference, batch, TRAIN, tournament)["profile"]
+        best["archive_profile"] = training_record(search, best["base"], reference, batch, TRAIN, tournament)["profile"]
     held = key[0] == 0 and all(passed(p, cfg) for p in stats.values())
     # Do not let an unchanged layout roll fresh validation seeds until it passes.
     failed = stage.get("failed", [])
@@ -309,7 +347,7 @@ def step(search, state, rng, batch):
     held = held and identity not in failed
     if held:
         start = 60_000_000 + 3 * state["generation"]
-        check = evaluate(best["base"], groups, batch, range(start, start+3), tournament)
+        check = training_record(search, best["base"], groups, batch, range(start, start+3), tournament)
         best.update(validation=check["profile"], validation_start=start)
         held = all(passed(p, cfg) for p in check["profile"].values())
         if not held:
@@ -344,7 +382,9 @@ def step(search, state, rng, batch):
                f" worst_two={max(p['two'] for p in stats.values()):.3f} regression={key[0]}"
                f" defense_seed={seeds.start} validation_seed={best.get('validation_start', '-')}")
     details += f" rejected_groups={','.join(rejected) or '-'}"
+    details += f" repaired_pairs={sum(p.get('repaired', 0) for p in stats.values())} selection={priority}"
     if split:
+        details += f" defense_ops={','.join(operations)}"
         origin = next(i for i, record in enumerate(records) if record is best)
         slot = origin if origin < len(parents) else next(i for i, trials in enumerate(children) if origin in trials)
         details += f" defense_island_age={age+1} winner_island={defense_islands.LINES[slot]}"
@@ -371,6 +411,14 @@ def save(folder, state, best, event):
     for name in pair_meta.NAMES:
         ranks[name] = danger(profile[name], False)
     archive = state.setdefault("defense_records", {})
+    if len(archive.get("tournament", ())) == 2:
+        previous = out / "best_tournament.json"
+        if previous.exists():
+            old = layout.read_json(previous)
+            prior = old.get("archive_profile", old["profile"])
+            archive["tournament"] = list(max(danger(prior[k], True) for k in (*pair_meta.NAMES, "baseline")))
+        else:
+            archive.pop("tournament")
     if not any(p["rejected"] for p in (*fixed, *best["profile"].values())):
         for name, score in ranks.items():
             if name not in archive or list(score) < archive[name]:
@@ -380,15 +428,49 @@ def save(folder, state, best, event):
         storage.save_json(out / f"last_{event}.json", best)
 
 
-def audit(search, folder, names, workers, start, samples):
+def geometry_report(search, base, pair, seeds):
+    _, items, _ = layout.board_of(base)
+    walls = {(o["x"], o["y"]) for o in items if o["key"] == "Wall"}
+    grid = base_genome.Grid(layout.board_of(base)[0], items)
+    openings = {1: 0, 2: 0}
+    for x, y in walls:
+        for dx, dy in ((1, 0), (0, 1)):
+            for width in openings:
+                if ((x+(width+1)*dx, y+(width+1)*dy) in walls and
+                        all((x+i*dx, y+i*dy) not in grid.taken for i in range(1, width+1))):
+                    openings[width] += 1
+    initial = search.cells(base)
+    second = second_zone(search, base, pair, seeds)
+    return dict(inventory=layout.count_report(base), gaps=openings,
+                traps=[o for o in items if base_genome.catalog()[o["key"]]["kind"] == "trap"],
+                start_cells=len(initial), common_wave2_cells=len(second) if second is not None else None)
+
+
+def audit(search, folder, names, workers, start, samples, fresh=False):
     """Audit immutable snapshots on one common panel. No population writes."""
     state = layout.read_json(folder / "state.json")
     groups = panel(search, state)
+    if fresh:
+        rng = random.Random(f"audit/{start}")
+        anchor = state["bases"][0]
+        cells = search.cells(anchor)
+        groups = {name: [pair_meta.seed_pair(search, rng, anchor, cells, name, slot)
+                         for slot in (1, 2)] for name in pair_meta.NAMES}
+    if "human" in names and not search.humans:
+        raise ValueError("В Human Hall нет подходящих баз для сравнения")
+    bases = {}
+    for name in names:
+        if name == "human":
+            bases.update({"human_"+k[:12]: v for k, v in search.humans.items()})
+        elif name == "current":
+            bases[name] = state["bases"][0]
+        else:
+            bases[name] = layout.read_json(folder / "defense" / f"best_{name}.json")["base"]
     seeds = range(start, start + samples)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         def batch(base, pairs, seeds):
             cells = search.cells(base)
-            fixed = [[drops.snap(r, cells, search.limits["spells"]) for r in p] for p in pairs]
+            fixed = [prepare(p, cells, search.limits["spells"]) for p in pairs]
             jobs = {}
             for pair in fixed:
                 key = digest(pair)
@@ -396,10 +478,12 @@ def audit(search, folder, names, workers, start, samples):
                     jobs[key] = pool.submit(search.arena.evaluate, base, pair, seeds, stars=True)
             return [(*jobs[digest(pair)].result(), pair) for pair in fixed]
 
-        for name in names:
-            base = (state["bases"][0] if name == "current" else
-                    layout.read_json(folder / "defense" / f"best_{name}.json")["base"])
-            report = evaluate(base, groups, batch, seeds, False)
+        for name, base in bases.items():
+            report = training_record(search, base, groups, batch, seeds, False)
+            report["geometry"] = geometry_report(search, base, report["pair"], seeds)
+            report["fresh_recipes"] = fresh
+            if fresh:
+                name += "_fresh"
             report.update(generation=state["generation"], seed=start, samples=samples, groups=groups)
             out = folder / "audit" / f"defense_{state['generation']}_{name}_{start}_{samples}.json"
             storage.save_json(out, report)
