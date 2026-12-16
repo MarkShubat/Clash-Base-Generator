@@ -162,11 +162,14 @@ class Policy:
                 op = "stability"
                 child = refine(rng, island["steady"])
             else:
-                choices = ["first", "second", "both"]
+                choices = ["first", "second", "both", "redeploy"]
                 if leaders[0][2] or leaders[0][0][1] >= 95:
                     choices += ["local", "local", "second"]
                 op = pick(rng, history, choices)
-                if op == "local":
+                if op == "redeploy":
+                    child = pair.copy()
+                    child[wave] = army_genome.redeploy(rng, pair[wave], self.limits, self.cells)
+                elif op == "local":
                     parent = leaders[0]
                     child = refine(rng, parent[3])
                 else:

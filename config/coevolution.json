@@ -29,10 +29,8 @@
   "repair": 0.7
  },
  "random_attack": {
-  "drop_ticks": 600,
   "spell_first": 100,
-  "spell_last": 1800,
-  "points": 3
+  "spell_last": 1800
  },
  "storage": {
   "keep_states": 3,

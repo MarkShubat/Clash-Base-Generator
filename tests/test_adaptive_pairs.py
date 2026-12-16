@@ -190,3 +190,41 @@ class AdaptiveTest(unittest.TestCase):
             self.assertEqual(old, (folder/"state.json").read_bytes())
             with self.assertRaises(ValueError):
                 audit(s.arena, folder, [1], 1, 1295, "test")
+
+
+def test_troop_freedom_and_spell_preservation():
+    rng = random.Random(41)
+    limits = p.army.load()
+    zone = {(i, 2) for i in range(25)}
+    cards = ["Super Giant"] * 8 + ["Mega Sparky"]
+    plans = [p.army_genome.troop_plan(rng, cards, zone, limits, style)
+             for style in ("lead", "free", "waves") for _ in range(40)]
+    assert all(plan[0]["card"] == "Mega Sparky" and plan[0]["at"] <= 40
+               and all(o["at"] > plan[0]["at"] for o in plan[1:]) for plan in plans[:40])
+    assert max(len({o["x"] for o in plan}) for plan in plans) == len(cards)
+    assert any(plan[0]["card"] != "Mega Sparky" for plan in plans[40:])
+    assert any(max(o["at"] for o in plan) > 3000 for plan in plans[:40])
+    assert all(0 <= o["at"] <= p.district.attack.LAST for plan in plans for o in plan)
+    spells = [dict(card="Graveyard", x=9, y=10, at=0), dict(card="Frost", x=2, y=4, at=3)]
+    wave = dict(orders=spells + plans[0])
+    before = copy.deepcopy(wave)
+    for _ in range(100):
+        child = p.army_genome.redeploy(rng, wave, limits, zone)
+        assert [o for o in child["orders"] if o["card"] in limits["spells"]] == spells
+        assert p.army.counts(child) == p.army.counts(wave)
+        assert child["orders"] == sorted(child["orders"], key=lambda o: o["at"])
+    assert wave == before
+
+
+def test_legacy_drop_config_resume(tmp_path):
+    s = search()
+    state = copy.deepcopy(s.start(33))
+    state["config"]["random_attack"].update(points=3, drop_ticks=600)
+    p.storage.save_json(tmp_path/"state.json", state)
+    p.run(s, tmp_path, 1, True, 33)
+    assert p.layout.read_json(tmp_path/"pre_deployment/state.json") == state
+    assert p.layout.read_json(tmp_path/"state.json")["config"] == s.cfg
+    state["config"]["random_attack"]["points"] = 4
+    p.storage.save_json(tmp_path/"state.json", state)
+    with unittest.TestCase().assertRaises(ValueError):
+        p.run(s, tmp_path, 1, True, 33)

@@ -97,6 +97,8 @@ class Search:
         jobs = {}
         totals = [0, 0]
 
+        defense_train = defense.training_seeds(state)
+
         def batch(base, pairs, seeds):
             cells = self.cells(base)
             pending = []
@@ -116,7 +118,8 @@ class Search:
                     totals[1] += len(seeds)
                     stage = "verify" if seeds == check else "train" if seeds == train else "review"
                     if policy and phase == "DEFENSE":
-                        stage = "train" if seeds == defense.TRAIN else "verify"
+                        stage = ("train" if seeds == defense_train else
+                                 "review" if seeds == defense.TRAIN else "verify")
                     counts[stage][0] += round(full * len(seeds))
                     counts[stage][1] += len(seeds)
                 rows.append((score, bad, full, fixed))
@@ -229,6 +232,16 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
     path = folder / "state.json"
     if resume:
         state = layout.read_json(path)
+        # Only the two retired deployment defaults may differ on an old run.
+        old = state["config"]
+        settings_old = old.get("random_attack", {})
+        if settings_old.get("points") == 3 and settings_old.get("drop_ticks") == 600:
+            settings_new = {k: v for k, v in settings_old.items() if k not in ("points", "drop_ticks")}
+            if dict(old, random_attack=settings_new) == search.cfg and state["limits"] == search.limits:
+                backup = folder / "pre_deployment" / "state.json"
+                if not backup.exists():
+                    storage.save_json(backup, state)
+                state["config"] = search.cfg
         if state["config"] != search.cfg or state["limits"] != search.limits:
             raise ValueError("Конфигурация изменилась")
     else:

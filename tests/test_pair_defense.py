@@ -164,7 +164,7 @@ def test_spaced_quarry_preserves_inventory_and_front():
     def inventory(doc):
         return Counter((o["key"], o["level"], o.get("mode")) for o in p.layout.board_of(doc)[1])
     for seed in range(5):
-        child = d.defense_islands.quarry_seed(random.Random(seed), base, s.cfg)
+        child = d.defense_islands.quarry_seed(random.Random(seed), base, s.cfg, "rear")
         assert child and not p.layout.validate(child)
         assert inventory(child) == inventory(base)
         assert len(s.cells(child)) >= s.cfg["min_deploy_cells"]
@@ -223,14 +223,14 @@ def test_explorer_can_cross_a_valley_but_cannot_displace_leader():
         return dict(base=name, profile={"hall": dict(damage=damage, rejected=rejected)})
     rows = [entry("leader", 80), entry("meta", 85), entry("explore", 90),
             entry("worse", 95), entry("invalid", 99, 1)]
-    def keep(child, age, seed):
+    def keep(child, resets, seed):
         return d.defense_islands.survivors(
-            rows, [None, 3, child], rows[0], age, random.Random(seed),
-            lambda r: r["profile"]["hall"]["damage"])
-    assert keep(3, 1, 1) == ["leader", "meta", "worse"]
-    assert keep(3, 1, 2) == ["leader", "meta", "explore"]
-    assert keep(3, 12, 2) == ["leader", "meta", "worse"]
-    assert keep(4, 24, 2) == ["leader", "worse", "explore"]
+            rows, [[], [3], [child]], rows[0], resets, random.Random(seed),
+            lambda r: r["profile"]["hall"]["damage"], {})
+    assert keep(3, set(), 1) == ["leader", "meta", "worse"]
+    assert keep(3, set(), 2) == ["leader", "meta", "explore"]
+    assert keep(3, {2}, 2) == ["leader", "meta", "worse"]
+    assert keep(4, {1}, 2) == ["leader", "worse", "explore"]
 
 
 @pytest.mark.parametrize("damage,other,expected", [
@@ -264,3 +264,85 @@ def test_baseline_rejection_handoff(monkeypatch, tmp_path, damage, other, expect
     assert not (tmp_path/"defense/last_held.json").exists()
     assert not after["defense_records"]
     s.step(after, 2)
+
+
+def test_damage_before_rejections_and_strict_hold():
+    cfg = dict(d.DEFAULTS)
+    good = dict(clear=0, damage=61, stars=1, two=0, rejected=0)
+    bad = dict(clear=1, damage=100, stars=3, two=1, rejected=0)
+    def rank(hall, count):
+        record = dict(profile=dict(hall=hall, baseline=dict(good, damage=48, rejected=count)),
+                      score=(0, 0, 0, 0))
+        return d.selection(record, "all", {"baseline": {"damage": 48}}, cfg)
+    assert rank(good, 0) < rank(good, 1) < rank(bad, 0)
+    assert not d.passed(dict(good, rejected=1), cfg)
+
+
+def test_rejected_drop_gets_countertrial_without_mutating_source():
+    s, state = setup()
+    base = state["bases"][0]
+    order = dict(card="Super Giant", at=2500, late=True, x=-1, y=-1)
+    pair = [dict(orders=[order]), dict(orders=[])]
+    def batch(base, pairs, seeds):
+        rows = []
+        for candidate in pairs:
+            failed = candidate[0]["orders"][0].get("late")
+            score = (-1, 40, 0, 0, 0, 0) if failed else (0, 100, 0, 0, 3, 1)
+            rows.append((score, [[0], []] if failed else [[], []], int(not failed), candidate))
+        return rows
+    r = d.training_record(s, base, {"baseline": [pair]}, batch, d.TRAIN, False)
+    assert r["profile"]["baseline"]["rejected"] == 1
+    assert r["profile"]["baseline"]["damage"] == 100
+    assert order["late"] and order["x"] == -1
+    assert r["pair"][0]["orders"][0]["at"] == 2500
+
+
+def test_rotation_rebases_and_preserves_stall_and_validation_history():
+    s, state = setup(96, islands=True)
+    state["defense_steps"] = d.ROTATE-1
+    first, _ = s.step(state, 1)
+    first["protection"] = {"golem": {"damage": 10}}
+    first["defense_stage"]["failed"] = ["previous"]
+    first["defense_stage"]["stall"] = 5
+    second, results = s.step(first, 2)
+    assert second["defense_panel"] == d.TRAIN.stop
+    assert second["probes"] != first["probes"]
+    assert second["recipes"] == first["recipes"]
+    assert second["protection"]["golem"]["damage"] == 96
+    assert second["defense_stage"]["failed"] == ["previous"]
+    assert second["defense_stage"]["stall"] == 6
+    assert "archive_profile" in results[0][1]
+    assert "verify_clears=0/0" in s.stats
+    resumed, _ = search(fixed(96, 2)).step(json.loads(json.dumps(first)), 1)
+    assert resumed == second
+
+
+def test_line_stagnation_and_adaptive_budget():
+    m = d.defense_islands
+    state = dict(defense_island_age=24, line_stalls=[0, 1, 12])
+    rng = random.Random(4)
+    assert m.schedule(state, rng, 3) == ([0, 1, 2], {2})
+    state.update(line_stalls=[0, 24, 0], defense_island_age=25)
+    assert m.schedule(state, rng, 3)[1] == {1}
+    state.update(defense_island_age=27, line_stalls=[0, 0, 0], line_progress=[1, 0, 0])
+    budgets = [m.schedule(state, rng, 3)[0] for _ in range(50)]
+    assert all(len(b) == 3 for b in budgets)
+    assert any(b.count(0) == 2 for b in budgets)
+    state["defense_island_age"] = 26
+    assert m.schedule(state, rng, 3)[0] == [0, 1, 2]
+
+
+@pytest.mark.parametrize("style", d.defense_islands.STYLES)
+def test_meta_layouts(style):
+    s, state = setup()
+    base = state["bases"][0]
+    child = d.defense_islands.quarry_seed(random.Random(133), base, s.cfg, style)
+    assert child and not p.layout.validate(child)
+    assert len(s.cells(child)) >= s.cfg["min_deploy_cells"]
+
+
+def test_phase_limit_is_not_a_win():
+    s, state = setup(99, patience=20)
+    state["phase_generation"] = 59
+    after, _ = s.step(state)
+    assert s.event == "defense_limit" and after["phase"] == "ATTACK"

@@ -71,7 +71,7 @@ def seed_pair(search, rng, target, cells, kind, slot):
     for wave in range(2):
         cards, spells = roster(rng, kind, wave, slot, search.limits)
         recipe = army_genome.deploy(rng, district, items, f"wave{wave+1}",
-                                    search.cfg["random_attack"], cells, cards, spells)
+                                    search.cfg["random_attack"], cells, cards, spells, search.limits)
         errors = army.problems(recipe, search.limits)
         if army.spaces(recipe, search.limits)[0] != search.limits["troop_spaces"]:
             errors.append("Incomplete meta army")
