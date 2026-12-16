@@ -34,8 +34,15 @@ def identity(pair):
 
 
 def rank(row):
-    (valid, damage, hp, negative_left), _, full, _ = row
+    score, _, full, _ = row
+    valid, damage, hp, negative_left = score[:4]
+    if len(score) == 6:
+        return valid, score[4], damage, negative_left, hp
     return valid, full, damage, negative_left, hp
+
+
+def success(row):
+    return row[0][5] if len(row[0]) == 6 else row[2]
 
 
 def select(rows):
@@ -178,7 +185,7 @@ def evolve(search, state, rng, target, batch, train, age):
             training = {identity(r[3]): r for r in shortlist}
             def stable(row):
                 key = identity(row[3])
-                return (*rank(row)[:2], min(training[key][2], review_by_id[key][2]), *rank(row)[2:])
+                return (*rank(row)[:2], min(success(training[key]), success(review_by_id[key])), *rank(row)[2:])
             top.sort(key=stable, reverse=True)
             # Preserve an attack that cleared both halves even when a lucky
             # training-only pair outranks it on damage next generation.
@@ -205,7 +212,7 @@ def evolve(search, state, rng, target, batch, train, age):
         accepted += sum(identity(p) in offspring - old for p in chosen)
         offset = age % SIZE if restarts and restarts[-1] == i else 0
         chosen.extend(fresh(i, (offset + slot) % SIZE) for slot in range(SIZE - len(chosen)))
-        archive = [r[3] for r in top if r[0][0] == 0 and r[2] > 0][:2]
+        archive = [r[3] for r in top if r[0][0] == 0 and success(r) > 0][:2]
         updated.append(dict(name=names[i], pairs=chosen, best=list(best), stall=stall, **learning,
                             panel=train.start, archive=archive or island.get("archive", [])))
     population = [p for island in updated for p in island["pairs"]]

@@ -177,7 +177,14 @@ def mutate(rng, document, radius, changes, config):
         for _ in range(rng.randint(1, changes)):
             op = rng.choices(list(weights), list(weights.values()))[0]
             dx, dy = rng.randint(-radius, radius), rng.randint(-radius, radius)
-            if op == "wall_move" and walls:
+            if op == "cluster" and solid:
+                anchor = items[rng.choice(solid)]
+                span = rng.randint(3, 7)
+                cluster = [i for i, obj in enumerate(items)
+                           if max(abs(obj[k] - anchor[k]) for k in ("x", "y")) <= span]
+                if len(cluster) > 1:
+                    shift(grid, cluster, dx, dy)
+            elif op == "wall_move" and walls:
                 shift(grid, [rng.choice(walls)], dx, dy)
             elif op == "wall_segment" and walls:
                 run, axis = wall_run(grid, rng.choice(walls))
@@ -204,4 +211,32 @@ def mutate(rng, document, radius, changes, config):
             child = finish(document, items, district, config)
             if child:
                 return child
+    return None
+
+
+def crossover(rng, parent, donor, config):
+    """Copy a spatial cluster from a compatible parent, retaining object identities."""
+    district, source, _ = layout.board_of(parent)
+    other, target, _ = layout.board_of(donor)
+    if district != other or [i["key"] for i in source] != [i["key"] for i in target]:
+        return None
+    for _ in range(config["base_mutation"]["tries"]):
+        anchor = rng.choice(target)
+        radius = rng.randint(3, 8)
+        region = [i for i, item in enumerate(target)
+                  if max(abs(item[k] - anchor[k]) for k in ("x", "y")) <= radius]
+        items = [dict(item) for item in source]
+        grid = Grid(district, items)
+        for i in region:
+            grid.lift(i)
+        for i in region:
+            x, y = target[i]["x"], target[i]["y"]
+            if not grid.fits(i, x, y):
+                break
+            grid.put(i, x, y)
+        else:
+            if items != source and items != target:
+                child = finish(parent, items, district, config)
+                if child:
+                    return child
     return None

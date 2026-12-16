@@ -89,6 +89,7 @@ def opening_archive(rows):
     groups = defaultdict(dict)
     for score, _, full, pair in rows:
         if score[0] == 0:
+            full = score[4] if len(score) == 6 else full
             groups[digest(pair[0]["orders"])][digest(pair[1]["orders"])] = (full, score[1], pair[0])
     ranked = []
     for group in groups.values():

@@ -4,7 +4,7 @@
 
 Начинать с [PROGRESS.md](PROGRESS.md) → [CHECKLIST.md](CHECKLIST.md) → [Plan.md](Plan.md).
 
-Текущий приоритет: довести одноступенчатую атаку на Golem Quarry до 0 отклонённых высадок, проверить её на независимых seed и сохранить эталонные сценарий/replay. Затем отдельно исследовать последовательность двух атак и подготовить коэволюцию базы и атак. Подробности — в [PROGRESS.md](PROGRESS.md) и [Plan.md](Plan.md).
+Текущий этап — коэволюция Golem Quarry за две атаки на ветке `feature/pairs-phases`. [Запуск и аудит защиты](docs/defense.md) · [Поиск атак](docs/adaptive_pairs.md).
 
 ## Где что лежит
 

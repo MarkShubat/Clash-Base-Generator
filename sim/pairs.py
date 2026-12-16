@@ -12,6 +12,7 @@ import army
 import army_genome
 import pair_islands
 import pair_audit
+import pair_defense as defense
 import base_genome
 import drops
 import layout
@@ -89,6 +90,9 @@ class Search:
         if phase == "DEFENSE":
             verify = state.get("verify_seed", params["seed_from"] + width)
         check = range(verify, verify + 3)
+        policy = state.get("defense")
+        tournament = policy and policy["objective"] == "tournament"
+        track_stars = tournament or (policy and phase == "DEFENSE")
         counts = {"train": [0, 0], "review": [0, 0], "verify": [0, 0]}
         jobs = {}
         totals = [0, 0]
@@ -101,7 +105,8 @@ class Search:
                 key = digest(base), digest(fixed), seeds
                 fresh = key not in jobs
                 if fresh:
-                    jobs[key] = pool.submit(self.arena.evaluate, base, fixed, seeds)
+                    jobs[key] = pool.submit(self.arena.evaluate, base, fixed, seeds,
+                                            **({"stars": True} if track_stars else {}))
                 pending.append((jobs[key], fixed, fresh))
             rows = []
             for job, fixed, fresh in pending:
@@ -110,6 +115,8 @@ class Search:
                     totals[0] += round(full * len(seeds))
                     totals[1] += len(seeds)
                     stage = "verify" if seeds == check else "train" if seeds == train else "review"
+                    if policy and phase == "DEFENSE":
+                        stage = "train" if seeds == defense.TRAIN else "verify"
                     counts[stage][0] += round(full * len(seeds))
                     counts[stage][1] += len(seeds)
                 rows.append((score, bad, full, fixed))
@@ -118,7 +125,7 @@ class Search:
         rank = pair_islands.rank
 
         def confirmed(row):
-            return row[0][0] == 0 and row[2] >= 2 / 3
+            return row[0][0] == 0 and pair_islands.success(row) >= 2 / 3
 
         def entry(base, rows):
             best = max(rows, key=rank)
@@ -150,13 +157,13 @@ class Search:
             next_state.update(peak=list(peak), stagnation=stalled, hall=hall, islands=islands,
                               damage_stagnation=damage_stall)
             details = f" damage_stagnation={damage_stall} fitness_stagnation={stalled} {details}"
-            candidates = [r[3] for r in ranked if r[0][0] == 0 and r[2] > 0]
+            candidates = [r[3] for r in ranked if r[0][0] == 0 and pair_islands.success(r) > 0]
             wins = [r for r in batch(target, candidates, check) if confirmed(r)]
             if wins:
                 winner = max(wins, key=rank)
-                best.update(pair=winner[3], score=winner[0], verified=winner[2])
+                best.update(pair=winner[3], score=winner[0], verified=pair_islands.success(winner))
                 known = {digest(p) for p in champions}
-                for row in wins:
+                for row in ([winner] if tournament else wins):
                     if digest(row[3]) not in known:
                         champions.append(row[3])
                         known.add(digest(row[3]))
@@ -168,7 +175,12 @@ class Search:
                 origin = self.origins[pair_islands.identity(winner[3])]
                 details += f" confirmed_origin={origin}"
                 best.update(verify_seed=verify, origin=origin)
+                if policy:
+                    best.update(objective=policy["objective"])
+                    details += " breached=1"
                 next_state["damage_stagnation"] = 0
+        elif phase == "DEFENSE" and policy:
+            results, event, stalled, new_bases, details = defense.step(self, next_state, rng, batch)
         elif phase == "DEFENSE":
             # Keep the winning attack and every historical champion fixed.
             panel = list({digest(p): p for p in hall + champions}.values())
@@ -200,13 +212,19 @@ class Search:
                       f"next_phase={next_state['phase']} event={event} stagnation={stalled} "
                       f"clears={totals[0]}/{totals[1]} champions={len(champions)} "
                       f"new_bases={new_bases} new_pairs={new_pairs} leader_changed={int(changed)}{details}")
+        if policy and phase == "DEFENSE":
+            verify = results[0][1].get("validation_start", "-")
         self.stats += f" panel={start if phase == 'ATTACK' else '-'} verify_seed={verify}"
         self.stats += "".join(f" {stage}_clears={wins}/{n}" for stage, (wins, n) in counts.items())
+        if policy:
+            self.stats += f" defense={policy['mode']} objective={policy['objective']} target={policy['target']}"
+            if track_stars:
+                self.stats += f" stars={results[0][1]['score'][4]:.3f}"
         self.event = event
         return next_state, results
 
 
-def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_cache=False):
+def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_cache=False, options=None):
     settings = search.cfg["storage"]
     path = folder / "state.json"
     if resume:
@@ -233,28 +251,28 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
             pair_audit.check_repeat(search.arena, search.reference, search.baseline, district.SEED)
             search.arena.result_limit = settings["cache_entries"] * 4
         print(f"adaptive=1 pair_cache_limit={search.arena.result_limit}", flush=True)
-    if resume and "panel" not in state:
-        backup = folder / "pre_rotation" / "state.json"
-        if not backup.exists():
-            storage.save_json(backup, state)
-    if resume and len(state.get("islands", [])) == 8:
-        backup = folder / "pre_dragons" / "state.json"
-        if not backup.exists():
-            storage.save_json(backup, state)
-    if resume and len(state.get("islands", [])) == 4:
-        backup = folder / "pre_meta" / "state.json"
-        if not backup.exists():
-            storage.save_json(backup, state)
-    if resume and "islands" not in state and state.get("phase") == "ATTACK":
-        backup = folder / "pre_islands" / "state.json"
-        if not backup.exists():
-            storage.save_json(backup, state)
-    if resume and "phase" not in state:
-        backup = folder / "legacy"
-        if not (backup / "state.json").exists():
-            for old in folder.glob("elite_*.json"):
-                storage.save_json(backup / old.name, layout.read_json(old))
-            storage.save_json(backup / "state.json", state)
+    if resume:
+        # Some historical formats overlap. Snapshot once per applicable migration.
+        migrations = {"pre_rotation": "panel" not in state,
+                      "pre_dragons": len(state.get("islands", [])) == 8,
+                      "pre_meta": len(state.get("islands", [])) == 4,
+                      "pre_islands": "islands" not in state and state.get("phase") == "ATTACK"
+                                     and "cycle" not in state,
+                      "legacy": "phase" not in state}
+        for name, applies in migrations.items():
+            backup = folder / name / "state.json"
+            if applies and not backup.exists():
+                if name == "legacy":
+                    for old in folder.glob("elite_*.json"):
+                        storage.save_json(backup.parent / old.name, layout.read_json(old))
+                storage.save_json(backup, layout.read_json(path))
+    if options is not None or state.get("adaptive") or "defense" in state:
+        if resume and "defense" not in state:
+            backup = folder / "pre_defense" / "state.json"
+            if not backup.exists():
+                storage.save_json(backup, layout.read_json(path))
+        defense.configure(state, options or {})
+        print("defense", state["defense"], flush=True)
     for _ in range(count):
         start = monotonic()
         previous_count = len(state.get("champions", []))
@@ -289,6 +307,8 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
                      f" cache_misses={search.arena.misses-misses}")
         storage.save_json(folder / "best_base.json", best["base"])
         storage.save_json(folder / "best_attack.json", best["pair"])
+        if "profile" in best:
+            defense.save(folder, state, best, search.event)
         if search.event == "confirmed":
             storage.save_json(folder / "champions" / f"{gen:06d}.json",
                               dict(best, cycle=state["cycle"],
@@ -301,6 +321,10 @@ def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_
         storage.record_metrics(folder, line)
         fields = dict(field.split("=", 1) for field in search.stats.split() if "=" in field)
         event = "" if search.event == "-" else " " + search.event
+        if "focus" in fields:
+            event += f" {fields['focus']} stall={fields['stagnation']}"
+        if stars := fields.get("stars"):
+            event += f" {stars}★"
         print(f"{gen} C{fields['cycle']} {fields['phase']} {fields['phase_generation']} "
               f"{best['score'][1]:.1f}% V={fields['verify_clears']} {elapsed:.1f}s{event}",
               flush=True)
@@ -321,8 +345,35 @@ def main():
     parser.add_argument("--no-pair-cache", action="store_true", help="Отключить кэш пар на этот запуск")
     parser.add_argument("--audit", nargs="+", type=int, metavar="GEN",
                         help="Проверить сохранённых чемпионов отдельно от обучения")
-    parser.add_argument("--audit-start", type=int, default=700000)
+    parser.add_argument("--audit-start", type=int)
+    parser.add_argument("--defense", dest="mode", choices=("adaptive", "manual", "sequential"))
+    parser.add_argument("--objective", choices=("clear", "tournament"))
+    parser.add_argument("--focus", help="golem, sparky, ground, hybrid, dragons, champion:1, all")
+    parser.add_argument("--sequence", nargs="+")
+    parser.add_argument("--target", type=float)
+    parser.add_argument("--tolerance", type=float)
+    parser.add_argument("--patience", type=int)
+    parser.add_argument("--defense-islands", dest="islands", action=argparse.BooleanOptionalAction,
+                        default=None)
+    parser.add_argument("--audit-defense", nargs="+", choices=("current", "clear", "tournament",
+                        "universal", *defense.pair_meta.NAMES))
+    parser.add_argument("--samples", type=int, default=10)
     args = parser.parse_args()
+    if args.audit_start is None:
+        args.audit_start = 800000 if args.audit_defense else 700000
+    if args.audit_defense and (args.profile is not None or args.audit or args.generations or args.resume
+                               or args.adaptive or args.samples < 1 or args.audit_start < 1
+                               or args.audit_start + args.samples > defense.TRAIN.start):
+        parser.error("Для --audit-defense нужен отдельный запуск и свободный диапазон seed")
+    options = {k: vars(args)[k] for k in defense.DEFAULTS if vars(args)[k] is not None}
+    if options and not args.generations:
+        parser.error("Для защиты укажите --generations")
+    if args.focus and args.sequence:
+        parser.error("Выберите --focus или --sequence")
+    if args.focus or args.sequence:
+        mode = "manual" if args.focus else "sequential"
+        if options.setdefault("mode", mode) != mode:
+            parser.error("Параметр специализации не соответствует режиму")
     if args.audit and (args.profile is not None or args.generations or args.resume or args.adaptive
                        or min(args.audit) < 1 or args.audit_start < 1):
         parser.error("--audit требует положительные номера и отдельный запуск")
@@ -371,7 +422,9 @@ def main():
                       cfg["storage"]["cache_entries"])
         search = Search(arena, cells, cfg, limits)
         folder = ROOT / "data/interim/pairs" / args.run
-        if args.audit:
+        if args.audit_defense:
+            defense.audit(search, folder, args.audit_defense, args.workers, args.audit_start, args.samples)
+        elif args.audit:
             import subprocess
             version = subprocess.run(["git", "-C", str(engine), "rev-parse", "HEAD"],
                                      capture_output=True, text=True).stdout.strip() or "unknown"
@@ -380,7 +433,7 @@ def main():
             search.after_cells = lambda base, dead: zone.reachable(
                 catalogue, layout.engine_board(base)["board"], dead)
             run(search, folder, args.generations, args.resume, args.seed, args.workers,
-                args.adaptive, args.no_pair_cache)
+                args.adaptive or not args.resume, args.no_pair_cache, options or None)
         else:
             search.check()
 

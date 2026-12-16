@@ -61,6 +61,9 @@ class Arena:
                 del self.pending[key]
 
     def trial(self, base, pair, seed):
+        return self._trial(base, pair, seed)[:4]
+
+    def _trial(self, base, pair, seed):
         first, second = pair
         initial = self.first_attack(base, first, seed)
         a, b = district.two_attacks(self.battle, base, first, second, seed,
@@ -69,7 +72,7 @@ class Arena:
         if errors:
             raise ValueError(errors)
         hp = a["survivor_hp"] + (b["survivor_hp"] if a["percent"] < 100 else 0)
-        return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"]
+        return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"], b.get("stars")
 
     def cached_trial(self, key, base, pair, seed):
         # Only compact results here. Training and verification use disjoint seeds.
@@ -78,20 +81,26 @@ class Arena:
                 self.hits += 1
                 return self.results[key]
             self.misses += 1
-        row = self.trial(base, pair, seed)
+        row = self._trial(base, pair, seed)
         with self.lock:
             self.results[key] = row
             storage.trim(self.results, self.result_limit)
         return row
 
-    def evaluate(self, base, pair, seeds):
+    def evaluate(self, base, pair, seeds, stars=False):
         if self.result_limit:
             key = digest([base, pair])
             rows = [self.cached_trial((key, s), base, pair, s) for s in seeds]
         else:
-            rows = [self.trial(base, pair, seed) for seed in seeds]
+            rows = [self._trial(base, pair, seed) for seed in seeds]
+        outcomes = [r[4] for r in rows]
+        rows = [r[:4] for r in rows]
         rejected = [sorted({i for _, _, bad, _ in rows for i in bad[j]}) for j in (0, 1)]
         score = (-mean(len(a) + len(b) for _, _, (a, b), _ in rows),
                  mean(p for p, _, _, _ in rows), mean(h for _, h, _, _ in rows),
                  -mean(left for _, _, _, left in rows))
+        if stars:
+            if any(s not in (0, 1, 2, 3) for s in outcomes):
+                raise ValueError("Нет накопительных звёзд после двух атак")
+            score += (mean(outcomes), mean(s >= 2 for s in outcomes))
         return score, rejected, mean(p == 100 for p, _, _, _ in rows)
