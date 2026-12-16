@@ -11,6 +11,7 @@ import two_attacks as district
 import army
 import army_genome
 import pair_islands
+import pair_audit
 import base_genome
 import drops
 import layout
@@ -132,6 +133,8 @@ class Search:
         if phase == "ATTACK":
             ranked, islands, resets, details, new_pairs = pair_islands.evolve(
                 self, state, rng, target, batch, train, age)
+            if state.get("adaptive"):
+                next_state["openings"] = self.openings or state.get("openings", [])
             if resets:
                 event = "restart_islands_" + "_".join(map(str, resets))
             limit = self.cfg["storage"]["hall_attacks"]
@@ -161,6 +164,10 @@ class Search:
                 next_state.update(phase="DEFENSE", verify_seed=verify, phase_generation=0, stagnation=0, peak=[])
                 event = "confirmed"
                 next_state.pop("islands")
+                next_state.pop("openings", None)
+                origin = self.origins[pair_islands.identity(winner[3])]
+                details += f" confirmed_origin={origin}"
+                best.update(verify_seed=verify, origin=origin)
                 next_state["damage_stagnation"] = 0
         elif phase == "DEFENSE":
             # Keep the winning attack and every historical champion fixed.
@@ -199,7 +206,7 @@ class Search:
         return next_state, results
 
 
-def run(search, folder, count, resume, seed, workers=1):
+def run(search, folder, count, resume, seed, workers=1, adaptive=False, no_pair_cache=False):
     settings = search.cfg["storage"]
     path = folder / "state.json"
     if resume:
@@ -211,6 +218,21 @@ def run(search, folder, count, resume, seed, workers=1):
             raise ValueError("Папка занята. Для продолжения добавьте --resume")
         state = search.start(seed)
         storage.save_generation(folder, 0, state, settings["keep_states"])
+    if state.get("adaptive", 0) not in (0, 1):
+        raise ValueError("Неизвестная версия адаптивного поиска")
+    if adaptive and not state.get("adaptive"):
+        if resume:
+            backup = folder / "pre_adaptive" / "state.json"
+            if not backup.exists():
+                storage.save_json(backup, state)
+        state["adaptive"] = 1
+    if state.get("adaptive"):
+        search.arena.result_limit = 0
+        if not no_pair_cache:
+            # Probe a real two-wave reference from scratch each time the process starts.
+            pair_audit.check_repeat(search.arena, search.reference, search.baseline, district.SEED)
+            search.arena.result_limit = settings["cache_entries"] * 4
+        print(f"adaptive=1 pair_cache_limit={search.arena.result_limit}", flush=True)
     if resume and "panel" not in state:
         backup = folder / "pre_rotation" / "state.json"
         if not backup.exists():
@@ -237,6 +259,8 @@ def run(search, folder, count, resume, seed, workers=1):
         start = monotonic()
         previous_count = len(state.get("champions", []))
         before = search.arena.battles
+        if state.get("adaptive"):
+            hits, misses = search.arena.hits, search.arena.misses
         gen = state["generation"] + 1
 
         def progress(total):
@@ -260,6 +284,9 @@ def run(search, folder, count, resume, seed, workers=1):
         line += (f" battles={battles} elapsed={elapsed:.1f}s "
                  f"battles/s={battles/max(elapsed, 1e-9):.2f} workers={workers} "
                  f"{search.stats}")
+        if state.get("adaptive"):
+            line += (f" adaptive=1 cache_hits={search.arena.hits-hits}"
+                     f" cache_misses={search.arena.misses-misses}")
         storage.save_json(folder / "best_base.json", best["base"])
         storage.save_json(folder / "best_attack.json", best["pair"])
         if search.event == "confirmed":
@@ -287,7 +314,17 @@ def main():
     parser.add_argument("--workers", type=int, default=1, help="Число параллельных исполнителей движка")
     parser.add_argument("--profile", type=int, metavar="N",
                         help="P1: N замеров каждого режима на одном и заданном числе workers")
+    parser.add_argument("--adaptive", action="store_true", help="Включить 10 островов и сохранить режим")
+    parser.add_argument("--no-pair-cache", action="store_true", help="Отключить кэш пар на этот запуск")
+    parser.add_argument("--audit", nargs="+", type=int, metavar="GEN",
+                        help="Проверить сохранённых чемпионов отдельно от обучения")
+    parser.add_argument("--audit-start", type=int, default=700000)
     args = parser.parse_args()
+    if args.audit and (args.profile is not None or args.generations or args.resume or args.adaptive
+                       or min(args.audit) < 1 or args.audit_start < 1):
+        parser.error("--audit требует положительные номера и отдельный запуск")
+    if (args.adaptive or args.no_pair_cache) and not args.generations:
+        parser.error("Для настройки поиска укажите --generations")
     if args.profile is not None and (args.profile < args.workers or args.generations or args.resume):
         parser.error("--profile требует N >= workers и несовместим с --generations и --resume")
     if args.workers < 1:
@@ -330,8 +367,17 @@ def main():
         arena = Arena(battle, lambda r: district.carried_spells(r, cards, library),
                       cfg["storage"]["cache_entries"])
         search = Search(arena, cells, cfg, limits)
-        if args.generations:
-            run(search, ROOT / "data/interim/pairs" / args.run, args.generations, args.resume, args.seed, args.workers)
+        folder = ROOT / "data/interim/pairs" / args.run
+        if args.audit:
+            import subprocess
+            version = subprocess.run(["git", "-C", str(engine), "rev-parse", "HEAD"],
+                                     capture_output=True, text=True).stdout.strip() or "unknown"
+            pair_audit.audit(arena, folder, args.audit, args.workers, args.audit_start, version)
+        elif args.generations:
+            search.after_cells = lambda base, dead: zone.reachable(
+                catalogue, layout.engine_board(base)["board"], dead)
+            run(search, folder, args.generations, args.resume, args.seed, args.workers,
+                args.adaptive, args.no_pair_cache)
         else:
             search.check()
 

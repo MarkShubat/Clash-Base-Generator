@@ -22,6 +22,9 @@ class Arena:
         self.limit = limit
         self.cache = {}
         self.pending = {}
+        self.results = {}
+        self.result_limit = 0
+        self.hits = self.misses = 0
         self.lock = Lock()
         self.counter_lock = Lock()
 
@@ -68,8 +71,25 @@ class Arena:
         hp = a["survivor_hp"] + (b["survivor_hp"] if a["percent"] < 100 else 0)
         return b["percent"], hp, [a["rejected"], b["rejected"]], b["building_hp"]
 
+    def cached_trial(self, key, base, pair, seed):
+        # Only compact results here. Training and verification use disjoint seeds.
+        with self.lock:
+            if key in self.results:
+                self.hits += 1
+                return self.results[key]
+            self.misses += 1
+        row = self.trial(base, pair, seed)
+        with self.lock:
+            self.results[key] = row
+            storage.trim(self.results, self.result_limit)
+        return row
+
     def evaluate(self, base, pair, seeds):
-        rows = [self.trial(base, pair, seed) for seed in seeds]
+        if self.result_limit:
+            key = digest([base, pair])
+            rows = [self.cached_trial((key, s), base, pair, s) for s in seeds]
+        else:
+            rows = [self.trial(base, pair, seed) for seed in seeds]
         rejected = [sorted({i for _, _, bad, _ in rows for i in bad[j]}) for j in (0, 1)]
         score = (-mean(len(a) + len(b) for _, _, (a, b), _ in rows),
                  mean(p for p, _, _, _ in rows), mean(h for _, h, _, _ in rows),

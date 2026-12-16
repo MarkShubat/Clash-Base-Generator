@@ -1,7 +1,8 @@
-"""Nine independent populations. Exchange waves, never compete for another island's slots."""
+"""Independent populations with optional adaptive search. Exchange waves, never compete for another island's slots."""
 import army
 import army_genome
 import pair_meta
+import pair_adaptive as adaptive
 import placement_brute
 from pair_arena import digest
 
@@ -69,16 +70,33 @@ def evolve(search, state, rng, target, batch, train, age):
     params = search.cfg["cycle"]
     cells = search.cells(target)
 
+    policy = (adaptive.Policy(search, state, rng, target, train, age, cells)
+              if state.get("adaptive") else None)
+    names = NAMES + (("chaos",) if policy else ())
+    search.origins = {}
+
     def fresh(i, slot):
-        if NAMES[i] in pair_meta.NAMES:
-            return pair_meta.seed_pair(search, rng, target, cells, NAMES[i], slot)
-        return search.random_pair(rng, target)
+        if names[i] in pair_meta.NAMES:
+            pair = pair_meta.seed_pair(search, rng, target, cells, names[i], slot)
+        else:
+            pair = search.random_pair(rng, target)
+        return policy.fresh(pair, names[i] == "chaos") if policy else pair
 
     # Append to a copy so a resumed four-island run retains every parent and clock.
     islands = list(state.get("islands") or [dict(pairs=state["hall"])])
-    for i in range(len(islands), len(NAMES)):
+    for i in range(len(islands), len(names)):
         islands.append(dict(pairs=[fresh(i, slot) for slot in range(SIZE)]))
-    parents = [batch(target, island["pairs"], train) for island in islands]
+    if len(islands) != len(names):
+        raise ValueError("Неизвестный набор островов")
+    if policy:
+        # One batch keeps eight workers busy even with four parents per island.
+        all_parents = iter(batch(target, [p for island in islands for p in island["pairs"]], train))
+        parents = [[next(all_parents) for _ in island["pairs"]] for island in islands]
+        policy.prepare(islands, parents)
+        if not policy.openings:
+            policy.openings = adaptive.opening_archive([r for group in parents for r in group])
+    else:
+        parents = [batch(target, island["pairs"], train) for island in islands]
     old = {identity(row[3]) for group in parents for row in group}
     updated, restarts = [], []
     offspring = set()
@@ -86,11 +104,16 @@ def evolve(search, state, rng, target, batch, train, age):
     extra = range(train.stop, train.stop + len(train))
     finalists = []
     pools = []
+    proposals = []
     for i, (island, rows) in enumerate(zip(islands, parents, strict=True)):
         stall = island.get("stall", 0)
         scale = (2 if stall >= 25 else 1) * (2 if i == 2 else 1)
         children = []
-        if age > params["warmup"]:
+        labels = []
+        if policy and age > params["warmup"]:
+            children, labels = policy.children(i, island, select(rows)[:SIZE], fresh, fill_wave, refine)
+            local += sum(op in ("local", "champion") for op, _ in labels)
+        elif age > params["warmup"]:
             leaders = select(rows)[:SIZE]
             for j, (_, bad, _, pair) in enumerate(leaders):
                 child = pair.copy()
@@ -111,21 +134,59 @@ def evolve(search, state, rng, target, batch, train, age):
                 children.append([fill_wave(rng, r, search.limits) for r in child])
         generated += len(children)
         archive = island.get("archive", [])
-        evaluated = batch(target, children + archive, train)
+        if policy and island.get("steady"):
+            archive = archive + [island["steady"]]
+        proposals.append((children, labels, children + archive))
+
+    # Small, uneven adaptive quotas would leave workers idle with one batch per island.
+    evaluated_all = iter(batch(target, [p for _, _, group in proposals for p in group], train))
+    for island, rows, (children, labels, group) in zip(islands, parents, proposals, strict=True):
+        evaluated = [next(evaluated_all) for _ in group]
         offspring.update(identity(r[3]) for r in evaluated[:len(children)])
         group = select(rows + evaluated)
         # Give a consistent near-clear a chance even if two lucky clears beat it.
         steady = max(group, key=lambda r: (r[0][0], r[0][1]))
         shortlist = select(group[:2] + [steady])
-        pools.append((group, shortlist))
+        if policy and island.get("steady"):
+            key = identity(island["steady"])
+            shortlist = select(shortlist + [r for r in group if identity(r[3]) == key])
+        learning = {}
+        if policy:
+            learning = adaptive.learn(island, labels, evaluated[:len(children)], rows, rank)
+            for (op, parent), child in zip(labels, evaluated):
+                policy.wins[op] += int(rank(child) > rank(parent))
+        pools.append((group, shortlist, learning))
         finalists.extend(shortlist)
 
     # Batch across islands to keep workers busy. Holdout never participates here.
     reviews = batch(target, [r[3] for r in finalists], extra)
     reviewed = {identity(r[3]): combine(r, v)
                 for r, v in zip(finalists, reviews, strict=True)}
-    for i, (island, (group, shortlist)) in enumerate(zip(islands, pools, strict=True)):
+    review_by_id = {identity(r[3]): r for r in reviews}
+    train_counts, review_counts = [], []
+    for i, (island, (group, shortlist, learning)) in enumerate(zip(islands, pools, strict=True)):
         top = select([reviewed[identity(r[3])] for r in shortlist])
+        for r in top:
+            search.origins.setdefault(identity(r[3]), names[i])
+        if policy:
+            def counts(rows):
+                return f"{names[i]}:{round(sum(r[2] for r in rows)*len(train))}/{len(rows)*len(train)}"
+            train_counts.append(counts(group))
+            review_counts.append(counts([review_by_id[identity(r[3])] for r in shortlist]))
+            # For equal total clears prefer candidates that succeed on both
+            # halves. Keep eligibility for verification unchanged.
+            training = {identity(r[3]): r for r in shortlist}
+            def stable(row):
+                key = identity(row[3])
+                return (*rank(row)[:2], min(training[key][2], review_by_id[key][2]), *rank(row)[2:])
+            top.sort(key=stable, reverse=True)
+            # Preserve an attack that cleared both halves even when a lucky
+            # training-only pair outranks it on damage next generation.
+            steady = [r for r in top if r[0][0] == 0 and stable(r)[2] > 0]
+            if steady:
+                learning["steady"] = steady[0][3]
+            elif island.get("steady") and island.get("panel") == train.start:
+                learning["steady"] = island["steady"]
         keys = {identity(r[3]) for r in top}
         group = top + [r for r in group if identity(r[3]) not in keys]
         best = rank(top[0])[:3]
@@ -134,7 +195,10 @@ def evolve(search, state, rng, target, batch, train, age):
         if island.get("panel") == train.start:
             stall = stall + 1 if best <= tuple(island["best"]) else 0
         chosen = [row[3] for row in group[:SIZE]]
-        if stall >= PATIENCE[i]:
+        if names[i] == "chaos":
+            chosen = adaptive.unusual(group, [p for a in updated for p in a["pairs"]])
+            stall = 0
+        elif stall >= PATIENCE[i]:
             restarts.append(i)
             chosen = chosen[:1]
             stall = 0
@@ -142,7 +206,7 @@ def evolve(search, state, rng, target, batch, train, age):
         offset = age % SIZE if restarts and restarts[-1] == i else 0
         chosen.extend(fresh(i, (offset + slot) % SIZE) for slot in range(SIZE - len(chosen)))
         archive = [r[3] for r in top if r[0][0] == 0 and r[2] > 0][:2]
-        updated.append(dict(name=NAMES[i], pairs=chosen, best=list(best), stall=stall,
+        updated.append(dict(name=names[i], pairs=chosen, best=list(best), stall=stall, **learning,
                             panel=train.start, archive=archive or island.get("archive", [])))
     population = [p for island in updated for p in island["pairs"]]
     def army(pair, waves):
@@ -152,5 +216,12 @@ def evolve(search, state, rng, target, batch, train, age):
     for label, waves in (("armies", [0, 1]), ("wave1", [0]), ("wave2", [1])):
         stats += f" unique_{label}={len({army(p, waves) for p in population})}/{len(population)}"
     stats += " island_damage=" + ",".join(f"{i['name']}={i['best'][2]}" for i in updated)
+    if policy:
+        search.openings = adaptive.opening_archive([r for group, _, _ in pools for r in group])
+        stats += " " + policy.metrics(population)
+        stats += " island_train_clears=" + ",".join(train_counts)
+        stats += " island_review_clears=" + ",".join(review_counts)
+        stats += " budget=" + (",".join(map(str, policy.counts)) if generated else "-")
+        stats += f" opening_archive={len(search.openings)}"
     return (select(reviewed.values()), updated, restarts, stats,
             len(offspring - old))
