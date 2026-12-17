@@ -70,10 +70,26 @@ class TestCapital(unittest.TestCase):
     def test_early_finish(self):
         b = battle()
         live = b.worker.live_step
-        b.worker.live_step = lambda t, *a, **k: dict(live(3, *a, **k), contextFinished=True,
+        b.worker.live_step = lambda t, *a, **k: dict(live(min(t, 3), *a, **k), finalTick=min(t, 3), contextFinished=t >= 3,
                                                      scoreFinalized=True, destruction=100)
         b.step(8)
         self.assertEqual(b.result()["tick"], 3)
+
+    def test_transient_trap(self):
+        b = battle()
+        b.spent.clear()
+        live = b.worker.live_step
+
+        def sample(t, *args, **kw):
+            frame = live(t, *args, **kw)
+            if t != 4:
+                frame["defenseFrames"] = []
+            return frame
+
+        b.worker.live_step = sample
+        b.step(8, [Drop("A", 1, 1)])
+        self.assertEqual(b.result()["remaining"], [1])
+        self.assertEqual(len(b.worker.calls), 1)
 
     def test_isolation(self):
         def simulate(x):

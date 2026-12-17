@@ -92,22 +92,37 @@ class Battle:
 
     def _advance(self, target, commands):
         self.failed = True  # a protocol error can leave the native clock advanced
+        # Batch capture_defenses samples every even native tick. A spent trap
+        # can disappear before the next requested observation.
+        start = getattr(self, "tick", 0)
+        for sample in range(start + 2 - start % 2, target, 2):
+            partial = self.worker.live_step(sample, commands, buildings=False, actors=False,
+                                            actor_health=False, defenses=True)
+            self._record(partial, commands, start)
+            commands = []
+            if partial["contextFinished"]:
+                target = partial["finalTick"]
+                break
         v = self.worker.live_step(target, commands, defenses=True, spells=True, actor_visuals=True)
         tick = v["frame"]["tick"]
         if tick > target or (tick != target and not v["contextFinished"]):
             raise RuntimeError(f"unexpected native tick {tick} for {target}")
-        if commands and v["commandApplied"] != [True] * len(commands):
-            raise RuntimeError(f"command receipt at {tick}: {v['commandApplied']}")
-        if v["pendingCommands"]:
-            raise RuntimeError("unconsumed native commands")
+        self._record(v, commands, tick)
         self.tick = tick
         self.done = v["contextFinished"] or tick == self.end
         self.snapshot = v
         self.hp = {self.placed[b["id"]][0]: b["hp"] for b in v["frame"]["buildings"]
                    if b["id"] in self.placed and b["hp"]}
-        self.spent.update(row[0] - 503_000_000 for _, rows in v["defenseFrames"]
-                          for row in rows if row[2])
         self.failed = False
+
+    def _record(self, v, commands, tick):
+        if commands and v["commandApplied"] != [True] * len(commands):
+            raise RuntimeError(f"command receipt at {tick}: {v['commandApplied']}")
+        if v["pendingCommands"]:
+            raise RuntimeError("unconsumed native commands")
+        for sample, rows in v["defenseFrames"]:
+            if sample % 2 == 0:
+                self.spent.update(row[0] - 503_000_000 for row in rows if row[2])
 
     def observe(self):
         if self.failed:

@@ -96,7 +96,13 @@ def verify(report):
             exp = expected[str(seed)]
             check(score == [ref["stars"], ref["percent"]] == [exp["stars"], exp["percent"]],
                   seed, "score", score)
-            check(a["remaining"] == ref["remaining"] and a["carry"] == carry, seed, "district")
+            check(a["carry"] == carry, seed, "carry", a["carry"], carry)
+            def compare_remaining(live, reference, phase):
+                items = t.layout.engine_board(base)["board"]["items"]
+                diff = [(i, items[i]["key"], x, y) for i, (x, y) in enumerate(
+                    zip(live["remaining"], reference["remaining"], strict=True)) if x != y]
+                check(not diff, seed, phase, "index/key/live/batch", diff[:24])
+            compare_remaining(a, ref, "first")
             check((a["context_finished"] and a["score_finalized"] and score[1] == 100)
                   or (not a["context_finished"] and not a["score_finalized"]
                       and a["tick"] == engine.end and score[1] < 100), seed, "terminal")
@@ -104,6 +110,7 @@ def verify(report):
             if score[1] < 100:
                 ref2 = batch(base, second, seed, dict(remaining=ref["remaining"], carry=carry))
                 b = play(engine, base, second, seed, a)
+                compare_remaining(b, ref2, "second")
                 row["second"] = [b["stars"], b["percent"]]
                 check(row["second"] == [ref2["stars"], ref2["percent"]] == [3, 100]
                       and b["remaining"] == ref2["remaining"] and not ref2["unrestored"],
