@@ -112,3 +112,14 @@ class TestSchedule(unittest.TestCase):
         for change in (dict(context_finished=False), dict(score_finalized=False), dict(percent=99)):
             with self.assertRaises(AssertionError):
                 verify_orders(plan, plan[:1], dict(win, **change), 1)
+
+
+class TestAlignedReplay(unittest.TestCase):
+    def test_wall_and_trap_at_stop(self):
+        from rl.verify import sample_at
+        ref = dict(frames=[dict(tick=4, buildings=[dict(id=10, hp=11000)]),
+                           dict(tick=8, buildings=[])],
+                   defenseFrames=[[4, [[503000001, 0, 1]]], [6, [[503000002, 0, 1]]]])
+        self.assertEqual(sample_at(ref, {10: (42,)}, 4), ({42: 11000}, {1}))
+        with self.assertRaises(AssertionError):
+            sample_at(ref, {}, 5)

@@ -79,6 +79,34 @@ def play(engine, base, recipe, seed, state=None, mode="exact"):
         return dict(result, moved=moved)
 
 
+def district_at(engine, base, recipe, seed, state, stop):
+    """Independent batch replay, sampled at the actual live stop, after lease release."""
+    t, serve = engine.rules, engine.serve
+    native = serve.native_trial
+    req = t.attack.request_for(t.layout.engine_board(base), recipe, engine.cards, quiet=True)
+    if state:
+        req.update(remaining=state["remaining"], carry=state["carry"])
+    level, placed, size, margin = native.layout(req, engine.cat, serve.DATABASE)
+    avatar, commands = native.compile_orders(req, engine.library, serve.DATABASE, size, margin,
+                                             t.attack.LAST)
+    doc = dict(level=level, defender={}, attacker=avatar, globals=native.globals_for(serve.TEMPLATE),
+               calendar=dict(events=[]), timestamp=seed, end_tick=engine.end, cmd=commands)
+    native.resume_district(doc, req, placed, engine.cat)
+    ref = engine.pool.run(doc, [0, stop, engine.end], defenses=True)
+    hp, spent = sample_at(ref, placed, stop)
+    return t.district_remaining(engine.cat["modes"]["capital"], req["board"]["items"],
+                                hp, spent, req.get("remaining"))
+
+
+def sample_at(ref, placed, stop):
+    frames = [f for f in ref["frames"] if f["tick"] == stop]
+    check(len(frames) == 1, "missing or duplicate frame", stop)
+    hp = {placed[b["id"]][0]: b["hp"] for b in frames[0]["buildings"] if b["id"] in placed}
+    spent = {r[0] - 503_000_000 for tick, rows in ref["defenseFrames"] if tick <= stop
+             for r in rows if r[2]}
+    return hp, spent
+
+
 def verify(report):
     root = Path(__file__).resolve().parents[1]
     repo = Path(os.environ["ENGINE"])
@@ -114,10 +142,17 @@ def verify(report):
                   seed, "score", score)
             check(a["carry"] == carry, seed, "carry", a["carry"], carry)
             def compare_remaining(live, reference, phase):
+                stop = live["tick"]
+                aligned = reference["remaining"]
+                if stop < engine.end:
+                    aligned = district_at(engine, base, first if phase == "first" else second,
+                                          seed, None if phase == "first" else a, stop)
                 items = t.layout.engine_board(base)["board"]["items"]
                 diff = [(i, items[i]["key"], x, y) for i, (x, y) in enumerate(
-                    zip(live["remaining"], reference["remaining"], strict=True)) if x != y]
-                check(not diff, seed, phase, "index/key/live/batch", diff[:24])
+                    zip(live["remaining"], aligned, strict=True)) if x != y]
+                check(not diff, seed, phase, stop, "index/key/live/batch", diff[:24])
+                return [i for i, (x, y) in enumerate(zip(aligned, reference["remaining"], strict=True))
+                        if x != y]
             compare_remaining(a, ref, "first")
             check((a["context_finished"] and a["score_finalized"] and score[1] == 100)
                   or (not a["context_finished"] and not a["score_finalized"]
@@ -126,17 +161,23 @@ def verify(report):
             if score[1] < 100:
                 ref2 = batch(base, second, seed, dict(remaining=ref["remaining"], carry=carry))
                 b = play(engine, base, second, seed, a)
-                compare_remaining(b, ref2, "second")
+                row["changed_after_stop"] = compare_remaining(b, ref2, "second")
                 row["orders2"] = b["orders"]
                 row["second"] = [b["stars"], b["percent"]]
                 check(row["second"] == [ref2["stars"], ref2["percent"]] == [3, 100]
-                      and b["remaining"] == ref2["remaining"] and not ref2["unrestored"],
+                      and not ref2["unrestored"],
                       seed, "second", row)
             return row
 
+        report["failures"] = {}
         with ThreadPoolExecutor(2) as threads:
-            for row in threads.map(compare, sorted(map(int, expected))):
-                report["runs"].append(row)
+            futures = {seed: threads.submit(compare, seed) for seed in sorted(map(int, expected))}
+            for seed, future in futures.items():
+                try:
+                    report["runs"].append(future.result())
+                except Exception:
+                    report["failures"][seed] = traceback.format_exc()[-1400:]
+        check(not report["failures"], "failed seeds", list(report["failures"]))
         report["moved"] = play(engine, base, first, 300004, mode="move")["moved"]
         play(engine, base, first, 300004, mode="omit")
         report["omission_confirmed"] = True
