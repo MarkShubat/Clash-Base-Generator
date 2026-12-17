@@ -1,0 +1,84 @@
+import unittest
+from types import SimpleNamespace
+from concurrent.futures import ThreadPoolExecutor
+
+from rl.engine.capital import Battle, Drop
+
+
+def command(t=0):
+    return {"c": {"base": {"t": t}}}
+
+
+class Worker:
+    def __init__(self):
+        self.calls = []
+
+    def live_step(self, target, commands, **options):
+        self.calls.extend(commands)
+        return dict(frame=dict(tick=target, buildings=[]), contextFinished=False,
+                    pendingCommands=0, commandApplied=[True] * len(commands),
+                    scoreFinalized=False, stars=2, destruction=82,
+                    defenseFrames=[[target, [[503000001, 0, 1]]]], spellFrames=[])
+
+
+def battle(carry=False):
+    req = dict(board=dict(items=[]), carry=[{}] if carry else [])
+    rules = SimpleNamespace(district_remaining=lambda p, i, h, spent, b: sorted(spent),
+                            carried_spells=lambda recipe, *_: recipe["orders"])
+    engine = SimpleNamespace(end=8, rules=rules, cat={"modes": {"capital": {}}},
+                             cards={}, library={})
+    return Battle(engine, Worker(), req, {}, 50, 2,
+                  [command(t) for t in range(2 + int(carry))],
+                  [Drop("A", 1, 2), Drop("B", 2, 3)])
+
+
+class TestCapital(unittest.TestCase):
+    def test_order_precision_and_wait(self):
+        b = battle(True)
+        b.step(4, [Drop("B", 1/512, 4), Drop("A", 2, 1)])
+        self.assertEqual([c["c"]["base"]["t"] for c in b.worker.calls], [0, 1, 2])
+        self.assertEqual(b.worker.calls[1]["c"]["x"], 1281)
+        b.step(8)
+        self.assertEqual([x["card"] for x in b.result()["carry"]], ["B", "A"])
+        self.assertEqual(b.result()["remaining"], [1])
+        self.assertFalse(b.result()["score_finalized"])
+        with self.assertRaises(ValueError):
+            b.step(9)
+
+    def test_no_partial_batch(self):
+        b = battle()
+        for target, drops in [(1, [Drop("A", 1, 2), Drop("B", 2, 3)]),
+                              (2, [Drop("A", 1, 2)] * 2), (1, [Drop("A", -1, 0)]),
+                              (0, []), (9, [])]:
+            with self.assertRaises(ValueError):
+                b.step(target, drops)
+        self.assertEqual(b.worker.calls, [])
+        with self.assertRaises(RuntimeError):
+            b.result()
+        b.step(8, [Drop("B", 1, 2)])
+        self.assertEqual(len(b.result()["carry"]), 1)
+
+    def test_rejected_command(self):
+        b = battle()
+        live = b.worker.live_step
+        b.worker.live_step = lambda *a, **k: dict(live(*a, **k), commandApplied=[False])
+        with self.assertRaises(RuntimeError):
+            b.step(1, [Drop("A", 0, 0)])
+        with self.assertRaises(RuntimeError):
+            b.observe()
+
+    def test_early_finish(self):
+        b = battle()
+        live = b.worker.live_step
+        b.worker.live_step = lambda t, *a, **k: dict(live(3, *a, **k), contextFinished=True,
+                                                     scoreFinalized=True, destruction=100)
+        b.step(8)
+        self.assertEqual(b.result()["tick"], 3)
+
+    def test_isolation(self):
+        def simulate(x):
+            b = battle()
+            b.step(8, [Drop("A", x, 1)])
+            return b.result()["carry"][0]["x"]
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(list(pool.map(simulate, range(10))), list(range(10)))

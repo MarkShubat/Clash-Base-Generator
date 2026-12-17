@@ -1,6 +1,13 @@
 # PROGRESS
 
-## Следующий чат · R−1.6.3 / R0 · 2026-12-17
+## R0 · feature/rl-attacker · 2026-12-17
+
+Рабочая ветка от feature/pairs-phases (fdc7096). [Отчёт прототипа R−1.6.4](https://drive.google.com/file/d/1GA6yn9LQUFK8eZqxOsbhtIw3hZiHiR_5/view) подтверждает 32/32 первых атак, 768 команд, 5 досрочных завершений и 27 остановок на лимите. Проверены перенос точки высадки и пропуск варвара. live/batch 1,179 в этом тесте. Мост capital-30999be-6ca956f9389cbd818844da186d66aba832def47f008f82078ee293fb4cb462af.so проверен в Drive/runtime. Повторную сборку не выполнять. Восстановление обучения после обрыва остаётся открытым.
+
+Ветка добавляет [адаптер и регрессию](rl/README.md). Локально пройдены тесты с имитацией воркера. Следующий шаг — запустить R0 на реальном движке, проверить отчёт по двум атакам и контрольные изменения. Не переносить успех прототипа на новый код до проверки. Далее R1, R2 по Plan.md. Обучение не запускалось.
+
+## Архив · R−1.6.3 / R0 · 2026-12-17
+
 
 Начать с повторной проверки терминального состояния Карьера. [Отчёт R−1.6.2](https://drive.google.com/file/d/1ANKTD8Zn6arKGb-PttpseBe3W_jaGJJT/view?usp=drivesdk) и [блокнот](https://colab.research.google.com/drive/1niY_cKpa1p2EZrBTHv2TdoGTm-sataIx). В [форке движка](https://github.com/MarkShubat/clash-battle-engine/commit/7a2c34da553ac0dddaaa4b159ccead9835dbba33) ветка feature/capital-live-commands, main без изменений. В Colab проверен тот же патч на upstream 30999be, сборка NDK r30. live_step раньше отклонял все 24 команды (status 5). Для PLACE_ATTACKER добавлена группа 76, CAST_SPELL 77. libg.so неизменна. Старый кэш содержит исходный мост, пересобрать libclash_sim.so с правкой один раз, проверить и сохранить отдельно с SHA-256. Не применять правку дважды.
 
