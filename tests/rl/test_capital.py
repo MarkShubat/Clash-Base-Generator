@@ -123,3 +123,17 @@ class TestAlignedReplay(unittest.TestCase):
         self.assertEqual(sample_at(ref, {10: (42,)}, 4), ({42: 11000}, {1}))
         with self.assertRaises(AssertionError):
             sample_at(ref, {}, 5)
+
+
+class TestBenchmark(unittest.TestCase):
+    def test_stride_preserves_commands(self):
+        from contextlib import nullcontext
+        from rl.benchmark import live, summarize
+        for stride in (0, 2):
+            b = battle(True)
+            engine = SimpleNamespace(session=lambda *args: nullcontext(b))
+            row = dict(steps=[], polls=0, poll_seconds=0., seconds=1., scores=[[2, 82]])
+            live(engine, {}, {}, 42, {}, stride, row)
+            self.assertEqual(b.sent, list(b.schedule))
+            self.assertEqual(summarize([row], 1.)["battles_s"], 1.)
+            self.assertEqual(len(row["steps"]), 3 if not stride else 5)
