@@ -98,3 +98,17 @@ class TestCapital(unittest.TestCase):
             return b.result()["carry"][0]["x"]
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(list(pool.map(simulate, range(10))), list(range(10)))
+
+
+class TestSchedule(unittest.TestCase):
+    def test_terminal_boundary(self):
+        from rl.verify import verify_orders
+        plan = [(0, "A"), (4, "B"), (6, "C")]
+        win = dict(tick=4, context_finished=True, score_finalized=True, stars=3, percent=100)
+        self.assertEqual(verify_orders(plan, plan[:1], win, 1)["after_finish"], [4, 6])
+        for sent in ([], plan[:2], [(0, "B")]):
+            with self.assertRaises(AssertionError):
+                verify_orders(plan, sent, win, 1)
+        for change in (dict(context_finished=False), dict(score_finalized=False), dict(percent=99)):
+            with self.assertRaises(AssertionError):
+                verify_orders(plan, plan[:1], dict(win, **change), 1)

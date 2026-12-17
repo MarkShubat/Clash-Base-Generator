@@ -14,6 +14,18 @@ def check(ok, *detail):
         raise AssertionError(detail)
 
 
+def verify_orders(planned, sent, result, seed):
+    stop = result["tick"]
+    due = [(t, d) for t, d in planned if t < stop]
+    future = [t for t, _ in planned if t >= stop]
+    check(sent == due, seed, "command sequence", stop, sent, due)
+    if future:
+        check(result["context_finished"] and result["score_finalized"]
+              and (result["stars"], result["percent"]) == (3, 100),
+              seed, "unfinished schedule", stop, future, result)
+    return dict(stop=stop, sent=len(sent), after_finish=future)
+
+
 def play(engine, base, recipe, seed, state=None, mode="exact"):
     with engine.session(base, recipe, seed, state) as b:
         if state:
@@ -59,7 +71,11 @@ def play(engine, base, recipe, seed, state=None, mode="exact"):
         rejected = engine.rules.attack.rejected_deployments(obs, deployments, actors)
         check(rejected == ([last] if mode == "omit" else []), seed, mode, rejected)
         result = b.result()
-        check(len(b.sent) == len(schedule) - int(mode == "omit"), seed, "unsent orders")
+        planned = [(t, d) for t, d in b.schedule if mode != "omit" or t != last]
+        if mode == "move":
+            check(moved is not None, seed, "move not reached")
+            planned[-1] = (last, Drop(schedule[last].card, *moved))
+        result["orders"] = verify_orders(planned, b.sent, result, seed)
         return dict(result, moved=moved)
 
 
@@ -111,6 +127,7 @@ def verify(report):
                 ref2 = batch(base, second, seed, dict(remaining=ref["remaining"], carry=carry))
                 b = play(engine, base, second, seed, a)
                 compare_remaining(b, ref2, "second")
+                row["orders2"] = b["orders"]
                 row["second"] = [b["stars"], b["percent"]]
                 check(row["second"] == [ref2["stars"], ref2["percent"]] == [3, 100]
                       and b["remaining"] == ref2["remaining"] and not ref2["unrestored"],
