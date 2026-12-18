@@ -35,7 +35,8 @@ def position(command, drop, margin, size):
 class CapitalEngine:
     """One shared worker pool. Each session exclusively leases one worker."""
 
-    def __init__(self, serve, pool, library):
+    def __init__(self, serve, pool, library, *, interval=False):
+        self.interval = interval
         sim = str(Path(__file__).resolve().parents[2] / "sim")
         if sim not in sys.path:
             sys.path.insert(0, sim)
@@ -95,15 +96,21 @@ class Battle:
         # Batch capture_defenses samples every even native tick. A spent trap
         # can disappear before the next requested observation.
         start = getattr(self, "tick", 0)
-        for sample in range(start + 2 - start % 2, target, 2):
-            partial = self.worker.live_step(sample, commands, buildings=False, actors=False,
-                                            actor_health=False, defenses=True)
-            self._record(partial, commands, start)
-            commands = []
-            if partial["contextFinished"]:
-                target = partial["finalTick"]
-                break
-        v = self.worker.live_step(target, commands, defenses=True, spells=True, actor_visuals=True)
+        if getattr(self.engine, "interval", False):
+            v = self.worker.live_step(target, commands, defenses=True, spells=True,
+                                      actor_visuals=True, spent=True)
+            # Internal state only. Never add the trap history to observations.
+            self.spent.update(i - 503_000_000 for i in v.pop("spentTrapIds"))
+        else:
+            for sample in range(start + 2 - start % 2, target, 2):
+                partial = self.worker.live_step(sample, commands, buildings=False, actors=False,
+                                                actor_health=False, defenses=True)
+                self._record(partial, commands, start)
+                commands = []
+                if partial["contextFinished"]:
+                    target = partial["finalTick"]
+                    break
+            v = self.worker.live_step(target, commands, defenses=True, spells=True, actor_visuals=True)
         tick = v["frame"]["tick"]
         if tick > target or (tick != target and not v["contextFinished"]):
             raise RuntimeError(f"unexpected native tick {tick} for {target}")
@@ -134,8 +141,8 @@ class Battle:
         dead = set(range(len(board["items"]))) - self.hp.keys()
         return self.engine.zone.reachable(self.engine.cat, board, dead)
 
-    def step(self, until_tick, commands=()):
-        """Carry first, then one drop per tick, in input order. Empty = wait."""
+    def step(self, until_tick, commands=(), *, borrow=False):
+        """Carry first, then one drop per tick. Treat borrowed snapshots as read-only."""
         if self.failed or self.done or type(until_tick) is not int or not self.tick < until_tick <= self.end:
             raise ValueError("invalid step or closed battle")
         drops = tuple(commands)
@@ -157,7 +164,7 @@ class Battle:
                 break
         if not queue:
             self._advance(until_tick, [])
-        return self.observe()
+        return self.snapshot if borrow else self.observe()
 
     def result(self):
         if self.failed or not self.done:

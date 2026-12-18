@@ -1,6 +1,14 @@
 # PROGRESS
 
-## Следующий чат · R1 · feature/rl-attacker · 2026-12-18
+## Следующий чат · perf/rl-trap-intervals · 2026-12-18
+
+[R1 GPU](https://drive.google.com/file/d/1WAA-kifTbXWC3DC5NowkCm7K17hvBRSF/view) пройден. Tesla T4, torch 2.14.1+cu130. Пакеты 1/8/32, CPU p50/p95 мс 0,803/0,867 6,214/8,500 44,832/56,315, GPU 0,529/0,609 0,741/0,781 2,084/3,645. GPU 1869/10684/14245 наблюдений/с на синтетической сети.
+
+Запустить [R1_CPU.ipynb](https://colab.research.google.com/drive/1-yQhIMcq5QnyrFKmbzILRdiWdxblmlGV) на CPU. Отчёт benchmarks/R1-CPU-*.json. [Форк](https://github.com/MarkShubat/clash-battle-engine/commit/4a4c63fa899f17e5a4d06abb0745ef2a441bda5c) собирает уникальные ID ловушек по чётным тикам, включая тик команды и завершения. RL_INTERVAL=1 включает проверку. Исходный режим по умолчанию. Новый кэш отдельно после успеха. Локально 11 тестов Python и C-фикстура прошли, NDK и реальные бои ожидаются.
+
+Проверить 32 сида R0 и 12 замеров R1 с одинаковыми входами. Сравнить commands и stride64 с interval_*, затем interval_borrow64 без deepcopy. Сопоставляются тики окончания, ловушки, remaining и carry. История spellFrames и выходов актёров может быть шире между наблюдениями, до R2 проверить контракт. full_worker_seconds включает транспорт и симуляцию, step_seconds суммирует время воркеров. Дальше профилировать по результату. Прежние записи ниже архивные.
+
+## Архив · R1 · feature/rl-attacker · 2026-12-18
 
 Начать с результата [R1_GPU.ipynb](https://colab.research.google.com/drive/1Ml0bmvr9ajXzeW_ZG14_pggsgM6pFQhf), который Марк пришлёт в новый чат. При необходимости проверить MyDrive/Clash-Base-Generator/benchmarks/R1-GPU-*.json. Сверить устройство, CUDA, p50/p95 и пропускную способность CPU/GPU на пакетах 1, 8, 32 в одной сессии. Повторять бои для этого не требуется. R0 закрыт, R1 открыт.
 

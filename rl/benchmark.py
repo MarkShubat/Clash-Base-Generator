@@ -21,12 +21,16 @@ def stats(values):
 class TimedWorker:
     def __init__(self, worker):
         self.worker = worker
+        self.full_seconds = 0.
         self.polls = 0
         self.seconds = 0.
 
     def live_step(self, *args, **kw):
         if kw.get("buildings", True):
-            return self.worker.live_step(*args, **kw)
+            start = clock()
+            frame = self.worker.live_step(*args, **kw)
+            self.full_seconds += clock() - start
+            return frame
         start = clock()
         frame = self.worker.live_step(*args, **kw)
         self.seconds += clock() - start
@@ -48,12 +52,14 @@ def live(engine, base, recipe, seed, state, stride, row):
                 continue
             commands = [schedule[b.tick]] if b.tick in schedule else []
             start = clock()
-            b.step(target, commands)
+            b.step(target, commands, borrow=engine.borrow)
             row["steps"].append(clock() - start)
             if b.done:
                 break
         result = b.result()
         verify_orders(b.schedule, b.sent, result, seed)
+        row["full_seconds"] += timer.full_seconds
+        row["ends"].append((b.tick, sorted(b.spent), result["remaining"], result["carry"]))
         row["polls"] += timer.polls
         row["poll_seconds"] += timer.seconds
         return result
@@ -65,6 +71,8 @@ def summarize(rows, elapsed):
     return dict(seconds=elapsed, battles=battles, battles_s=battles / elapsed,
                 episodes_s=len(rows) / elapsed, episode=stats([r["seconds"] for r in rows]),
                 observations_s=len(steps) / elapsed, step=stats(steps) if steps else None,
+                full_worker_seconds=sum(r["full_seconds"] for r in rows),
+                step_seconds=sum(steps),
                 polls=sum(r["polls"] for r in rows),
                 poll_share=sum(r["poll_seconds"] for r in rows) / sum(r["seconds"] for r in rows))
 
@@ -123,7 +131,7 @@ def benchmark(report, save):
         carry = t.carried_spells(first, engine.cards, library)
 
         def episode(seed, stride):
-            row = dict(seed=seed, steps=[], polls=0, poll_seconds=0., scores=[])
+            row = dict(seed=seed, steps=[], ends=[], full_seconds=0., polls=0, poll_seconds=0., scores=[])
             start = clock()
             state = None
             for recipe in (first, second):
@@ -143,15 +151,26 @@ def benchmark(report, save):
                   and row["scores"][-1] == [3, 100], seed, row["scores"])
             return row
 
-        baseline = {}
+        baseline, terminals = {}, {}
+        modes = [("batch", None), ("commands", 0), ("stride64", 64)]
+        if os.getenv("RL_INTERVAL") == "1":
+            modes += [("interval_commands", 0), ("interval_stride64", 64),
+                      ("interval_borrow64", 64)]
         for workers in (1, 2):
             with ThreadPoolExecutor(workers) as threads:
-                for name, stride in (("batch", None), ("commands", 0), ("stride64", 64)):
+                for name, stride in modes:
+                    engine.interval = name.startswith("interval_")
+                    engine.borrow = name == "interval_borrow64"
                     list(threads.map(lambda s: episode(s, stride), seeds[:workers]))
                     start = clock()
                     rows = list(threads.map(lambda s: episode(s, stride), seeds))
                     elapsed = clock() - start
                     for row in rows:
+                        if stride is not None:
+                            key = (row["seed"], stride)
+                            check(terminals.setdefault(key, row["ends"]) == row["ends"],
+                                  key, name, "tick, spent, remaining or carry mismatch")
+                            check(not engine.interval or not row["polls"], key, "unexpected polling")
                         signature = row["scores"], row["state"]
                         check(baseline.setdefault(row["seed"], signature) == signature,
                               row["seed"], name, "score or handoff mismatch")

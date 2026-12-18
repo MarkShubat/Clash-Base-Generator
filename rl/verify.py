@@ -129,7 +129,7 @@ def verify(report):
     # Legacy batch baseline needs the existing fractional-coordinate wrapper.
     t.attack.allow_fractions(serve.native_trial)
     with serve.ReplayPool(2, worker_command=local_worker_command()) as pool:
-        engine = CapitalEngine(serve, pool, library)
+        engine = CapitalEngine(serve, pool, library, interval=os.getenv("RL_INTERVAL") == "1")
         batch = t.district_battle(serve, pool, library, engine.cards)
         carry = t.carried_spells(first, engine.cards, library)
 

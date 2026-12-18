@@ -131,9 +131,37 @@ class TestBenchmark(unittest.TestCase):
         from rl.benchmark import live, summarize
         for stride in (0, 2):
             b = battle(True)
-            engine = SimpleNamespace(session=lambda *args: nullcontext(b))
-            row = dict(steps=[], polls=0, poll_seconds=0., seconds=1., scores=[[2, 82]])
+            engine = SimpleNamespace(borrow=False, session=lambda *args: nullcontext(b))
+            row = dict(steps=[], ends=[], full_seconds=0., polls=0, poll_seconds=0., seconds=1., scores=[[2, 82]])
             live(engine, {}, {}, 42, {}, stride, row)
             self.assertEqual(b.sent, list(b.schedule))
             self.assertEqual(summarize([row], 1.)["battles_s"], 1.)
             self.assertEqual(len(row["steps"]), 3 if not stride else 5)
+
+class TestInterval(unittest.TestCase):
+    def test_transient_and_no_poll(self):
+        b = battle()
+        b.engine.interval = True
+        targets = []
+        original = b.worker.live_step
+
+        def live(target, commands, **kw):
+            self.assertTrue(kw["spent"])
+            targets.append(target)
+            return dict(original(target, commands), spentTrapIds=[503000002, 503000002])
+
+        b.worker.live_step = live
+        view = b.step(7, [Drop("A", 2, 3)], borrow=True)
+        self.assertIs(view, b.snapshot)
+        self.assertNotIn("spentTrapIds", view)
+        self.assertIsNot(b.step(8), b.snapshot)
+        self.assertEqual(targets, [7, 8])
+        self.assertEqual(b.result()["remaining"], [1, 2])
+
+    def test_missing_interval_is_fatal(self):
+        b = battle()
+        b.engine.interval = True
+        with self.assertRaises(KeyError):
+            b.step(8)
+        with self.assertRaises(RuntimeError):
+            b.observe()
