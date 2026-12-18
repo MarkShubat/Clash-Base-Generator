@@ -28,6 +28,8 @@ def verify_orders(planned, sent, result, seed):
 
 def play(engine, base, recipe, seed, state=None, mode="exact"):
     with engine.session(base, recipe, seed, state) as b:
+        if os.getenv("RL_DELTA") == "1":
+            b.worker.delta = True
         if state:
             for i, _, _ in b.placed.values():
                 check(abs(b.hp.get(i, 0) - state["remaining"][i]) <= engine.rules.TOLERANCE,

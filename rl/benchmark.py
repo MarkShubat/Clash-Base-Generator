@@ -19,7 +19,8 @@ def stats(values):
 
 
 class TimedWorker:
-    def __init__(self, worker):
+    def __init__(self, worker, totals=None):
+        self.totals = totals
         self.worker = worker
         self.full_seconds = 0.
         self.polls = 0
@@ -30,6 +31,9 @@ class TimedWorker:
             start = clock()
             frame = self.worker.live_step(*args, **kw)
             self.full_seconds += clock() - start
+            if self.totals is not None:
+                self.totals.update(self.worker.metrics)
+                self.totals["calls"] += 1
             return frame
         start = clock()
         frame = self.worker.live_step(*args, **kw)
@@ -40,7 +44,11 @@ class TimedWorker:
 
 def live(engine, base, recipe, seed, state, stride, row):
     with engine.session(base, recipe, seed, state) as b:
-        timer = TimedWorker(b.worker)
+        if hasattr(engine, "delta"):
+            b.worker.delta = engine.delta
+            if engine.profile:
+                b.worker.metrics = {}
+        timer = TimedWorker(b.worker, row["metrics"] if getattr(engine, "profile", False) else None)
         b.worker = timer
         schedule = dict(b.schedule)
         check(len(schedule) == len(b.schedule), seed, "duplicate tick")
@@ -52,8 +60,11 @@ def live(engine, base, recipe, seed, state, stride, row):
                 continue
             commands = [schedule[b.tick]] if b.tick in schedule else []
             start = clock()
-            b.step(target, commands, borrow=engine.borrow)
+            view = b.step(target, commands, borrow=engine.borrow)
             row["steps"].append(clock() - start)
+            if row.get("digest") is not None:
+                stable = {k:v for k,v in view.items() if not k.endswith("Microseconds")}
+                row["digest"].update(json.dumps(stable, sort_keys=True).encode())
             if b.done:
                 break
         result = b.result()

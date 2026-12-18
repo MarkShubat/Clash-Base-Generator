@@ -1,6 +1,14 @@
 # PROGRESS
 
-## Следующий чат · perf/rl-trap-intervals · 2026-12-18
+## R1.2 · perf/rl-trap-intervals · 2026-12-18
+
+[Предыдущий прогон](https://drive.google.com/file/d/1Hwai2cMldhzZXoUZllreIiTQ2dlJSGp6/view) прошёл 32/32 и 12 режимов. Два CPU, два воркера, stride64 115,24 → 193,34 → 421,08 наблюдения/с с накоплением в C и отказом от deepcopy. Один воркер 328,91. Доля вызовов воркера 93,3% включает транспорт.
+
+[Запустить R1_2_CPU.ipynb](https://colab.research.google.com/drive/148SQxnyeI1EPnd01RtahVd3vRbN7VriX) на CPU. [Форк движка](https://github.com/MarkShubat/clash-battle-engine/commit/60b85299c246a409c821600a8d479d7d7fa59017). Проверить benchmarks/R1.2-CPU-*.json. До завершения промежуточный отчёт R1 в .partial. Локально прошли 13 тестов из payload и хостовая C-фикстура, реальный результат ожидается. R0 с RL_INTERVAL=1 RL_DELTA=1, затем rl.cpu_profile. Обе части собираются с CLASH_RL_PROFILE и CLASH_LIVE_DELTA. Режим delta предполагает чтение кадров без изменения вложенных структур.
+
+R1.frame_audit сравнивает хеши кадров после каждого внешнего шага на 8 сидах без полей Microseconds. Основные режимы full/delta по два замера на 1/2/3/4/6/8 воркерах, сравнить оба повтора, CPU, PSS, RSS и cpu.stat. PSS снимается до и после, peakRssKiB накопительный по процессу. Подробные profile_* отдельно на 1/2. Суммы timings по вызовам, native_ns включает step_ns (время внутри step_context), other_native_ns включает сбор и прочую работу моста. output_ns включает форматирование и возможное ожидание записи. residual_ns включает транспорт, очереди и планировщик. Доли по однопоточному прогону, не складывать вложенные интервалы. Решение о разделяемой памяти после замеров.
+
+## Архив · perf/rl-trap-intervals · 2026-12-18
 
 [R1 GPU](https://drive.google.com/file/d/1WAA-kifTbXWC3DC5NowkCm7K17hvBRSF/view) пройден. Tesla T4, torch 2.14.1+cu130. Пакеты 1/8/32, CPU p50/p95 мс 0,803/0,867 6,214/8,500 44,832/56,315, GPU 0,529/0,609 0,741/0,781 2,084/3,645. GPU 1869/10684/14245 наблюдений/с на синтетической сети.
 
