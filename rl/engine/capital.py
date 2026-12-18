@@ -123,7 +123,7 @@ class Battle:
         self.failed = False
 
     def _record(self, v, commands, tick):
-        if commands and v["commandApplied"] != [True] * len(commands):
+        if commands and v["commandApplied"] != [True] * len(commands) and not (getattr(self,"trying",False) and v["commandApplied"] == [False]):
             raise RuntimeError(f"command receipt at {tick}: {v['commandApplied']}")
         if v["pendingCommands"]:
             raise RuntimeError("unconsumed native commands")
@@ -165,6 +165,23 @@ class Battle:
         if not queue:
             self._advance(until_tick, [])
         return self.snapshot if borrow else self.observe()
+
+    def try_drop(self, drop):
+        if self.failed or self.done or self.pending or self.inventory[drop.card]<=0:
+            raise ValueError('invalid drop')
+        cmd=position(self.templates[drop.card],drop,self.margin,self.size)
+        now=self.tick
+        cmd['c']['base']['t']=now
+        self.trying=True
+        try:
+            self._advance(now+1,[cmd])
+        finally:
+            self.trying=False
+        if self.snapshot['commandApplied']==[False]:
+            return None
+        self.inventory[drop.card]-=1
+        self.sent.append((now,drop))
+        return self.snapshot
 
     def result(self):
         if self.failed or not self.done:
