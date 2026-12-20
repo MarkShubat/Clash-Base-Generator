@@ -6,6 +6,8 @@ n=root/"notebooks"
 s=(n/'R11.py').read_text()
 assert s==''.join(''.join(c['source']) for c in json.loads((n/'R11.ipynb').read_text())['cells'])
 compile(s,'R11.py','exec')
+assert 'kaggle' not in s.lower() and 'r9pack.json' not in s
+assert "drive.mount('/content/drive')" in s
 p=json.loads(zlib.decompress(base64.b64decode(s.split("PAYLOAD='")[1].split("'")[0])))
 t=p['rl/train.py']
 assert p['rl/dashboard.py']==(root/'dashboard.py').read_text()
