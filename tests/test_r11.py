@@ -40,3 +40,17 @@ with tempfile.TemporaryDirectory() as tmp:
         assert valid(d,a) and valid(d,fresh) and ident(a)==ident(layout(710000))!=ident(fresh)
         assert valid(d,change(d,b,'mixed',9100000)) and ident(b)==start
 print('R11 checks passed')
+
+# Exercise both signatures without importing the PyTorch runtime.
+learn_node=next(n for n in ast.parse(t).body if isinstance(n,ast.FunctionDef) and n.name=='learn')
+exec(ast.unparse(learn_node))
+import inspect
+inspect.signature(learn).bind(None,None,[],None,[])
+inspect.signature(learn).bind(None,None,[],None,[],[])
+# Run actual sample preparation up to the first optimization loop.
+learn_node.body=learn_node.body[:next(i for i,n in enumerate(learn_node.body) if isinstance(n,ast.Assign) and ast.unparse(n.targets[0])=='fresh')+1]
+exec(ast.unparse(learn_node)+'\n    return fresh')
+data=[((1,1,0),[1],0),((0,0,0),[2],0)]
+assert learn(None,None,data,None,[])==[([1],.5,{}),([2],-.5,{})]
+assert learn(None,None,data,None,[],[{0:.05},{}])==[([1],.5,{0:.05}),([2],-.5,{})]
+print('Both learn signatures passed')

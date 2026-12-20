@@ -138,7 +138,9 @@ def image(b,hist):
     x[9]=x[8].T
     return x
 
-def learn(net,opt,data,sp,archive,bonuses):
+def learn(net,opt,data,sp,archive,bonuses=None):
+    if bonuses is None:
+        bonuses=[{} for _ in data]
     # Replay only the auxiliary objective on old sequences.
     scores=[s for s,_,_ in data]
     ranks=[]
