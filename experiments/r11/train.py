@@ -444,7 +444,10 @@ def run():
             nonlocal first
             first=dict(first_template,district=IDS[slug])
             return states[slug],*boards[slug]
+        dashboard_interval=float(os.getenv('DASHBOARD_MINUTES','5'))*60
+        next_dashboard=0
         def save():
+            nonlocal next_dashboard
             for district in active:
                 st=states[district]
                 write(district+'/defense_history.json',st['history'])
@@ -455,6 +458,16 @@ def run():
             tmp.replace(cp)
             write('metrics.json',dict(version=11,r11Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=special,workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
                 active=active,results={s:{k:v for k,v in d.items() if k not in ('pop','past','origin','donors','elites','history','branches','niches','pairs')} for s,d in states.items()}))
+            if os.environ.get('R9_MODE')=='train':
+                try:
+                    from rl.dashboard import snapshot,generate
+                    write('live.json',snapshot(states,active,step*B,origin,EVOLVE,BONUS,DURATION))
+                    if dashboard_interval>0 and time.monotonic()>=next_dashboard:
+                        generate([path],path/'dashboard.html')
+                        next_dashboard=time.monotonic()+dashboard_interval
+                        print('R11 · dashboard.html ·',step*B,flush=True)
+                except Exception as exc:
+                    print('R11 · dashboard error',str(exc)[:160],flush=True)
         def replay(board,record):
             state=None
             for wave in record['trace']:
