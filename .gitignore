@@ -9,3 +9,10 @@ pathes/
 viz/
 *.bundle
 scenarios/**/*.png
+
+# Local training output and standalone builds
+/training/
+/dist/
+*.pt
+*.pth
+.ipynb_checkpoints/

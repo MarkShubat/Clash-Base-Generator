@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clan Capital Layout Editor</title><style>
 :root{color-scheme:dark;--bg:#101713;--panel:#17211b;--line:#2c3b31;--text:#e7eee8;--muted:#91a096;--green:#9bc66a}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}button,input,select{font:inherit}header{padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#141d17;border-bottom:1px solid var(--line)}.brand{font-weight:800}.brand small{display:block;color:var(--muted);font-size:10px;font-weight:400}.actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}button,select{background:#202c24;border:1px solid var(--line);border-radius:7px;color:var(--text);padding:8px 10px;cursor:pointer}button.primary{background:#88b95b;color:#142012;font-weight:750}main{display:grid;grid-template-columns:255px minmax(380px,1fr) 215px;min-height:calc(100vh - 65px)}aside{background:var(--panel);padding:14px;border-right:1px solid var(--line)}aside.right{border:0;border-left:1px solid var(--line)}h1,h2{font-size:15px;margin:0 0 7px}p{color:var(--muted);font-size:11px;margin:0 0 12px}.tabs{display:flex;gap:5px;margin:12px 0}.tabs button{flex:1;font-size:11px}.tabs .active{border-color:var(--green);color:var(--green)}#search{width:100%;padding:9px;background:#101813;border:1px solid var(--line);border-radius:7px;color:var(--text);margin-bottom:9px}#catalog{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:calc(100vh - 230px);overflow:auto}.item{background:#1b281f;border:1px solid var(--line);border-radius:7px;padding:7px 4px;text-align:center;cursor:grab}.item.active{border-color:var(--green)}.item img{width:46px;height:44px;object-fit:contain;display:block;margin:auto}.item b{font-size:10px;display:block;line-height:1.2}.item small{font-size:9px;color:var(--muted)}.editor{padding:15px;display:flex;flex-direction:column;min-width:0}.head{display:flex;justify-content:space-between;gap:10px;align-items:center}.head h2{text-transform:capitalize}.board{width:min(100%,760px);margin:12px auto;background:#0b100d;border:1px solid #334239;border-radius:10px;padding:8px}.board svg{width:100%;display:block;touch-action:none}.legend,.foot{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:10px}.foot{justify-content:space-between;border-top:1px solid var(--line);padding:10px 0;margin-top:auto}.status{font-size:10px;color:var(--muted);min-height:18px}.error{color:#ed9b8e!important}.ok{color:#a7d27b!important}.card{background:#1b281f;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:12px;font-size:10px;color:var(--muted)}.card img{width:100%;height:90px;object-fit:contain}.card b{display:block;color:var(--text)}@media(max-width:1050px){main{grid-template-columns:225px minmax(350px,1fr)}aside.right{grid-column:1/-1;border:0;border-top:1px solid var(--line);min-height:auto}}@media(max-width:700px){main{display:flex;flex-direction:column}aside{max-height:360px;overflow:auto;border:0;border-bottom:1px solid var(--line)}#catalog{grid-template-columns:repeat(3,1fr);max-height:220px}.editor{padding:9px}}
 .mode-controls{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 2px}.mode-controls button{font-size:11px;padding:6px 9px}.mode-controls button.active{border-color:var(--green);background:#31452f;color:#c9f39a}.mode-label{display:block;color:var(--muted);font-size:10px;margin-top:8px}.mode-mark{font-family:system-ui,sans-serif;font-weight:900;paint-order:stroke;stroke:#18231c;stroke-width:3px;stroke-linejoin:round;fill:#fff4b8;pointer-events:none;dominant-baseline:middle;text-anchor:middle}</style></head><body>
-<header><div class="brand">⚒ Capital Layout Editor<small>Clash-Base-Generator · manual base construction</small></div><div class="actions"><label>District <select id="district"></select></label><button id="undo" disabled>Undo</button><button id="clear">Clear</button><button id="example">Open example</button><button id="import">Import JSON</button><input id="file" type="file" accept=".json" hidden><button id="export">Export game JSON</button><button class="primary" id="engineExport">Export engine layout</button></div></header>
+<header><div class="brand">⚒ Capital Layout Editor<small>Clash-Base-Generator · manual base construction</small></div><div class="actions"><label>District <select id="district"></select></label><button id="undo" disabled>Undo</button><button id="clear">Clear</button><button id="example">Open example</button><button id="import">Import JSON</button><input id="file" type="file" accept=".json" hidden><button id="export">Export game JSON</button><button class="primary" id="engineExport">Export engine layout</button><button id="hallExport" title="Choose the repository hall_of_fame folder">Export to Hall of Fame</button></div></header>
 <main><aside><h1>Object library</h1><p>Drag onto map, or select and click a cell.</p><div class="tabs"><button class="active" data-tab="buildings">Buildings</button><button data-tab="traps">Traps</button></div><input id="search" placeholder="Search objects…"><div id="catalog"></div></aside>
 <section class="editor"><div class="head"><div><h2 id="districtTitle">Golem Quarry</h2><p id="summary">Loading…</p></div><div><button id="rotate">↻ Rotate</button><button id="delete">Delete</button></div></div><div class="board"><svg id="map" viewBox="0 0 800 800"></svg></div><div class="legend">🟩 Buildable grass　🟨 Deployment zone (no building)　🟦 Water　⬛ Blocked terrain</div><div class="foot"><span id="selection">No selection</span><span id="counts">0 buildings · 0 traps</span></div><div id="status" class="status">Choose an object to begin.</div></section>
 <aside class="right"><h2>Selected object</h2><div id="inspector" class="card">Select an object on the map.</div><div class="card"><b>Controls</b>Click library item then map, or drag onto map. Drag placed objects to move. R rotate · Delete remove · Esc cancel.</div><div class="card"><b>Export</b>Preserves source obstacles, ruins and metadata when the pinned source level is available; replaces buildings and traps.</div></aside></main>
@@ -22,18 +22,125 @@ function modeControls(i,o){let modes=MODE_OPTIONS[i.name];if(!modes)return "";le
 function draw(){if(!topo)return;let s=[];for(let y=0;y<50;y++)for(let x=0;x<50;x++){let k=topo.map.cells[y][x];s.push('<rect x="'+x*16+'" y="'+y*16+'" width="16" height="16" fill="'+(C[k]||C.grass)+'" stroke="#24372a" stroke-opacity=".3" stroke-width=".4"/>')}
 for(let o of placed){let i=item(o),d=dims(i,o.rot||0),x=o.x*16,y=o.y*16,w=d.w*16,h=d.h*16,sel=o.uid===selected;s.push('<g data-uid="'+o.uid+'"><rect x="'+(x+.5)+'" y="'+(y+.5)+'" width="'+(w-1)+'" height="'+(h-1)+'" fill="'+(o.kind==="trap"?"#d97852":"#e6eadf")+'" fill-opacity=".25" stroke="'+(sel?"#fff0a0":o.terrainConflict?"#e5a04d":o.kind==="trap"?"#713e2e":"#254b30")+'" stroke-width="'+(sel?2:1.2)+'"/><image href="'+asset(i)+'" x="'+(x+1)+'" y="'+(y+1)+'" width="'+(w-2)+'" height="'+(h-2)+'" preserveAspectRatio="xMidYMid meet"'+(o.kind==="building"?' transform="rotate(-90 '+(x+w/2)+' '+(y+h/2)+')"':'')+' pointer-events="none"/>'+(o.mode&&MODE_GLYPHS[o.mode]?'<text class="mode-mark" transform="rotate(-90 '+(x+w/2)+' '+(y+h/2)+')" x="'+(x+w/2)+'" y="'+(y+h/2)+'" font-size="'+(Math.min(w,h)*.62)+'">'+MODE_GLYPHS[o.mode]+'</text>':'')+'<title>'+i.name+' L'+(o.lvl+1)+' ('+o.x+','+o.y+')</title></g>')}map.innerHTML='<g transform="rotate(90 400 400)">'+s.join("")+'</g>';palette();let b=placed.filter(o=>o.kind==="building").length;$("counts").textContent=b+" buildings · "+(placed.length-b)+" traps";let terrainWarnings=placed.filter(v=>v.terrainConflict).length;let report=countReport();$("summary").textContent="50×50 grid · District Hall "+CAP[district]+" · "+placed.length+" objects"+(report.missing?" · "+report.missing+" left to place":"")+(report.excess.length?" · ⚠ over limit: "+report.excess.join(", "):"")+(terrainWarnings?" · ⚠ "+terrainWarnings+" terrain conflicts":"");let o=placed.find(v=>v.uid===selected);if(o){let i=item(o),d=dims(i,o.rot||0);$("selection").textContent=i.name+" @ "+o.x+","+o.y;$("inspector").innerHTML='<img src="'+asset(i)+'"><b>'+i.name+'</b><p>'+o.kind+' · '+d.w+'×'+d.h+' · L'+(o.lvl+1)+'</p>'+modeControls(i,o)+'<button id="ir">Rotate</button> <button id="id">Delete</button>';$("ir").onclick=rotate;$("id").onclick=remove;$("inspector").querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode))}else{$("selection").textContent=tool?"Placement: "+item({kind:tool.kind,data:tool.dataId}).name:"No selection";$("inspector").textContent="Select an object on the map."}}
 function displayXY(e){let r=map.getBoundingClientRect();return [Math.floor((e.clientX-r.left)/r.width*50),Math.floor((e.clientY-r.top)/r.height*50)]}function xy(e,i,r=0){let [dx,dy]=displayXY(e),h=i?dims(i,r).h:1;return [dy,50-dx-h]}
-async function exportEngineJSON(){if(placed.some(v=>v.terrainConflict)){msg("Fix terrain conflicts (orange outlines) before engine export.","error");return}if(countReport().excess.length){msg("Over district limits: "+countReport().excess.join(", ")+".","error");return}if(placed.some(v=>v.rot&&dims(item(v),v.rot).w!==item(v).width)){msg("The native layout contract cannot encode rotated non-square footprints. Restore their original orientation before export.","error");return}let items=placed.map(v=>{let i=item(v),e={key:i.name,x:v.x,y:v.y,level:lvl(i)};if(v.mode)e.mode=modeToSource(i,v.mode);return e});let hall=district==="capital_peak"?"Capital Hall":"District Hall",halls=items.filter(v=>v.key==="District Hall"||v.key==="Capital Hall");if(halls.length!==1||halls[0].key!==hall){msg("Engine layout requires exactly one "+hall+".","error");return}let obstacles;try{let r=await fetch(ROOT+"data/processed/obstacles.json");if(!r.ok)throw Error();obstacles=(await r.json())[district]}catch(e){msg("Cannot load district obstacles; export cancelled.","error");return}let o={kind:"capital",board:{id:DISTRICT_IDS[district],items,obstacles}};let u=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download=district+"_native_layout.json";a.click();URL.revokeObjectURL(u);msg("Exported native_trial board fragment (army/orders are added by the simulator stage).","ok")}
+async function engineLayout(slug){if(placed.some(v=>v.terrainConflict)){msg("Fix terrain conflicts (orange outlines) before engine export.","error");return}if(countReport().excess.length){msg("Over district limits: "+countReport().excess.join(", ")+".","error");return}if(placed.some(v=>v.rot&&dims(item(v),v.rot).w!==item(v).width)){msg("The native layout contract cannot encode rotated non-square footprints. Restore their original orientation before export.","error");return}let items=placed.map(v=>{let i=item(v),e={key:i.name,x:v.x,y:v.y,level:lvl(i)};if(v.mode)e.mode=modeToSource(i,v.mode);return e});let hall=district==="capital_peak"?"Capital Hall":"District Hall",halls=items.filter(v=>v.key==="District Hall"||v.key==="Capital Hall");if(halls.length!==1||halls[0].key!==hall){msg("Engine layout requires exactly one "+hall+".","error");return}let obstacles;try{let r=await fetch(ROOT+"data/processed/obstacles.json");if(!r.ok)throw Error();obstacles=(await r.json())[slug]}catch(e){msg("Cannot load district obstacles; export cancelled.","error");return}return {kind:"capital",board:{id:DISTRICT_IDS[slug],items,obstacles}}}
+async function exportEngineJSON(){
+  const slug=district, o=await engineLayout(slug);
+  if(!o)return;
+  let u=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download=slug+"_native_layout.json";a.click();URL.revokeObjectURL(u);msg("Exported native_trial board fragment (army/orders are added by the simulator stage).","ok")}
+let hallRoot;
+async function exportHuman(){
+  const slug=district, button=$("hallExport");
+  if(countReport().missing && !confirm("Incomplete layout. Export for training anyway?"))return;
+  button.disabled=true;
+  try{
+    const doc=await engineLayout(slug);
+    if(!doc)return;
+    const json=JSON.stringify(doc,null,2);
+    const name=slug+"_"+Date.now()+"_"+Math.random().toString(36).slice(2,10)+".json";
+    const path="hall_of_fame/"+slug+"/"+name;
+    if(window.showDirectoryPicker){
+      try{
+        if(!hallRoot){
+          msg("Choose the hall_of_fame folder in the repository.","ok");
+          const root=await window.showDirectoryPicker({id:"human-hall",mode:"readwrite"});
+          if(root.name!=="hall_of_fame"){
+            msg("Select hall_of_fame itself, not a district folder.","error");
+            return;
+          }
+          hallRoot=root;
+        }
+        const dir=await hallRoot.getDirectoryHandle(slug,{create:true});
+        const file=await dir.getFileHandle(name,{create:true});
+        const stream=await file.createWritable();
+        await stream.write(json);
+        await stream.close();
+        msg("Saved "+path+". Restart training to load it.","ok");
+        return;
+      }catch(error){
+        hallRoot=undefined;
+        if(error.name==="AbortError")return;
+      }
+    }
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));
+    a.download=name;
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    msg("Downloaded JSON. Move it to "+path+" before restarting training.","ok");
+  }catch(error){
+    msg("Hall export failed: "+error.message,"error");
+  }finally{button.disabled=false}
+}
 function exportJSON(){let o=JSON.parse(JSON.stringify(base));o.buildings=[];o.traps=[];let id=Math.max(500000000,...["buildings","traps","obstacles","compounds","decos"].flatMap(k=>(base[k]||[]).map(v=>+v.id||0)))+1;for(let v of placed){let i=item(v),e={data:v.data,id:id++,lvl:lvl(i)-1,x:v.x,y:v.y};if(v.kind==="building"&&i.name==="Wall"){e.wI=0;e.wX=0}if(v.mode)e.mode=modeToSource(i,v.mode);o[v.kind==="building"?"buildings":"traps"].push(e)}let u=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download=district+"_render_layout.json";a.click();URL.revokeObjectURL(u);msg("Exported game-style level JSON.","ok")}
 async function load(n){district=n;placed=[];selected=tool=null;rot=0;history=[];$("undo").disabled=true;$("districtTitle").textContent=n.replaceAll("_"," ");$("district").value=n;try{let [a,b]=await Promise.all([fetch(ROOT+"district_topologies/"+n+"_topology.json"),fetch("data/object_catalog.json")]);if(!a.ok||!b.ok)throw Error("Run the local server from repository root.");topo=await a.json();if(!cat)cat=await b.json();if(!inventory){let r=await fetch(ROOT+"data/processed/inventory.json");if(!r.ok)throw Error("Cannot load data/processed/inventory.json.");inventory=(await r.json()).districts}base={};let sourceOk=false,f=topo.source?.level;if(f)try{let r=await fetch("https://raw.githubusercontent.com/Enjoyop2/Clash-of-Clans-data-assets/26587c9757d9535ce568b651de28e1196ff90b94/ALL_LEVELS/"+encodeURIComponent(f));if(r.ok){base=await r.json();sourceOk=true}}catch(e){}base.buildings=[];base.traps=[];draw();if(sourceOk)msg("Ready. Only clear grass accepts objects; deployment zones are protected.","ok");else msg("WARNING: source level unavailable. Export will omit obstacle/ruin metadata and is not a complete simulator input.","error")}catch(e){msg(e.message,"error")}}
 for(let n of N){let o=document.createElement("option");o.value=n;o.textContent=n.replaceAll("_"," ");$("district").append(o)}$("district").value=district;$("district").onchange=e=>load(e.target.value);
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));palette()});$("search").oninput=palette;
 $("catalog").addEventListener("click",e=>{let el=e.target.closest(".item");if(!el)return;let i=cat[tab].find(x=>x.dataId===+el.dataset.id);tool={kind:i.kind,dataId:i.dataId};selected=null;rot=0;draw();msg("Selected "+i.name+". Click map or drag it onto the map.")});
-$("catalog").addEventListener("dragstart",e=>{let el=e.target.closest(".item");if(el)e.dataTransfer.setData("text/plain",el.dataset.id)});map.addEventListener("dragover",e=>e.preventDefault());map.addEventListener("drop",e=>{e.preventDefault();let id=+e.dataTransfer.getData("text/plain"),i=[...cat.buildings,...cat.traps].find(x=>x.dataId===id);if(i)add(i,...xy(e,i,rot))});
-map.addEventListener("pointerdown",e=>{let g=e.target.closest("[data-uid]");if(g){selected=g.dataset.uid;drag={uid:selected,start:displayXY(e)}}});map.addEventListener("pointerup",e=>{if(!drag)return;let d=drag;drag=null;let [dx,dy]=displayXY(e),o=placed.find(v=>v.uid===d.uid);if(!o){draw();return}let [x,y]=xy(e,item(o),o.rot||0);if(dx!==d.start[0]||dy!==d.start[1]){let i=item(o);if(valid(i,x,y,o.rot||0,o.uid)){snap();o.x=x;o.y=y;o.terrainConflict=false}else msg("Cannot move there: blocked or overlapping.","error")}draw()});
+let catalogDrag=null;
+const footprint=document.createElementNS(map.namespaceURI,"g");
+footprint.setAttribute("pointer-events","none");
+function preview(e,i,r,uid){
+  const [x,y]=xy(e,i,r);
+  const ok=(uid!=null||usedOf(i)<limitOf(i))&&valid(i,x,y,r,uid);
+  footprint.setAttribute("color",ok?"#76ff98":"#ff5757");
+  footprint.innerHTML=cells(i,x,y,r).map(([a,b])=>
+    `<rect x="${a*16+.5}" y="${b*16+.5}" width="15" height="15" stroke="currentColor" fill="currentColor" fill-opacity=".45"/>`
+  ).join("");
+  if(!footprint.isConnected)map.firstElementChild.append(footprint);
+}
+function clearCatalogDrag(){catalogDrag=null;footprint.remove()}
+$("catalog").addEventListener("dragstart",e=>{
+  const el=e.target.closest(".item");
+  if(!el)return;
+  catalogDrag=cat[tab].find(i=>i.dataId===+el.dataset.id);
+  e.dataTransfer.setData("text/plain",el.dataset.id);
+  e.dataTransfer.setDragImage(document.createElement("canvas"),0,0);
+});
+document.addEventListener("dragend",clearCatalogDrag);
+map.addEventListener("dragover",e=>{
+  e.preventDefault();
+  if(catalogDrag)preview(e,catalogDrag,rot);
+});
+map.addEventListener("dragleave",e=>{if(!map.contains(e.relatedTarget))footprint.remove()});
+map.addEventListener("drop",e=>{
+  e.preventDefault();
+  const i=catalogDrag;
+  clearCatalogDrag();
+  if(i)add(i,...xy(e,i,rot));
+});
+map.addEventListener("pointermove",e=>{
+  if(!drag)return;
+  const o=placed.find(v=>v.uid===drag.uid);
+  if(o)preview(e,item(o),o.rot||0,o.uid);
+});
+function cancelMove(){drag=null;footprint.remove()}
+map.addEventListener("pointerleave",cancelMove);
+map.addEventListener("pointercancel",cancelMove);
+map.addEventListener("pointerdown",e=>{let g=e.target.closest("[data-uid]");if(g){selected=g.dataset.uid;drag={uid:selected,start:displayXY(e)}}});map.addEventListener("pointerup",e=>{if(!drag)return;let d=drag;cancelMove();let [dx,dy]=displayXY(e),o=placed.find(v=>v.uid===d.uid);if(!o){draw();return}let [x,y]=xy(e,item(o),o.rot||0);if(dx!==d.start[0]||dy!==d.start[1]){let i=item(o);if(valid(i,x,y,o.rot||0,o.uid)){snap();o.x=x;o.y=y;o.terrainConflict=false}else msg("Cannot move there: blocked or overlapping.","error")}draw()});
 map.addEventListener("click",e=>{if(drag)return;let g=e.target.closest("[data-uid]");if(g){selected=g.dataset.uid;tool=null;draw();return}if(tool){let i=item({kind:tool.kind,data:tool.dataId});add(i,...xy(e,i,rot))}else{selected=null;draw()}});
-$("rotate").onclick=rotate;$("delete").onclick=remove;$("undo").onclick=undo;$("clear").onclick=()=>{if(placed.length){snap();placed=[];selected=null;draw();msg("Cleared all buildings and traps.")}};function importJSON(j){let sourceItems=[],format="";if(j.project?.format==="clash-playground-village"){if(j.project.kind!=="capital")throw Error("Only Clan Capital plans are supported.");let board=j.project.boards?.find(v=>v.id===DISTRICT_IDS[district]);if(!board)throw Error("This plan does not contain the selected district.");sourceItems=board.items||[];format="named"}else if(j.kind==="capital"&&j.board?.items){if(j.board.id!==DISTRICT_IDS[district])throw Error("Engine layout district does not match the selected district.");sourceItems=j.board.items;format="named"}else if(Array.isArray(j.buildings)||Array.isArray(j.traps)){format="data"}else throw Error("Unsupported JSON. Use an author plan, native_trial board fragment, or game level JSON.");let old=placed,next=[];placed=[];try{let rows=format==="named"?sourceItems:[...(j.buildings||[]).map(v=>({...v,__kind:"building"})),...(j.traps||[]).map(v=>({...v,__kind:"trap"}))];for(let v of rows){let i=format==="named"?[...cat.buildings,...cat.traps].find(x=>x.name===v.key):(v.__kind==="building"?cat.buildings:cat.traps).find(x=>x.dataId===v.data);if(!i)throw Error("Unknown object "+(v.key??v.data));let x=v.x,y=v.y;if(!Number.isInteger(x)||!Number.isInteger(y))throw Error("Invalid coordinates for "+i.name);let o={uid:"i"+next.length,kind:i.kind,data:i.dataId,x,y,rot:0,lvl:lvl(i)-1,mode:modeToEditor(i,v.mode??null),terrainConflict:false};if(!valid(i,x,y,0,undefined,true))throw Error("Out of bounds or overlapping placement: "+i.name+" at "+x+","+y);o.terrainConflict=terrainConflict(i,x,y,0);next.push(o);placed=next}}finally{placed=old}snap();placed=next;if(format==="data")base={...j,buildings:[],traps:[]};selected=tool=null;draw();let warnings=next.filter(v=>v.terrainConflict).length,over=countReport().excess;msg("Imported "+next.length+" objects at effective maximum levels."+(warnings?" Warning: "+warnings+" footprints overlap non-grass topology cells; coordinates were preserved.":"")+(over.length?" Over district limits: "+over.join(", ")+".":""),warnings||over.length?"error":"ok")}
+$("rotate").onclick=rotate;$("delete").onclick=remove;$("undo").onclick=undo;$("clear").onclick=()=>{if(placed.length){snap();placed=[];selected=null;draw();msg("Cleared all buildings and traps.")}};function importJSON(j){
+  // best_base.json retains the input layout format. state.json wraps it in base.
+  if(j?.base && Number.isInteger(j.generation) && Array.isArray(j.attacks)) j=j.base;
+  const plan=j?.project ?? j;
+  let sourceItems=[],format="";
+  if(plan?.kind==="capital"){
+    const boards=plan.boards ?? [plan.board];
+    if(!Array.isArray(boards)) throw Error("Invalid district list.");
+    const board=boards.find(b=>b?.id===DISTRICT_IDS[district]);
+    if(!board){
+      const names=Object.keys(DISTRICT_IDS).filter(k=>boards.some(b=>b?.id===DISTRICT_IDS[k]));
+      if(!names.length) throw Error("Missing or unknown district.");
+      throw Error("Select "+names.map(k=>k.replaceAll("_"," ")).join(" or ")+" in District, then import again.");
+    }
+    if(!Array.isArray(board.items)||!board.items.length) throw Error("Missing or empty board items.");
+    sourceItems=board.items;
+    format="named";
+  }else if(Array.isArray(j?.buildings)||Array.isArray(j?.traps)){
+    format="data";
+  }else throw Error("Use best_base.json, state.json, a Capital plan, native board or game level JSON.");
+  let old=placed,next=[];placed=[];try{let rows=format==="named"?sourceItems:[...(j.buildings||[]).map(v=>({...v,__kind:"building"})),...(j.traps||[]).map(v=>({...v,__kind:"trap"}))];for(let v of rows){let i=format==="named"?[...cat.buildings,...cat.traps].find(x=>x.name===v.key):(v.__kind==="building"?cat.buildings:cat.traps).find(x=>x.dataId===v.data);if(!i)throw Error("Unknown object "+(v.key??v.data));let x=v.x,y=v.y;if(!Number.isInteger(x)||!Number.isInteger(y))throw Error("Invalid coordinates for "+i.name);let o={uid:"i"+next.length,kind:i.kind,data:i.dataId,x,y,rot:0,lvl:lvl(i)-1,mode:modeToEditor(i,v.mode??null),terrainConflict:false};if(!valid(i,x,y,0,undefined,true))throw Error("Out of bounds or overlapping placement: "+i.name+" at "+x+","+y);o.terrainConflict=terrainConflict(i,x,y,0);next.push(o);placed=next}}finally{placed=old}snap();placed=next;if(format==="data")base={...j,buildings:[],traps:[]};selected=tool=null;draw();let warnings=next.filter(v=>v.terrainConflict).length,over=countReport().excess;msg("Imported "+next.length+" objects at effective maximum levels."+(warnings?" Warning: "+warnings+" footprints overlap non-grass topology cells; coordinates were preserved.":"")+(over.length?" Over district limits: "+over.join(", ")+".":""),warnings||over.length?"error":"ok")}
 async function loadExample(){try{if(district!=="golem_quarry")await load("golem_quarry");let r=await fetch(ROOT+"examples/golem_quarry/valid.board.json");if(!r.ok)throw Error("Could not load bundled Golem Quarry example.");importJSON(await r.json())}catch(e){msg("Example load failed: "+e.message,"error")}}
-$("example").onclick=loadExample;$("export").onclick=exportJSON;$("engineExport").onclick=exportEngineJSON;$("import").onclick=()=>$("file").click();$("file").onchange=async e=>{let f=e.target.files[0];if(!f)return;try{importJSON(JSON.parse(await f.text()))}catch(err){msg("Import failed: "+err.message,"error")}e.target.value=""};
+$("example").onclick=loadExample;$("export").onclick=exportJSON;$("engineExport").onclick=exportEngineJSON;$("hallExport").onclick=exportHuman;$("import").onclick=()=>$("file").click();$("file").onchange=async e=>{let f=e.target.files[0];if(!f)return;try{importJSON(JSON.parse(await f.text()))}catch(err){msg("Import failed: "+err.message,"error")}e.target.value=""};
 window.addEventListener("keydown",e=>{if(["INPUT","SELECT"].includes(document.activeElement.tagName))return;if(e.key.toLowerCase()==="r")rotate();if(e.key==="Delete"||e.key==="Backspace")remove();if(e.key==="Escape"){tool=selected=null;draw()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z")undo()});
 (async()=>{try{let r=await fetch("data/object_catalog.json");if(!r.ok)throw Error("Run tools/generate_capital_placeholders.py first.");cat=await r.json();await load(district)}catch(e){msg(e.message,"error")}})();
 </script><script src="attack.js"></script></body></html>

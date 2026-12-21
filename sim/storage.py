@@ -43,3 +43,33 @@ def trim(cache, limit):
     """Ограничение размера кэша боёв в памяти: самые старые записи выбрасываются (порядок вставки)."""
     while len(cache) > limit:
         del cache[next(iter(cache))]
+
+
+METRICS_LIMIT = 250
+
+
+def record_metrics(folder, line):
+    """Keep the latest distinct generations, preserving legacy audit seeds."""
+    path = folder / "metrics.log"
+    rows = {}
+    seeds = {}
+    if path.exists():
+        with path.open(encoding="utf-8") as stream:
+            for entry in stream:
+                number, _, fields = entry.strip().partition(" ")
+                if not number.isdecimal() or not fields.startswith("score="):
+                    continue
+                rows[int(number)] = entry.rstrip()
+                if "event=confirmed " in fields:
+                    match = re.search(r"\bverify_seed=(\d+)", fields)
+                    if match:
+                        seeds[number] = int(match[1])
+    rows[int(line.split()[0])] = line
+    if len(rows) > METRICS_LIMIT and seeds:
+        index = folder / "legacy_verify_seeds.json"
+        old = json.loads(index.read_text()) if index.exists() else {}
+        if old != old | seeds:
+            save_json(index, old | seeds)
+    tmp = path.with_suffix(".log.tmp")
+    tmp.write_text("".join(rows[n] + "\n" for n in sorted(rows)[-METRICS_LIMIT:]), encoding="utf-8")
+    tmp.replace(path)

@@ -1,6 +1,12 @@
 # Web layout editor
 
-## Setup and launch
+## Standalone build
+
+Run `python tools/build_editor.py dist/editor` from the checkout, then serve only that directory over HTTP. See the [launch commands](../README.md#отдельная-сборка-редактора). All nine maps, the example, inventory, obstacles, catalog and SVGs are local. No engine, training files or model weights are required. Use a fresh destination for each build.
+
+The editor accepts Capital boards, multi-board plans, legacy coevolution state files with a base, generation and attacks, and game level JSON. Select the matching district first. The Golem Quarry example includes one Giant Cannon and two Wooden Cabins outside the current inventory. The editor preserves them on import and blocks engine export until the excess is resolved.
+
+## Development setup
 
 From repository root:
 
