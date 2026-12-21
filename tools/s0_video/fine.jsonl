@@ -1,0 +1,7 @@
+{"signature": "fa053a45b5f9140f7180a2badbfbfa4f8d7438f4ce78fe1120c64a956751b736", "stride": 1, "adaptive": true}
+{"seed": 300038, "changes": {}, "barrel_tick": 815, "pos": [30.406, 24.02], "status": "other", "target": 136, "tick": 3108, "hp": 8505.0}
+{"seed": 300038, "changes": {"3.x": 40.3, "3.y": 28.9}, "barrel_tick": 816, "pos": [30.406, 24.02], "status": "other", "target": 136, "tick": 3108, "hp": 10822.5}
+{"seed": 300038, "changes": {"3.y": 29, "10.at": 865}, "barrel_tick": 815, "pos": [30.406, 24.02], "status": "other", "target": 136, "tick": 3108, "hp": 10701.0}
+{"seed": 300004, "changes": {}, "barrel_tick": 845, "pos": [30.406, 24.02], "status": "other", "target": 136, "tick": 3212, "hp": 9075.0}
+{"seed": 300004, "changes": {"3.x": 40.3, "3.y": 28.9}, "barrel_tick": 882, "pos": [30.406, 24.02], "status": "other", "target": 136, "tick": 3340, "hp": 9967.0}
+{"seed": 300004, "changes": {"3.y": 29, "10.at": 865}, "barrel_tick": 845, "pos": [30.406, 24.02], "status": "other", "target": 136, "tick": 3212, "hp": 10416.0}
