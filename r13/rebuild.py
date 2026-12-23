@@ -8,6 +8,10 @@ cell=nb['cells'][1]
 code=''.join(cell['source'])
 match=re.search(r"^PAYLOAD='([^']+)'",code,re.M)
 data=json.loads(zlib.decompress(base64.b64decode(match[1])))
+# Never silently fall back to stale copies of these runtime modules.
+for name in ("rl/terrain.py", "rl/engine/capital.py"):
+    if not (root/name).is_file():
+        raise FileNotFoundError(root/name)
 for folder in ('rl','tests'):
     for p in sorted((root/folder).rglob('*')):
         if p.suffix in ('.py','.html'):
