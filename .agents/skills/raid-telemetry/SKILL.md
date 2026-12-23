@@ -27,3 +27,7 @@ description: Разбирай обучение Clash-Base-Generator, когда 
 ## R14
 
 Сначала прочитать docs/R14.md. Пакет 16, прирост episodes − r14Origin. Отдельно показать live.custom.policy.cap5 и all, custom.special, число пакетов с positives=0 по diagnostics, replayMismatch и проверенные lifetime. При сверке pairs.json последняя завершённая запись имеет step*16 < episodes. Панель matched сравнивает со стартом R14, отдельно gained/lost по типу и режиму. Не смешивать raw reward, подтверждённые трёшки и контроль. Не сравнивать напрямую MSE разных наград.
+
+## R15
+
+Сначала прочитать docs/R15.md. Считать прирост от r15Origin. Сравнивать с R13. Контроль каждые 1024. Проверять live.health.alert, positives, progress, decisive и энтропию. reward — индикатор 3★, ppoTarget — отдельная цель PPO. Разделять режимы, источники и стили. При 0/256 сверить контроль до вывода о деградации.
