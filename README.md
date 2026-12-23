@@ -2,7 +2,7 @@
 
 Генератор баз для Столицы клана (Clash of Clans). Бой считает оригинальный движок игры.
 
-Начинать с [PROGRESS.md](PROGRESS.md) → [CHECKLIST.md](CHECKLIST.md) → [Plan.md](Plan.md).
+Начинать с [REPO_MAP.md](REPO_MAP.md) → [AGENTS.md](AGENTS.md) → [PROGRESS.md](PROGRESS.md) → [CHECKLIST.md](CHECKLIST.md) → [Plan.md](Plan.md).
 
 ## Обучение R15
 
@@ -49,7 +49,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/editor
 | `sim/` | окружение движка и запуск атак |
 | `web/layout-editor/`, `assets/` | редактор баз и спрайты |
 | `docs/` | актуальные заметки; `docs/archive/` — старое |
-| `tests/` | `python3 -m pytest -q` |
+| `tests/` | `python3 -m pytest -q tests` |
 
 ## Частые команды
 
