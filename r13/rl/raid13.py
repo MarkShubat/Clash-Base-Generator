@@ -11,7 +11,7 @@ def task(district,turn,j,plan):
     weights=dict(plan)
     if district=='dragon_cliffs' and weights.get('air',0)>=3:
         weights['air']-=3
-        weights['inferno']=3
+        weights['inferno']=weights.get('inferno',0)+3
     slots=[k for k,v in weights.items() for _ in range(v)]
     if len(slots)>100:raise ValueError(weights)
     slots+=[None]*(100-len(slots))

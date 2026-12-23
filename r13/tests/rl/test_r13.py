@@ -11,6 +11,8 @@ class TestRaid13(unittest.TestCase):
             self.assertEqual(c['inferno'],3 if d=='dragon_cliffs' else 0)
             self.assertEqual(c['air']+c['inferno'],5)
             self.assertEqual(c['nopekka'],3)
+        custom=Counter(r.task("dragon_cliffs",i//8,i%8,{"air":30,"inferno":50,"sparky":20}) for i in range(100))
+        self.assertEqual(custom,Counter(air=27,inferno=53,sparky=20))
         self.assertEqual(required('carts',1,['Siege Cart Squad']),('Siege Cart Squad',1))
         self.assertEqual(required('inferno',0,[]),('InfernoDragon',1))
     def test_rotation(self):
