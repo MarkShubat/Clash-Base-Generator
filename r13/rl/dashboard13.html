@@ -1,0 +1,89 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R13 · Рейды</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.45 system-ui;color:#e4eefa;background:#0e1623;max-width:1280px;margin:auto;padding:16px}h1{font-size:28px;margin:4px 0}h2{font-size:18px;margin:0 0 10px}strong,b{color:#70e1c1}strong{font-size:26px;display:block}p,label,summary{color:#b0c4d9}section,details,.metric,select{background:#182537;border:1px solid #30445c;padding:14px;border-radius:12px;margin:10px 0;overflow:auto}select{display:block;width:100%;color:white;font-size:16px;margin:3px 0;padding:10px}.grid{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}table{width:100%;white-space:nowrap;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:7px;border-bottom:1px solid #314257}th{color:#b0c4d9;font-size:13px}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#182537;max-width:52vw;white-space:normal;overflow-wrap:anywhere}button{background:none;color:#74d8ff;border:0;text-align:left;cursor:pointer;font:inherit}summary{cursor:pointer}small{color:#a4bad1}.metric{margin:2px 0}progress{accent-color:#71ddbd;width:74px}
+</style>
+<b>СТОЛИЦА / R13</b><h1>Две атаки на район</h1><p id="status"></p>
+<div id="filters" class="grid"></div><main id="out"></main>
+<script>
+const db=__DATA__;
+const el=id=>document.getElementById(id),esc=v=>String(v??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const ds=Object.keys(db.data),all=ds.flatMap(d=>db.data[d].rows.map(r=>({...r,d}))).sort((a,b)=>a.seed-b.seed)
+const names={golem_quarry:'Карьер големов',barbarian_camp:'Лагерь варваров',wizard_valley:'Долина колдунов',balloon_lagoon:'Лагуна шаров',builders_workshop:'Мастерская',dragon_cliffs:'Драконьи утёсы',skeleton_park:'Парк скелетов',goblin_mines:'Гоблинские шахты'}
+function menu(id,title,options){
+ let l=document.createElement('label');l.textContent=title
+ let s=document.createElement('select');s.id=id
+ for(let [k,v] of Object.entries(options))s.add(new Option(v,k))
+ l.append(s);el('filters').append(l);s.onchange=()=>{if(['d','src'].includes(id))boards();draw()}
+}
+menu('d','Район',{'':'Все районы',...Object.fromEntries(ds.map(d=>[d,names[d]]))})
+menu('src','Источник',{custom:'Без дефолтов',human:'Все из коллекции',default:'Дефолты',champion:'Чемпионы',mutation:'Мутации',all:'Все источники'})
+menu('bid','Планировка',{'':'Все базы'})
+menu('mode','Шахтёры',{'':'Все режимы',cap5:'До 5',cap3:'До 3',cap0:'Без шахтёров',open:'Без лимита'})
+menu('style','Выбор армии',{policy:'Свободный',special:'Специализации','all':'Все стили',sparky:'Спарки',golem:'Голем',inferno:'Пламенный дракон',air:'Воздух',freeze:'Заморозка',haste:'Спешка',nopekka:'Без ПЕККИ',carts:'Повозки'})
+menu('period','Период',{window:'Всё окно',last:'Текущий запуск',late:'Вторая половина',early:'Первая половина'})
+const val=k=>el(k).value, districts=()=>ds.filter(d=>!val('d')||d==val('d'))
+function source(r){let s=val('src');return s=='all'||s==r.source||r.source=='human'&&(s=='default'&&r.default||s=='custom'&&!r.default)}
+function boards(){
+ let b=el('bid');b.length=1
+ let options=new Map()
+ for(let d of districts())for(let [id,n] of Object.entries(db.data[d].catalog))if(source({...n,source:'human'}))options.set(id,n.name)
+ for(let r of all)if(districts().includes(r.d)&&source(r)&&!options.has(r.board))options.set(r.board,r.name)
+ for(let [id,n] of options)b.add(new Option(n+' · '+id.slice(0,6),id))
+ b.value=''
+}
+const sum=(a,f)=>a.reduce((s,r)=>s+Number(f(r)),0),avg=(a,f)=>a.length?(sum(a,f)/a.length).toFixed(1):'—',pct=(a,f)=>a.length?avg(a,r=>100*Number(f(r)))+'%':'—'
+const table=(h,a)=>'<table><thead><tr>'+h.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+a.map(t=>'<tr>'+t.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+const section=(title,body)=>'<section><h2>'+title+'</h2>'+body+'</section>',group=(a,f)=>{let m=new Map;for(let r of a){let k=f(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m]}
+const win=r=>r.score[0]==3&&r.verified!==false,damage=r=>r.score[1],stats=z=>[z.length,avg(z,damage),z.length?Math.max(...z.map(damage)):'—',pct(z,r=>r.score[0]>=2),sum(z,win),pct(z,win)]
+const headers=['N','Сред. %','Макс. %','2★+','3★','Доля 3★'],mode=m=>!val('mode')||m==val('mode'),style=s=>val('style')=='all'||s==val('style')||val('style')=='special'&&s!='policy'
+const board=b=>!val('bid')||b==val('bid'),cnt=(w,c)=>w.filter(x=>x==c).length,army=w=>group(w,x=>x).map(([k,v])=>v.length+'× '+esc(k)).join(', ')
+function draw(){
+ let D=districts(),mid=all.length?(all[0].step+all.at(-1).step)/2:0
+ let z=all.filter(r=>D.includes(r.d)&&source(r)&&mode(r.mode)&&style(r.style)&&board(r.board)&&({window:true,last:r.step*16>=db.start,late:r.step>mid,early:r.step<=mid})[val('period')])
+ let out='<div class="grid">'+['Пар атак','Разрушение, %','Рекорд, %','2★ и выше','Трёшки','Доля трёшек'].map((k,i)=>'<div class="metric">'+k+'<strong>'+stats(z)[i]+'</strong></div>').join('')+'</div>'
+ if(!z.length)out+='<p>В выбранном срезе пока нет боёв. Проверьте фильтры и охват коллекции.</p>'
+ let list=group(z,r=>r.board).sort((a,b)=>sum(b[1],win)-sum(a[1],win))
+ out+=section('Планировки · нажмите на название',table(['База',...headers,'1-я, %','Ратуша 1','Ратуша 2¹','После рекорда'],list.map(([id,a])=>{
+ let peak=Math.max(...a.map(damage));return ['<button data-board="'+esc(id)+'">'+esc(a.at(-1).name)+'</button><br><small>'+id.slice(0,10)+'</small>',...stats(a),avg(a,r=>r.waves[0].pct),pct(a,r=>r.waves[0].hall),pct(a,r=>r.waves.at(-1).hall&&!r.waves[0].hall),a.length-1-a.findIndex(r=>damage(r)==peak)]}))+'<small>¹ Ратуша впервые уничтожена второй атакой. После рекорда считаются попытки в окне.</small>')
+ out+=section('Районы и режимы',table(['Район',...headers],D.map(d=>[names[d],...stats(z.filter(r=>r.d==d))]))+table(['Лимит',...headers],group(z,r=>r.mode).map(([m,a])=>[m,...stats(a)])))
+ out+=section('Динамика · по счётчику обучения',table(['Эпизоды',...headers,'Шаблоны армий','Разные команды'],group(z,r=>Math.floor(r.step/32)).map(([i,a])=>[(i*512+1)+'–'+(i+1)*512,...stats(a),new Set(a.map(r=>r.cards.map(w=>[...w].sort().join()).join('|'))).size,new Set(a.map(r=>r.actions).filter(Boolean)).size])))
+ let wins=z.filter(win).reverse(),best=list.map(([k,a])=>a.filter(r=>r.score[0]<3).sort((a,b)=>b.score[0]-a.score[0]||damage(b)-damage(a))[0]).filter(Boolean)
+ const detail=a=>a.map(r=>'<details><summary>'+esc(r.name)+' · '+r.mode+' · '+r.style+' · '+r.score[0]+'★ '+damage(r)+'% · seed '+r.seed+'</summary>'+r.cards.map((w,i)=>'<p>'+(i+1)+'. '+army(w)+' · '+r.waves[i].pct+'%</p>').join('')+'<small>HP '+r.score[2]+' · '+(r.verified?'Повтор проверен':'Без проверки повтора')+'</small></details>').join('')
+ out+=section('Трёшки · '+wins.length,detail(wins))+'<details><summary>Лучшие незавершённые атаки</summary>'+detail(best)+'</details>'
+ let styles=group(z,r=>r.style)
+ out+=section('Выбор армии',table(['Стиль',...headers],styles.map(([k,a])=>[k,...stats(a)])))
+ let cards=[...new Set(z.flatMap(r=>r.cards.flat()))].sort(),mix=[]
+ for(let c of cards){
+ let a=z.filter(r=>r.cards.some(w=>w.includes(c)))
+ mix.push([esc(c),pct(z,r=>r.cards.flat().includes(c)),avg(a,r=>cnt(r.cards.flat(),c)),...[0,1].map(i=>pct(z.filter(r=>r.cards[i]),r=>r.cards[i].includes(c))),...stats(a),pct(a.filter(r=>r.step<=mid),win),pct(a.filter(r=>r.step>mid),win),pct(z.filter(r=>r.step<=mid),r=>r.cards.flat().includes(c)),pct(z.filter(r=>r.step>mid),r=>r.cards.flat().includes(c))])
+ }
+ out+=section('Войска и заклинания',table(['Карта','Выбор','Шт. в паре¹','Атака 1','Атака 2',...headers,'3★ ранее','3★ позже','Выбор ранее','Выбор позже'],mix)+'<small>¹ Среди пар с этой картой. Выбор считается по составу. Для сравнения выбирайте одну базу и один лимит.</small>')
+ let combos=[['Mega Sparky','Endless Haste'],['Mountain Golem','Endless Haste'],['Mega Sparky','Frost'],['Mountain Golem','Super PEKKA'],['Sneaky Archer Squad','Rage'],['Rocket Balloon Squad','Endless Haste']]
+ let matrices=combos.map(([x,y])=>[x+' + '+y,...stats(z.filter(r=>r.cards.some(w=>w.includes(x)&&w.includes(y))))])
+ for(let c of ['Super Miner','Graveyard'])for(let [k,a] of group(z,r=>Math.max(...r.cards.map(w=>cnt(w,c)))))matrices.push([c+' × '+k,...stats(a)])
+ out+=section('Связки в одной волне · максимум карт за атаку',table(['Состав',...headers],matrices))
+ let waves=z.flatMap(r=>r.waves),rx=k=>sum(z,r=>r.reactions[k]||0)
+ out+=section('Управление войсками',table(['За волну','Последняя, с','К 5 с','К 10 с','К 30 с','Интервал ≤1 с','Осталось'],[0,1].map(i=>{let a=z.map(r=>r.waves[i]).filter(Boolean);return [i+1,avg(a.filter(w=>w.last!=null),w=>w.last),...[0,1,2].map(j=>avg(a,w=>w.early[j])),avg(a,w=>w.rapid),avg(a,w=>w.unused)]}))+table(['За пару','Ожидания','Ожидание, с','Новая зона','Глубина, клеток','Исчезли ≤5 с','Драконы 1','Отклонено'],[['Среднее',...['waits','waitTicks','newZone','maxDepth','earlyLoss','dragonLoss1'].map(k=>avg(z,r=>(r.reactions[k]||0)/(k=='waitTicks'?62.5:1))),avg(z,r=>r.rejected)]] )+table(['Наблюдаемые юниты','Появились','Исчезли','Время на поле, с'],Object.keys(Object.assign({},...z.map(r=>r.reactions))).filter(k=>k.startsWith('seen/')).map(k=>[esc(k.slice(5)),rx(k),rx('lost/'+k.slice(5)),(rx('aliveTicks/'+k.slice(5))/62.5/rx(k)).toFixed(1)]))+'<small>Исчезновения между снимками дают приближённую оценку потерь. Время ограничено концом боя.</small>')
+ let sparks=z.filter(r=>r.cards.flat().includes('Mega Sparky'))
+ out+=section('События боя',table(['Группа','Пар','Всплески у Спарки / пара','Перенос чар / пара','Повтор не совпал'],[['Выборка',z.length,avg(sparks,r=>r.reactions.nearSparkyBurst||0),avg(z.filter(r=>r.carry!=null),r=>r.carry),sum(z,r=>r.verified===false)]])+'<small>Всплеск — потеря ≥50% остатка HP здания в радиусе 8 клеток от Спарки, пауза 220 тиков. Возможен урон других войск. Точное число выстрелов неизвестно. Перенос учитывает сохранённые эффекты, их полезность не оценивается.</small>')
+ let similar=group(z,r=>r.cards.map(w=>[...w].sort().join()).join('|')).sort((a,b)=>b[1].length-a[1].length)
+ out+='<details><summary>Частые составы · обе волны</summary>'+table(['Состав',...headers],similar.slice(0,12).map(([k,a])=>[a[0].cards.map(army).join('<br>'),...stats(a)]))+'</details>'
+ let check=[],diags=[],replays=[],life=[]
+ for(let d of D){
+ let t=db.data[d],catalog={...t.catalog,...t.validation}
+ for(let row of [...(t.panel||[]),...(t.checks||[])])for(let [m,r] of Object.entries(row.results))if(mode(m)&&board(row.board))check.push([esc(catalog[row.board]?.name||names[d]),row.kind,row.board.slice(0,8),row.at,m,r.stars,r.pct,r.clears])
+ for(let r of t.diagnostics||[])diags.push([names[d],r.at,...['loss','grad','valueMSE','unitH','spellH','xyH','delayH','pauseH','jointP'].map(k=>r[k].toFixed(4))])
+ for(let [k,v] of Object.entries(t.replays||{})){let [b,m]=k.split('/');if(mode(m)&&board(b)&&source({source:'human',...catalog[b]}))for(let [slot,r] of Object.entries(v))replays.push([esc(catalog[b]?.name||b),m,slot,r.seed,r.score[0],r.score[1],esc(r.file)])}
+ for(let [k,v] of Object.entries(t.lifetime||{})){let [b,m,s]=k.split('/');if(mode(m)&&style(s)&&board(b)&&source({source:'human',...catalog[b]}))life.push([esc(catalog[b]?.name||b),m,s,v[0],v[1],v[2],(v[3]/v[0]).toFixed(1),v[4],v[5]])}
+ }
+ out+='<details><summary>С начала R13 · вся коллекция с учётом фильтров, кроме периода</summary>'+table(['База','Лимит','Стиль','N','2★+','3★','Сред. %','Рекорд','Эпизод'],life)+'</details>'
+ out+='<details><summary>Архив реплеев · все стили и периоды</summary>'+table(['База','Лимит','Слот','Seed','★','%','Путь от каталога запуска'],replays)+'</details>'
+ out+='<details><summary>Независимый контроль · район, база и лимит</summary>'+table(['База','Тип','ID','Эпизод','Лимит','★','%','3★'],check.sort((a,b)=>b[3]-a[3]))+'</details>'
+ out+='<details><summary>Оптимизация · все пакеты выбранного района</summary>'+table(['Район','Эпизод','Loss','Градиент','MSE','H войск','H чар','H клетки','H задержки','H паузы','P действия'],diags.sort((a,b)=>b[1]-a[1]))+'</details>'
+ el('out').innerHTML=out
+}
+el('status').textContent='Эпизод '+db.episodes+' · с начала R13 +'+(db.episodes-db.r13Origin)+' · запуск с '+db.start+' · до 1 024 пар на район · защита '+(db.evolve?'активна':'заморожена')
+el('out').onclick=e=>{if(e.target.dataset.board){el('bid').value=e.target.dataset.board;draw()}}
+boards();draw()
+</script></html>
