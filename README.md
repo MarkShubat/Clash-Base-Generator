@@ -1,5 +1,8 @@
 # Clash-Base-Generator
 
+Из корня с Python 3.10+, GNU Make и зависимостями тестов R15 выполните `make release` для проверки и пересборки. Команда `make summary RUN=/path/to/R15_multi_v1` читает локальный снимок. [Подробности](REPO_MAP.md#сборка-и-тесты).
+
+
 Генератор баз для Столицы клана (Clash of Clans). Бой считает оригинальный движок игры.
 
 Начинать с [REPO_MAP.md](REPO_MAP.md) → [AGENTS.md](AGENTS.md) → [PROGRESS.md](PROGRESS.md) → [CHECKLIST.md](CHECKLIST.md) → [Plan.md](Plan.md).
