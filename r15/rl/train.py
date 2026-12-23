@@ -10,7 +10,7 @@ from collections import deque,Counter
 import random
 from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
 from rl import raid15 as raid
-from rl.objective import paired,previous_wins,health,OBJECTIVE, reward, quality, panel_rank, prepare_district
+from rl.objective import paired,prior_window,record_result,MAX_FAILURE_WEIGHT,health,OBJECTIVE, reward, quality, panel_rank, prepare_district
 B=16
 EVOLVE=os.getenv('EVOLVE_DEFENSE','0')=='1'
 BONUS=float(os.getenv('HASTE_BONUS','0'))
@@ -143,7 +143,7 @@ def image(b,hist):
 
 def learn(net,opt,data,sp,archive,targets15=None):
     diagnostics=[]
-    returns=targets15 if targets15 is not None else paired([x[0] for x in data],[0]*(len(data)//2))
+    returns=targets15 if targets15 is not None else paired([x[0] for x in data],[MAX_FAILURE_WEIGHT]*(len(data)//2))
     def batch(group,aux=False):
         size=max(len(rows) for rows,_,_ in group)
         flat=[];valid=[];targets=[]
@@ -252,7 +252,7 @@ def run():
         for group in opt.param_groups:group["lr"]=.00015
         if source!=cp:
             reset_return_head(net,opt)
-            print('R15 · импорт R13',ck['step']*B,'· цель 3★',flush=True)
+            print('R15 · импорт R13',ck['step']*B,'· цель 3★ · окно 200',flush=True)
     else:
         raise FileNotFoundError(source)
     step=ck['step']
@@ -492,7 +492,7 @@ def run():
             torch.save(dict(schema='R15-trapd-1',objective=OBJECTIVE,cards=names,model=net.state_dict(),opt=opt.state_dict(),step=step,r15Origin=origin,districts=states),tmp)
             tmp.replace(cp)
             write('metrics.json',dict(version=15,objective=OBJECTIVE,r15Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=special,workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
-                active=active,results={s:{k:v for k,v in d.items() if k not in ('pop','past','origin','donors','elites','history','branches','niches','pairs')} for s,d in states.items()}))
+                active=active,results={s:{k:v for k,v in d.items() if k not in ('pop','past','origin','donors','elites','history','branches','niches','pairs','clearWindow')} for s,d in states.items()}))
             if os.environ.get('R9_MODE')=='train':
                 try:
                     from rl.dashboard import snapshot,generate
@@ -600,7 +600,7 @@ def run():
                         write(slug+'/island_'+label+'.json',child)
             d['history']=(d['history']+[e])[-64:]
             write(slug+'/defense_history.json',[e for e in d['history'] if e['step']*B>d['r15Start']])
-        def logbattle(slug,d,board,run,source,amount,target):
+        def logbattle(slug,d,board,run,source,amount,target,window):
             score,_,_,rec=run
             mode,style=rec['mode'],rec['style']
             key=mode+'_'+style
@@ -635,10 +635,11 @@ def run():
             d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
             row=d['pairs'][-1]
             info=d['catalog'].get(row['board'],dict(name=source+'_'+row['board'][:10],default=False))
-            row.update(**info,reward=reward(score),ppoTarget=target,actions=hashlib.sha256(json.dumps([w['commands'] for w in rec['trace']]).encode()).hexdigest()[:20],seed=rec['seed'],waves=raid.behavior(rec,cfg['spells'],62.5),
+            row.update(**info,reward=reward(score),ppoTarget=target,windowN=window[0],windowWins=window[1],failureWeight=window[2],actions=hashlib.sha256(json.dumps([w['commands'] for w in rec['trace']]).encode()).hexdigest()[:20],seed=rec['seed'],waves=raid.behavior(rec,cfg['spells'],62.5),
                        reactions=rec['reactions'],rejected=int(run[2]),family=str(family))
             row['carry']=len(rec['trace'][0]['result']['carry']) if len(waves)>1 else 0
             row['verified']=bool(replay(board,rec)) if source=='human' and score[0]==3 else None
+            record_result(d,row)
             if row['verified'] is not False:raid.archive(path,slug,d,board,row,rec)
             if source=='human':
                 key14='/'.join((row['board'],mode,style))
@@ -848,10 +849,11 @@ def run():
                 _,board,mode,style,_=jobs[i]
                 if jobs[i+1][1] is not board or jobs[i+1][2:4]!=(mode,style):
                     raise ValueError('unmatched training jobs')
-                prior.append(previous_wins(d,ident(board),mode,style) if sources[i]=='human' else 0)
-            targets15=paired([a[0] for a in data],prior)
-            for board,run,source,value in zip(layouts,data,sources,targets15,strict=True):
-                logbattle(slug,d,board,run,source,amount,value)
+                prior.append(prior_window(d,ident(board),mode,style) if sources[i]=='human'
+                             else (0,0,MAX_FAILURE_WEIGHT))
+            targets15=paired([a[0] for a in data],[x[2] for x in prior])
+            for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
+                logbattle(slug,d,board,run,source,amount,value,prior[idx//2])
             diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15)
             diag.update(positives=sum(reward(a[0]) for a in data),n=len(data),
                         progress=sum(0<abs(v)<.5 for v in targets15),

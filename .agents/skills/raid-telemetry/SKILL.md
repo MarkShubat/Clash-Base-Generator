@@ -31,3 +31,5 @@ description: Разбирай обучение Clash-Base-Generator, когда 
 ## R15
 
 Сначала прочитать docs/R15.md. Считать прирост от r15Origin. Сравнивать с R13. Контроль каждые 1024. Проверять live.health.alert, positives, progress, decisive и энтропию. reward — индикатор 3★, ppoTarget — отдельная цель PPO. Разделять режимы, источники и стили. При 0/256 сверить контроль до вывода о деградации.
+
+Для paired_recent200_v1 проверять windowN, windowWins и failureWeight до пакета. При 3/200 вес 0,225625. Не заменять окно суммарной статистикой lifetime.

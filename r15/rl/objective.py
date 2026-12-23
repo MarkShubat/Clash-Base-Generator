@@ -1,7 +1,11 @@
 """Terminal objective for a whole raid. No dependency on engine or Torch."""
 from fractions import Fraction
 
-OBJECTIVE = 'paired_clear_v1'
+OBJECTIVE = 'paired_recent200_v1'
+WINDOW = 200
+MIN_SAMPLES = 32
+CLEAR_THRESHOLD = .30
+MAX_FAILURE_WEIGHT = .25
 
 
 def reward(score):
@@ -86,28 +90,43 @@ def comparison(states, active, origin):
     return list(out.values())
 
 
-def paired(scores, wins):
+def failure_weight(history):
+    recent = history[-WINDOW:]
+    rate = sum(recent) / max(len(recent), MIN_SAMPLES)
+    return MAX_FAILURE_WEIGHT * max(0., 1. - rate / CLEAR_THRESHOLD)**2
+
+
+def prior_window(state, board, mode, style):
+    # District is implicit in state. Return immutable statistics before this task.
+    history = state.get('clearWindow', {}).get('/'.join((board,mode,style)), [])
+    return len(history), sum(history), failure_weight(history)
+
+
+def record_result(state, row):
+    if row['source'] != 'human':
+        return
+    key = '/'.join((row['board'],row['mode'],row['style']))
+    history = state.setdefault('clearWindow', {}).setdefault(key, [])
+    history.append(int(row['score'][0] == 3 and row['verified'] is True))
+    del history[:-WINDOW]
+
+
+def paired(scores, weights):
     """One signed PPO target per episode. Comparisons never cross tasks."""
-    if len(scores) != 2*len(wins):
+    if len(scores) != 2*len(weights):
         raise ValueError('each task needs two episodes')
     out=[]
-    for i, prior in enumerate(wins):
+    for i, weight in enumerate(weights):
         a,b=scores[2*i:2*i+2]
         margin=reward(a)-reward(b)
         if margin:
             v=.5*margin
-        elif reward(a) or prior>=3:
+        elif reward(a):
             v=0.
         else:
-            # Progress toward the first clear. HP cannot win a failed comparison.
-            v=(.25/(1+prior))*(int(a[:2]>b[:2])-int(b[:2]>a[:2]))
+            v=weight*(int(a[:2]>b[:2])-int(b[:2]>a[:2]))
         out.extend((v,-v))
     return out
-
-
-def previous_wins(state, board, mode, style):
-    # Only verified wins of this exact style in this district count.
-    return state.get('lifetime',{}).get('/'.join((board,mode,style)),[0,0,0])[2]
 
 
 def health(states,active):

@@ -94,18 +94,53 @@ class TestObjective(unittest.TestCase):
     def test_pairing(self):
         from rl.objective import paired
         a,b,c=(3,100,0),(2,51,0),(1,99,100)
-        self.assertEqual(paired([a,b,c,a,b,c,a,a],[9,0,0,0]),[.5,-.5,-.5,.5,.25,-.25,0,0])
-        self.assertEqual(paired([c,b],[1]),[-.125,.125])
-        self.assertEqual(paired([b,c],[3]),[0,0])
+        self.assertEqual(paired([a,b,c,a,b,c,a,a],[0,.25,.25,.25]),[.5,-.5,-.5,.5,.25,-.25,0,0])
+        self.assertEqual(paired([c,b],[.125]),[-.125,.125])
+        self.assertEqual(paired([b,c],[0]),[0,0])
         self.assertEqual(paired([b,(2,51,90)],[0]),[0,0])
         with self.assertRaises(ValueError):paired([a],[])
 
     def test_gate(self):
-        from rl.objective import previous_wins,health
-        d=dict(lifetime={'x/cap5/policy':[9,4,3]},diagnostics=[dict(at=i,n=16,positives=0,unitH=2) for i in range(16)])
-        self.assertEqual(previous_wins(d,'x','cap5','policy'),3)
-        self.assertEqual(previous_wins(d,'x','cap5','air'),0)
-        self.assertEqual(previous_wins(d,'x','open','policy'),0)
+        from rl.objective import health
+        d=dict(diagnostics=[dict(at=i,n=16,positives=0,unitH=2) for i in range(16)])
         self.assertTrue(health({'d':d},['d'])['alert'])
         d['diagnostics'][-1]['positives']=1
         self.assertFalse(health({'d':d},['d'])['alert'])
+
+    def test_three_of_two_hundred(self):
+        from rl.objective import failure_weight, paired
+        w=failure_weight([1]*3+[0]*197)
+        self.assertAlmostEqual(w,.225625)
+        scores=[(2,90,0),(2,75,99),(3,100,0),(2,99,0)]
+        values=paired(scores,[w,w])
+        self.assertAlmostEqual(values[0],.225625)
+        self.assertAlmostEqual(values[1],-.225625)
+        self.assertEqual(values[2:],[.5,-.5])
+
+    def test_recovery_and_small_samples(self):
+        from rl.objective import failure_weight
+        self.assertEqual(failure_weight([]),.25)
+        self.assertAlmostEqual(failure_weight([1]),.25*(1-1/32/.3)**2)
+        self.assertEqual(failure_weight([1]*60+[0]*140),0.)
+        self.assertEqual(failure_weight([1]*60+[0]*200),.25)
+
+    def test_saved_window(self):
+        import io
+        from rl.objective import prior_window, record_result
+        d={}
+        row=dict(source='human',board='x',mode='cap5',style='policy',score=[3,100,0])
+        for i in range(201):
+            record_result(d,dict(row,verified=i<4))
+        record_result(d,dict(row,verified=True,source='mutation'))
+        buf=io.BytesIO()
+        torch.save(dict(districts={'q':d}),buf)
+        buf.seek(0)
+        restored=torch.load(buf,weights_only=True)['districts']['q']
+        n,wins,w=prior_window(restored,'x','cap5','policy')
+        self.assertEqual((n,wins),(200,3))
+        self.assertAlmostEqual(w,.225625)
+        for key in [('y','cap5','policy'),('x','open','policy'),('x','cap5','air')]:
+            self.assertEqual(prior_window(restored,*key),(0,0,.25))
+        for _ in range(3):
+            record_result(restored,dict(row,score=[2,98,0],verified=None))
+        self.assertEqual(prior_window(restored,'x','cap5','policy'),(200,0,.25))
