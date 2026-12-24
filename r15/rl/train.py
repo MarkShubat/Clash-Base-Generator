@@ -157,6 +157,7 @@ def image(b,hist):
 
 def learn(net,opt,data,sp,archive,targets15=None):
     diagnostics=[]
+    drift=[]
     returns=targets15 if targets15 is not None else paired([x[0] for x in data],[MAX_FAILURE_WEIGHT]*(len(data)//2))
     means={}
     def batch(group,aux=False):
@@ -168,7 +169,7 @@ def learn(net,opt,data,sp,archive,targets15=None):
                 flat.append(rows[min(i,len(rows)-1)])
                 valid.append(i<len(rows))
                 after=rows[min(i+4,len(rows)-1)][0]
-                if perf.NEXT:
+                if perf.FAST:
                     if id(after) not in means:
                         means[id(after)]=(after[0].mean(),after[3].mean(),after[4].mean())
                     targets.append([r,*means[id(after)]])
@@ -197,7 +198,8 @@ def learn(net,opt,data,sp,archive,targets15=None):
         loss=nn.functional.mse_loss(v[:,1:],target[:,1:])
         if not aux:
             adv=target[:,0]-v[:,0].detach()
-            ratio=(lp[good]-old.float()[good]).exp()
+            log_ratio=lp[good]-old.float()[good]
+            ratio=log_ratio.exp()
             loss=loss-.001*ent[good].mean()+.4*(v[:,0]-target[:,0]).square().mean()
             loss-=torch.minimum(adv*ratio,adv*ratio.clamp(.8,1.2)).mean()
         opt.zero_grad(set_to_none=True)
@@ -209,16 +211,32 @@ def learn(net,opt,data,sp,archive,targets15=None):
             cards,xy,wait,gate,build=net.diag
             with torch.no_grad():
                 def mean(x,m):return (x*m).sum()/m.sum().clamp_min(1)
+                # Estimate drift on fresh actions only, before each minibatch update.
+                # Keep raw sums so variable trajectory lengths do not bias the average.
+                kl=ratio-1-log_ratio
+                clipped=(ratio<.8)|(ratio>1.2)
+                drift.append(torch.stack([v for subset in (build[good],~build[good])
+                                          for v in ((kl*subset).sum(),(clipped & subset).sum(),subset.sum())]))
                 deploy=good & ~build & (a[:,5]==0)
                 diagnostics.append(torch.stack([loss.detach(),grad,adv.square().mean(),mean(cards,good & build & ~sp[a[:,0]]),mean(cards,good & build & sp[a[:,0]]),mean(xy,deploy),mean(wait,good & ~build),mean(gate,good & ~build),mean(torch.exp(lp),good)]).detach())
             del net.diag
     fresh=[(rows,r,None) for (_,rows,_),r in zip(data,returns,strict=True)]
-    for _ in range(3):
+    # Keep the archive order and downstream Python RNG stream on a two-pass run.
+    for epoch in range(3):
         random.shuffle(fresh)
+        if epoch>=perf.EPOCHS:continue
         for i in range(0,len(fresh),4):batch(fresh[i:i+4])
     if len(archive)>=4:batch(random.sample(list(archive),4),True)
     archive.extend(fresh)
-    return dict(zip(('loss','grad','valueMSE','unitH','spellH','xyH','delayH','pauseH','jointP'),torch.stack(diagnostics).mean(0).tolist()))
+    result=dict(zip(('loss','grad','valueMSE','unitH','spellH','xyH','delayH','pauseH','jointP'),torch.stack(diagnostics).mean(0).tolist()))
+    totals=torch.stack(drift).reshape(perf.EPOCHS,-1,2,3).sum(1).tolist()
+    for epoch,parts in enumerate(totals,1):
+        for stage,(kl,clipped,count) in zip(('Army','Battle'),parts):
+            if count:
+                result[f'kl{stage}{epoch}']=kl/count
+                result[f'clip{stage}{epoch}']=clipped/count
+    return result
+
 def restore(net,ck):
     import copy
     opt=torch.optim.Adam(net.parameters(),lr=.0003)
@@ -276,6 +294,7 @@ def run():
     cp=path/'latest.pt'
     if path.name not in ('R15_multi_v1','R15_bench'):
         raise ValueError('R15 requires a separate output directory')
+    probe_count=perf.probe_batches(path,active)
     net=Policy(n).to(device)
     source=cp if cp.exists() else path.parent/'R13_multi_v1/latest.pt'
     if source.is_file():
@@ -552,7 +571,7 @@ def run():
             info=dict(start=last*B,end=step*B,elapsed=time.monotonic()-start,
                       seconds=profile.snapshot(),incremental=perf.NEXT,fast=perf.FAST,device=device,workers=workers,
                       fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
-                      batch=limit if queue else 1)
+                      batch=limit if queue else 1,probeBatches=probe_count,ppoEpochs=perf.EPOCHS)
             write('perf.json',info)
             print('R15 perf',json.dumps(info),flush=True)
         def save_files():
@@ -878,7 +897,10 @@ def run():
             control(step*B)
             save()
         duration=float(os.environ['R9_MINUTES'])*60
-        while time.monotonic()-start<duration or step-last<len(active):
+        def keep_training():
+            if probe_count:return step-last<probe_count
+            return time.monotonic()-start<duration or step-last<len(active)
+        while keep_training():
             slug=active[step%len(active)]
             d,base,train,hold=select(slug)
             turn=d['batches'];pop=d['pop'];people=list(train.values()) or [base]
@@ -953,6 +975,7 @@ def run():
             d['diagnostics']=(d.get('diagnostics',[])+[dict(at=step*B,**diag)])[-128:]
             if EVOLVE and turn%2==1:duel(slug,d,hold)
             checked=INTERVAL and (step*B-origin)//INTERVAL>((step-1)*B-origin)//INTERVAL
+            if probe_count:checked=step-last==probe_count
             if checked:
                 control(step*B)
                 d,base,train,hold=select(slug)

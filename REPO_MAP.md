@@ -63,3 +63,5 @@
 См. docs/R15-perf.md и r15/bench_ppo.py.
 - r15/ab.py также создаёт notebooks/R15_Perf2.ipynb (Perf против NEXT).
 - r15/permanent.py после make release создаёт notebooks/R15_Perf.ipynb для продолжения R15.
+
+- Опыт PPO 3/2 на копиях — [генератор](r15/ab.py), [настройки](r15/rl/perf.py), [ноутбук](notebooks/R15_PPO_probe.ipynb), [инструкция](docs/R15-perf.md).

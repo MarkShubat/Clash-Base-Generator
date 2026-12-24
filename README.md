@@ -76,3 +76,5 @@ SVG и редактор показывают карту повёрнутой н�
 Для второго сравнения CPU используйте [R15_Perf2](notebooks/R15_Perf2.ipynb) из той же сборки.
 
 Для постоянного обучения на CPU запускайте [R15_Perf.ipynb](notebooks/R15_Perf.ipynb) вместо R15. Нужен существующий R15_multi_v1/latest.pt. Один писатель. Обе ячейки, 600 минут.
+
+Для изолированной проверки числа проходов PPO см. [описание](docs/R15-perf.md) и [R15_PPO_probe.ipynb](notebooks/R15_PPO_probe.ipynb).

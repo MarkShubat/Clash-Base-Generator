@@ -74,3 +74,51 @@ for cell in second['cells']:
 assert source.index("sha='")<source.index("'commit':sha")
 assert "R15_NEXT=str(int(fast))" in source
 (root/'notebooks/R15_Perf2.ipynb').write_text(json.dumps(second,ensure_ascii=False))
+
+# Equal-budget experiment. Both arms use the production CPU settings.
+probe=json.loads(json.dumps(second))
+probe['cells'][0]['source']=[line for line in probe['cells'][0]['source']
+                              if not line.startswith(('B_GPU_BATCH=', 'B_PPO_THREADS='))]
+probe['cells'][0]['source']+=['\nPROBE_BATCHES=32  # 512 эпизодов на вариант, кратно числу районов\n']
+runner=probe['cells'][1]
+code=''.join(runner['source'])
+for old,new in [
+    ("'R15_Perf2'", "'R15_PPO_probe'"),
+    ("'R15-Perf2-'", "'R15-PPO-probe-'"),
+    ("R15_NEXT=str(int(fast))", "R15_NEXT='0',R15_PROBE_BATCHES=str(PROBE_BATCHES),R15_PPO_EPOCHS='2' if fast else '3'"),
+    ("R15_PPO_THREADS=str(B_PPO_THREADS if fast else 1)", "R15_PPO_THREADS='1'"),
+    ("R15_BATCH=str(B_GPU_BATCH)", "R15_BATCH='1'"),
+    ("assert MODE=='train'", "assert not FINAL and PROBE_BATCHES>0 and PROBE_BATCHES%len(DISTRICTS)==0\nassert MODE=='train'")]:
+    assert code.count(old)==1,old
+    code=code.replace(old,new)
+code+="""
+assert scores['A']['end']==scores['B']['end']==scores['A']['start']+16*PROBE_BATCHES
+panels={}
+for label,epochs in [('A',3),('B',2)]:
+    info=scores[label]
+    assert info['ppoEpochs']==epochs and info['probeBatches']==PROBE_BATCHES
+    metrics=json.loads((experiment/label/'R15_bench'/'metrics.json').read_text())
+    assert metrics['episodes']==info['end']
+    states=[metrics['results'][s] for s in metrics['active']]
+    rows=[r for st in states for r in st['diagnostics'] if info['start']<r['at']<=info['end']]
+    info['drift']={k:sum(r[k] for r in rows if k in r)/sum(k in r for r in rows)
+                   for k in sorted({k for r in rows for k in r if k.startswith(('kl','clip'))})}
+    panels[label]={(s,r['kind'],r['board'],m,r['seeds'][m]):(v['clears'],v['stars'],v['pct'])
+                   for s,st in zip(metrics['active'],states)
+                   for r in st['panel'] if r['at']==info['end'] for m,v in r['results'].items()}
+a,b=panels['A'],panels['B']
+assert a and a.keys()==b.keys()
+scores['matched']={}
+for kind in sorted({key[1] for key in a}):
+    keys=[key for key in a if key[1]==kind]
+    scores['matched'][kind]=dict(n=len(keys),A=sum(a[k][0] for k in keys),B=sum(b[k][0] for k in keys),
+        gained=sum(b[k][0]>a[k][0] for k in keys),lost=sum(b[k][0]<a[k][0] for k in keys),
+        deltaStars=sum(b[k][1]-a[k][1] for k in keys)/len(keys),
+        deltaPct=sum(b[k][2]-a[k][2] for k in keys)/len(keys))
+(experiment/'comparison.json').write_text(json.dumps(scores,indent=2))
+print(scores['matched'])
+"""
+runner['source']=code.splitlines(True)
+for cell in probe['cells']:
+    compile(''.join(cell['source']),'ppo-probe','exec')
+(root/'notebooks/R15_PPO_probe.ipynb').write_text(json.dumps(probe,ensure_ascii=False))

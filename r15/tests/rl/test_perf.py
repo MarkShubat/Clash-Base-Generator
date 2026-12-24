@@ -70,3 +70,63 @@ class FastPaths(unittest.TestCase):
             np.testing.assert_array_equal(perf.terrain(b),terrain_image(b))
         self.assertEqual(before[2,1,0],1)
         self.assertEqual(before[0,1,0],0)
+
+    def test_probe_isolation(self):
+        import tempfile,os
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,R15_PROBE_BATCHES='8'):
+            p=Path(tmp)/'R15_bench'
+            p.mkdir()
+            with self.assertRaises(ValueError):perf.probe_batches(p,['a'])
+            (p/'latest.pt').touch()
+            self.assertEqual(perf.probe_batches(p,['a','b']),8)
+            with self.assertRaises(ValueError):perf.probe_batches(p,['a','b','c'])
+            with self.assertRaises(ValueError):perf.probe_batches(p.parent,['a'])
+
+    def test_drift_by_epoch(self):
+        from rl.train import learn
+        from unittest.mock import patch
+        import numpy as np
+        torch.set_num_threads(1)
+        torch.manual_seed(12)
+        model=Policy(3)
+        spell=torch.zeros(3,dtype=torch.bool)
+        x=torch.ones(2,27,50,50)
+        f=torch.zeros(2,20)
+        f[0,-1]=1
+        legal=torch.ones(2,4,dtype=torch.bool)
+        legal[0,-1]=False
+        with torch.no_grad():
+            actions,lp,*_=model(x,f,legal,spell,batch=1)
+        rows=[(x[i].numpy().astype(np.float16),f[i].numpy(),legal[i].numpy(),
+               actions[i].numpy(),lp[i].item()) for i in range(2)]
+        data=[((2,i,0),rows,0) for i in range(4)]
+        for epochs in (2,3):
+            net=copy.deepcopy(model)
+            opt=torch.optim.Adam(net.parameters(),lr=.00015)
+            with patch.object(perf,'FAST',True),patch.object(perf,'EPOCHS',epochs):
+                r=learn(net,opt,data,spell,[])
+            for stage in ('Army','Battle'):
+                self.assertLess(abs(r['kl'+stage+'1']),1e-5)
+                self.assertEqual(r['clip'+stage+'1'],0)
+                self.assertIn('kl'+stage+str(epochs),r)
+                self.assertNotIn('kl'+stage+str(epochs+1),r)
+            self.assertEqual(int(opt.state[net.head.weight]['step']),epochs)
+
+    def test_transient_shot_and_last_motion(self):
+        from rl.reactive import Observer
+        from types import SimpleNamespace
+        from collections import Counter
+        b=SimpleNamespace(margin=0,hp={},spent=set(),tick=1,
+            engine=SimpleNamespace(cat={'modes':{'capital':{}}}),
+            request={'board':{'items':[]}},snapshot=dict(actorFrame=[0,[]],actorVisualFrame=[0,[]]))
+        o=Observer(None,Counter())
+        o.start(b)
+        b.snapshot['projectileFrames']=[(1,[[5,0,0,0]]),(2,[])]
+        o.sample(b)
+        self.assertEqual(o.events,{'shot'})
+        self.assertEqual(o.shots,{})
+        b.snapshot['projectileFrames']=[(3,[[5,0,0,0]]),(4,[[5,0,512,1024]])]
+        o.sample(b)
+        self.assertEqual(o.motion,{5:(2,1)})

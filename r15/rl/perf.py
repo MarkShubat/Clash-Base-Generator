@@ -14,6 +14,9 @@ FAST = os.getenv('R15_FAST') == '1'
 NEXT = FAST and os.getenv('R15_NEXT') == '1'
 FIXED = int(os.getenv('R15_FIXED', '32' if FAST else '8'))
 PPO_THREADS = int(os.getenv('R15_PPO_THREADS', '1'))
+EPOCHS = int(os.getenv('R15_PPO_EPOCHS', '3'))
+if EPOCHS not in (2,3):
+    raise ValueError('R15_PPO_EPOCHS must be 2 or 3')
 if FIXED < 1 or PPO_THREADS < 1:
     raise ValueError('invalid perf settings')
 
@@ -199,3 +202,13 @@ def terrain(b):
     out[:5]=planes[:5]
     out[10:12]=planes[5:]
     return out
+
+
+def probe_batches(path, active):
+    count = int(os.getenv('R15_PROBE_BATCHES', '0'))
+    if count or EPOCHS != 3:
+        if path.name != 'R15_bench' or not (path/'latest.pt').is_file():
+            raise ValueError('PPO experiment requires a copied R15_bench checkpoint')
+        if count < len(active) or count % len(active):
+            raise ValueError('use complete district cycles')
+    return count

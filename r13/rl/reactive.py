@@ -1,5 +1,4 @@
 """R8 visible battle cues. No hidden target IDs or future timer data."""
-from collections import defaultdict
 import numpy as np
 
 CHANNELS = 27
@@ -49,37 +48,44 @@ class Observer:
         self.structures=visible_buildings(b)
         self.baseline=set(b.spent)
         self.initialSpent=set(b.spent)
+        # Item indices and visibility flags stay fixed throughout this battle.
+        pal=b.engine.cat['modes']['capital']
+        self.visible={i for i,item in enumerate(b.request['board']['items'])
+                      if pal[item['key']]['group']!='trap' and not pal[item['key']].get('hidden')}
         b.observer=self
 
     def sample(self,b):
         new=actors(b)
         old=self.units
-        for i in new.keys()-old.keys():
+        added=new.keys()-old.keys()
+        lost=old.keys()-new.keys()
+        for i in added:
+            self.events.add('enemy' if new[i][0] else 'spawn')
             side,kind=new[i][:2]
             name=self.registry.get(kind,'').removeprefix('capital:')
             if name in ('Mega Sparky','Mountain Golem','Super PEKKA','InfernoDragon','Defensive Super Dragon'):
                 self.seen[i]=(name,b.tick)
                 self.stats['seen/'+name]+=1
             if side==0:self.stats['spawned']+=1
-        for i in old.keys()-new.keys():
+        for i in lost:
             if old[i][0]==0 and b.tick<=313:self.stats['earlyLoss']+=1
             if i in self.seen:
                 name,start=self.seen.pop(i)
                 self.stats['aliveTicks/'+name]+=b.tick-start
                 self.stats['lost/'+name]+=1
                 if self.phase==0 and name=='Defensive Super Dragon':self.stats['dragonLoss1']+=1
-        structures=visible_buildings(b)
-        if self.structures-structures:self.events.add('building')
+        structures=self.visible.intersection(b.hp)
+        if not self.structures.issubset(structures):self.events.add('building')
         self.structures=structures
-        if old.keys()-new.keys():self.events.add('loss')
-        if any(new[i][0] for i in new.keys()-old.keys()):self.events.add('enemy')
-        if any(not new[i][0] for i in new.keys()-old.keys()):self.events.add('spawn')
-        # Splits of initially co-located troops, independent of card names.
-        groups=defaultdict(set)
+        if lost:self.events.add('loss')
+        groups={}
+        damaged=[]
         for ident,(side,kind,p,hp,air) in old.items():
-            if not side and ident in new:groups[p].add(new[ident][2])
-        if any(len(dest)>1 for dest in groups.values()):self.events.add('split')
-        damaged=[a[2] for i,a in old.items() if not a[0] and (i not in new or new[i][3]<a[3])]
+            if side:continue
+            current=new.get(ident)
+            if current is None or current[3]<hp:damaged.append(p)
+            if current is not None and groups.setdefault(p,current[2])!=current[2]:
+                self.events.add('split')
         self.hit.update(damaged)
         # Proxy for a visible explosion: only remember the allied casualty cell,
         # never a trap's stored location, type, ID or untriggered state.
@@ -106,16 +112,23 @@ class Observer:
                         break
         self.previousHP=b.hp
         self.units=new
-        for tick,rows in b.snapshot.get('projectileFrames',[]):
-            now={r[0]:cell(b,r[2],r[3]) for r in rows}
-            now={i:p for i,p in now.items() if p is not None}
-            if now.keys()-self.shots.keys():self.events.add('shot')
-            self.motion={i:(p[0]-self.shots[i][0],p[1]-self.shots[i][1])
-                         for i,p in now.items() if i in self.shots}
-            self.shots=now
-        for tick,rows in b.snapshot.get('beamFrames',[]):
-            beams={cell(b,r[2],r[3]) for r in rows}-{None}
-            if beams-self.beams:self.events.add('beam')
+        # All frames contribute wakeups. Only the final motion is drawn.
+        frames=b.snapshot.get('projectileFrames',[])
+        if frames:
+            previous=self.shots
+            for _,rows in frames:
+                now={}
+                for r in rows:
+                    p=cell(b,r[2],r[3])
+                    if p is not None:now[r[0]]=p
+                if not now.keys()<=self.shots.keys():self.events.add('shot')
+                previous,self.shots=self.shots,now
+            self.motion={i:(p[0]-previous[i][0],p[1]-previous[i][1])
+                         for i,p in self.shots.items() if i in previous}
+        for _,rows in b.snapshot.get('beamFrames',[]):
+            beams={cell(b,r[2],r[3]) for r in rows}
+            beams.discard(None)
+            if not beams.issubset(self.beams):self.events.add('beam')
             self.beams=beams
 
     def draw(self,x):
