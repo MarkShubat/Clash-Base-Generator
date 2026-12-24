@@ -7,3 +7,4 @@
 - Следующий шаг после контроля +1024 — проверить импорт R13, windowN, windowWins, failureWeight, ppoTarget и matched на одинаковых базах, режимах и seed. Разобрать validation отдельно.
 
 - perf/r15 объединяет CPU/PPO и экспериментальный GPU batch. 43 теста пакета и 3 проверки сводки прошли. A/B в Colab и проверка CUDA ещё не проводились. Следующий шаг — notebooks/R15_AB.ipynb, затем comparison.json (docs/R15-perf.md).
+- Исправлен NameError sha в сборщике A/B. Проверена инициализация статуса.

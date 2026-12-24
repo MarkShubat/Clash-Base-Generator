@@ -11,7 +11,7 @@ B_GPU_BATCH=8    # применяется только на CUDA
 """).splitlines(True)
 code=''.join(runner['source'])
 start=code.index('out=base/')
-end=code.index("r={'generator'",start)
+end=code.index("sha=",start)
 code=code[:start]+'''assert MODE=='train' and not COMPARE_ONLY and not EVOLVE_DEFENSE
 experiment=base/'training'/'R15_AB'/time.strftime('%Y%m%d-%H%M%S',time.gmtime())
 experiment.mkdir(parents=True)
