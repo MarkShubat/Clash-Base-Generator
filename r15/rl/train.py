@@ -313,7 +313,7 @@ def run(pipe=None):
     if (lab.SYSTEM or lab.LEARN or os.getenv('R15_NATIVE')=='1') and (not probe_count or device!='cpu' or not perf.FAST):
         raise ValueError('Lab requires isolated CPU probe')
     net=Policy(n).to(device)
-    source=cp if cp.exists() else path.parent/'R13_multi_v1/latest.pt'
+    source=cp if cp.exists() or probe_count or os.getenv('R15_STABLE')=='1' else path.parent/'R13_multi_v1/latest.pt'
     if source.is_file():
         ck=torch.load(source,map_location='cpu',weights_only=True)
         if ck.get('schema')!=('R15-trapd-1' if source==cp else 'R13-trapd-1') or ck['cards']!=names:

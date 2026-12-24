@@ -80,3 +80,9 @@ SVG и редактор показывают карту повёрнутой н�
 Для изолированной проверки числа проходов PPO см. [описание](docs/R15-perf.md) и [R15_PPO_probe.ipynb](notebooks/R15_PPO_probe.ipynb).
 
 Для полного опыта A–D используйте [R15 Lab](notebooks/R15_Lab.ipynb) в отдельной CPU-среде. [Условия сравнения](docs/R15-perf.md).
+
+### R15.3 и R16
+
+- [R16.ipynb](notebooks/R16.ipynb) — изолированное сравнение B (R16) и A (R15.3).
+- [R15_3.ipynb](notebooks/R15_3.ipynb) — продолжение основного обучения.
+- [Сборщик](r15/release_pair.py) и [порядок запуска](docs/R15-perf.md#r153-и-r16).

@@ -206,6 +206,10 @@ def terrain(b):
 
 def probe_batches(path, active):
     count = int(os.getenv('R15_PROBE_BATCHES', '0'))
+    if os.getenv('R15_STABLE')=='1':
+        if count or EPOCHS!=2 or path.name!='R15_multi_v1' or not (path/'latest.pt').is_file():
+            raise ValueError('R15.3 requires the existing production checkpoint and two passes')
+        return 0
     if count or EPOCHS != 3:
         if path.name != 'R15_bench' or not (path/'latest.pt').is_file():
             raise ValueError('PPO experiment requires a copied R15_bench checkpoint')

@@ -182,3 +182,17 @@ class FastPaths(unittest.TestCase):
                 self.assertTrue(np.isfinite(list(diag.values())).all())
                 self.assertEqual(int(opt.state[model.head.weight]['step']),2)
             self.assertFalse(torch.equal(net.head.weight,ref.head.weight))
+
+    def test_production_two_pass_requires_explicit_resume(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        import os,tempfile
+        with tempfile.TemporaryDirectory() as tmp, patch.object(perf,'EPOCHS',2), patch.dict(os.environ, R15_PROBE_BATCHES='0',R15_STABLE='1'):
+            path=Path(tmp)/'R15_multi_v1'
+            path.mkdir()
+            with self.assertRaises(ValueError):perf.probe_batches(path,['a'])
+            (path/'latest.pt').touch()
+            self.assertEqual(perf.probe_batches(path,['a']),0)
+            for key,value in [('R15_STABLE','0'),('R15_PROBE_BATCHES','8')]:
+                with patch.dict(os.environ,{key:value}):
+                    with self.assertRaises(ValueError):perf.probe_batches(path,['a'])

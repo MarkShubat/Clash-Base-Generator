@@ -67,3 +67,9 @@
 - Опыт PPO 3/2 на копиях — [генератор](r15/ab.py), [настройки](r15/rl/perf.py), [ноутбук](notebooks/R15_PPO_probe.ipynb), [инструкция](docs/R15-perf.md).
 
 - [R15 Lab](notebooks/R15_Lab.ipynb) — сборка через [ab.py](r15/ab.py), процессы, GAE, выбор баз и память в [lab.py](r15/rl/lab.py), интеграция в [train.py](r15/rl/train.py). [Порядок проверки](docs/R15-perf.md).
+
+### R15.3 и R16
+
+- [R16.ipynb](notebooks/R16.ipynb) — изолированное сравнение B (R16) и A (R15.3).
+- [R15_3.ipynb](notebooks/R15_3.ipynb) — продолжение основного обучения.
+- [Сборщик](r15/release_pair.py) и [порядок запуска](docs/R15-perf.md#r153-и-r16).
