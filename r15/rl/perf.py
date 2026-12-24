@@ -11,6 +11,7 @@ import torch
 from torch.distributions import Categorical
 
 FAST = os.getenv('R15_FAST') == '1'
+NEXT = FAST and os.getenv('R15_NEXT') == '1'
 FIXED = int(os.getenv('R15_FIXED', '32' if FAST else '8'))
 PPO_THREADS = int(os.getenv('R15_PPO_THREADS', '1'))
 if FIXED < 1 or PPO_THREADS < 1:
@@ -40,6 +41,8 @@ class Profile:
 
 
 def encode(net, x):
+    if NEXT and x.device.type=="cpu":
+        x=x.contiguous(memory_format=torch.channels_last)
     m = net.map(x[:,:10])+net.extra(x[:,10:14])+net.cues(x[:,14:])
     z = net.att(torch.nn.functional.avg_pool2d(m,5).flatten(2).transpose(1,2))
     return m,z.flatten(1)
@@ -148,3 +151,51 @@ class Decisions:
     def close(self):
         self.q.put(None)
         self.thread.join()
+
+
+def terrain(b):
+    # A live session owns its scratch planes. No shared arrays enter PPO.
+    import math
+    import zlib
+    import numpy as np
+    cells=b.reachable()
+    if not hasattr(b,'_planes'):
+        spans={}
+        palette=b.engine.cat['modes']['capital']
+        for i,item in enumerate(b.request['board']['items']):
+            d=palette[item['key']]
+            if d['group']=='trap' or d.get('hidden'):
+                continue
+            u,v=item['x'],item['y']
+            spans[i]=(slice(v,v+d['h']),slice(u,u+d['w']),
+                      {'wall':1,'hall':2}.get(d['group'],3),
+                      item.get('level',1)/10,(zlib.crc32(item['key'].encode())%997)/997)
+        b._planes=np.zeros((7,50,50),np.float32)
+        b._spans=spans
+        b._last_hp={}
+        b._cells=None
+    planes=b._planes
+    if cells is not b._cells:
+        planes[0].fill(0)
+        if cells:
+            u,v=zip(*cells)
+            planes[0,v,u]=1
+        b._cells=cells
+    for i in b._last_hp.keys()-b.hp.keys():
+        if i in b._spans:
+            y,x,*_=b._spans[i]
+            planes[1:,y,x]=0
+    for i,hp in b.hp.items():
+        if hp==b._last_hp.get(i) or i not in b._spans:
+            continue
+        y,x,k,level,code=b._spans[i]
+        if i not in b._last_hp:
+            planes[k,y,x]=1
+            planes[5,y,x]=level
+            planes[6,y,x]=code
+        planes[4,y,x]=math.log1p(hp)/16
+    b._last_hp=b.hp.copy()
+    out=np.zeros((27,50,50),np.float32)
+    out[:5]=planes[:5]
+    out[10:12]=planes[5:]
+    return out

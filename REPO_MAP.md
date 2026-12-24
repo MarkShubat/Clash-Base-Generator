@@ -61,3 +61,4 @@
 Сборщик включает ещё два файла (perf.py и test_perf.py, всего 13).
 После make release выполнить python r15/ab.py для notebooks/R15_AB.ipynb.
 См. docs/R15-perf.md и r15/bench_ppo.py.
+- r15/ab.py также создаёт notebooks/R15_Perf2.ipynb (Perf против NEXT).

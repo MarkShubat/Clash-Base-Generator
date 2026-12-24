@@ -50,3 +50,23 @@ class FastPaths(unittest.TestCase):
         _,q,_,k,_=net(x,f,mask,torch.zeros(5,dtype=torch.bool),actions=a)
         torch.testing.assert_close(p,q)
         torch.testing.assert_close(h,k)
+
+    def test_incremental_terrain(self):
+        from types import SimpleNamespace as NS
+        import numpy as np
+        from rl.train import terrain_image
+        palette={k:dict(w=2,h=2,group=k,hidden=k=='secret')
+                 for k in ['hall','wall','trap','secret','tower']}
+        board=dict(items=[dict(key=k,x=i*3,y=1) for i,k in enumerate(palette)])
+        cells={(0,0)}
+        b=NS(engine=NS(cat={'modes':{'capital':palette}}),request=dict(board=board),
+             reachable=lambda:cells,hp=dict.fromkeys(range(5),100))
+        before=perf.terrain(b)
+        for hp in [50,0,10]:
+            if hp:b.hp[0]=hp
+            else:
+                del b.hp[0]
+                cells={(0,0),(0,1)}
+            np.testing.assert_array_equal(perf.terrain(b),terrain_image(b))
+        self.assertEqual(before[2,1,0],1)
+        self.assertEqual(before[0,1,0],0)

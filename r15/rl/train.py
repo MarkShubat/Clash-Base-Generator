@@ -81,6 +81,8 @@ class Policy(nn.Module):
         self.context=nn.Linear(9,96,bias=False)
         nn.init.zeros_(self.context.weight)
     def forward(self,x,f,legal,spell,h=None,actions=None,batch=1,quick=False):
+        if quick and perf.NEXT and x.device.type=="cpu":
+            x=x.contiguous(memory_format=torch.channels_last)
         m=self.map(x[:,:10])+self.extra(x[:,10:14])+self.cues(x[:,14:])
         z=self.att(nn.functional.avg_pool2d(m,5).flatten(2).transpose(1,2))
         if f.shape[1]==self.n+17:
@@ -113,7 +115,7 @@ class Policy(nn.Module):
             with torch.no_grad():self.diag=(cp.entropy(),pp.entropy(),wp.entropy(),gate.entropy(),build)
         return a,lp,tail,h,gate.entropy()+drop*(cp.entropy()+use*pp.entropy())+use*wp.entropy()
 
-def image(b,hist):
+def terrain_image(b):
     x=np.zeros((CHANNELS,50,50),np.float32)
     cells=b.reachable()
     if cells:
@@ -130,6 +132,16 @@ def image(b,hist):
         a[10]=it.get('level',1)/10
         import zlib
         a[11]=(zlib.crc32(it['key'].encode())%997)/997
+    return x
+
+
+def image(b,hist):
+    if getattr(b.engine,'incremental',False):
+        x=perf.terrain(b)
+        if b.engine.zone_cache=='verify' and not np.array_equal(x,terrain_image(b)):
+            raise RuntimeError('incremental terrain mismatch')
+    else:
+        x=terrain_image(b)
     allies={r[0] for r in b.snapshot['actorVisualFrame'][1] if r[1]==0}
     for row in b.snapshot['actorFrame'][1]:
         if row[0] not in allies:continue
@@ -146,6 +158,7 @@ def image(b,hist):
 def learn(net,opt,data,sp,archive,targets15=None):
     diagnostics=[]
     returns=targets15 if targets15 is not None else paired([x[0] for x in data],[MAX_FAILURE_WEIGHT]*(len(data)//2))
+    means={}
     def batch(group,aux=False):
         size=max(len(rows) for rows,_,_ in group)
         flat=[];valid=[];targets=[]
@@ -155,7 +168,12 @@ def learn(net,opt,data,sp,archive,targets15=None):
                 flat.append(rows[min(i,len(rows)-1)])
                 valid.append(i<len(rows))
                 after=rows[min(i+4,len(rows)-1)][0]
-                targets.append([r,after[0].mean(),after[3].mean(),after[4].mean()])
+                if perf.NEXT:
+                    if id(after) not in means:
+                        means[id(after)]=(after[0].mean(),after[3].mean(),after[4].mean())
+                    targets.append([r,*means[id(after)]])
+                else:
+                    targets.append([r,after[0].mean(),after[3].mean(),after[4].mean()])
         def tensor(v):return torch.as_tensor(np.stack(v),device=sp.device)
         if perf.FAST:
             images=[]; ids={}; index=[]
@@ -319,6 +337,7 @@ def run():
         spell=np.array([k in cfg['spells'] for k in names])
         sp=torch.as_tensor(spell,device=device)
         engine.profile=profile
+        engine.incremental=perf.NEXT
         limit=int(os.getenv('R15_BATCH','1'))
         queue=perf.Decisions(net,sp,limit) if perf.FAST and limit>1 and device=='cuda' else None
         cache=os.getenv('R15_CACHE','off') if perf.FAST else 'off'
@@ -361,7 +380,8 @@ def run():
                     else:
                         a,p,_,hidden,_=net(xt,ft,lt,sp,hidden,quick=perf.FAST)
                 act=a[0].cpu().numpy()
-                rows.append((x,f,legal,act,p.item()))
+                if not perf.NEXT or not getattr(profile.local,'prefix',''):
+                    rows.append((x,f,legal,act,p.item()))
                 return list(map(int,act))
             key=json.dumps(board,sort_keys=True) if cache!='off' else None
             preview=previews.get(key)
@@ -530,7 +550,7 @@ def run():
         def save():
             with profile.measure('save'):save_files()
             info=dict(start=last*B,end=step*B,elapsed=time.monotonic()-start,
-                      seconds=profile.snapshot(),fast=perf.FAST,device=device,workers=workers,
+                      seconds=profile.snapshot(),incremental=perf.NEXT,fast=perf.FAST,device=device,workers=workers,
                       fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
                       batch=limit if queue else 1)
             write('perf.json',info)

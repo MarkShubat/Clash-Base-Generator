@@ -54,3 +54,23 @@ runner['source']=code.splitlines(True)
 for c in nb['cells']:
     compile(''.join(c['source']),'ab','exec')
 (root/'notebooks/R15_AB.ipynb').write_text(json.dumps(nb,ensure_ascii=False))
+
+# Second comparison uses the previous fast configuration in both arms.
+second=json.loads(json.dumps(nb))
+for cell in second['cells']:
+    source=''.join(cell['source'])
+    for old,new in [
+        ("'R15_AB'","'R15_Perf2'"),
+        ("B_PPO_THREADS=1","B_PPO_THREADS=2"),
+        ("R15_FAST=str(int(fast)),R15_FIXED='32' if fast else '8'",
+         "R15_FAST='1',R15_NEXT=str(int(fast)),R15_FIXED='32'"),
+        ("R15_BATCH=str(B_GPU_BATCH if fast else 1)","R15_BATCH=str(B_GPU_BATCH)"),
+        ("R15_CACHE='verify' if fast else 'off'","R15_CACHE='verify'"),
+        ("4096 if fast else 1024","4096"),
+        ("'R15-AB-'","'R15-Perf2-'")]:
+        source=source.replace(old,new)
+    compile(source,'perf2','exec')
+    cell['source']=source.splitlines(True)
+assert source.index("sha='")<source.index("'commit':sha")
+assert "R15_NEXT=str(int(fast))" in source
+(root/'notebooks/R15_Perf2.ipynb').write_text(json.dumps(second,ensure_ascii=False))

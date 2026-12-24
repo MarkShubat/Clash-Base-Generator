@@ -104,7 +104,7 @@ class Battle:
         # can disappear before the next requested observation.
         start = getattr(self, "tick", 0)
         if getattr(self.engine, "interval", False):
-            v = self.worker.live_step(target, commands, defenses=True, spells=True,
+            v = self.worker.live_step(target, commands, defenses=True, spells=not getattr(self.engine,"incremental",False),
                                       actor_visuals=True, spent=True, projectiles=hasattr(self,"observer"))
             # Internal state only. Never add the trap history to observations.
             self.spent.update(i - 503_000_000 for i in v.pop("spentTrapIds"))
