@@ -73,3 +73,7 @@
 - [R16.ipynb](notebooks/R16.ipynb) — изолированное сравнение B (R16) и A (R15.3).
 - [R15_3.ipynb](notebooks/R15_3.ipynb) — продолжение основного обучения.
 - [Сборщик](r15/release_pair.py) и [порядок запуска](docs/R15-perf.md#r153-и-r16).
+
+### Защитник
+
+- [Проект, импорт фреймов E2, пилот и лимиты](docs/DEFENDER.md). Реализация по CHECKLIST.md.
