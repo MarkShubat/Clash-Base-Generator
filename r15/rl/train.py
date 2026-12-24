@@ -11,7 +11,9 @@ import random
 from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
 from rl import raid15 as raid
 from rl.objective import paired,prior_window,record_result,MAX_FAILURE_WEIGHT,health,OBJECTIVE, reward, quality, panel_rank, prepare_district
-from rl import perf
+from rl import perf, lab
+if os.getenv('R15_NATIVE')=='1':
+    from rl.fastreactive import Observer,advance
 B=16
 EVOLVE=os.getenv('EVOLVE_DEFENSE','0')=='1'
 BONUS=float(os.getenv('HASTE_BONUS','0'))
@@ -155,18 +157,20 @@ def image(b,hist):
     x[9]=x[8].T
     return x
 
-def learn(net,opt,data,sp,archive,targets15=None):
+def learn(net,opt,data,sp,archive,targets15=None,rehearse=None):
     diagnostics=[]
     drift=[]
     returns=targets15 if targets15 is not None else paired([x[0] for x in data],[MAX_FAILURE_WEIGHT]*(len(data)//2))
     means={}
-    def batch(group,aux=False):
+    def batch(group,aux=False,imitate=False):
         size=max(len(rows) for rows,_,_ in group)
         flat=[];valid=[];targets=[]
         lengths=[len(rows) for rows,_,_ in group]
-        for rows,r,_ in group:
+        advantages=[]
+        for rows,r,estimates in group:
+            if estimates is not None:advantages.extend(estimates)
             for i in range(len(rows) if perf.FAST else size):
-                flat.append(rows[min(i,len(rows)-1)])
+                flat.append(rows[min(i,len(rows)-1)][:5])
                 valid.append(i<len(rows))
                 after=rows[min(i+4,len(rows)-1)][0]
                 if perf.FAST:
@@ -196,8 +200,11 @@ def learn(net,opt,data,sp,archive,targets15=None):
             _,lp,v,_,ent=net(x.float(),f,mask,sp,actions=a,batch=len(group))
         v=v[good]
         loss=nn.functional.mse_loss(v[:,1:],target[:,1:])
-        if not aux:
-            adv=target[:,0]-v[:,0].detach()
+        if imitate:
+            # Separate supervised objective. Never treat old actions as fresh PPO samples.
+            loss=-.01*lp[good].mean()
+        elif not aux:
+            adv=tensor(advantages).float() if advantages else target[:,0]-v[:,0].detach()
             log_ratio=lp[good]-old.float()[good]
             ratio=log_ratio.exp()
             loss=loss-.001*ent[good].mean()+.4*(v[:,0]-target[:,0]).square().mean()
@@ -205,7 +212,14 @@ def learn(net,opt,data,sp,archive,targets15=None):
         opt.zero_grad(set_to_none=True)
         loss.backward()
         grad=nn.utils.clip_grad_norm_(net.parameters(),.6,error_if_nonfinite=True)
-        opt.step()
+        if imitate:
+            with torch.no_grad():
+                for param in net.parameters():
+                    if param.grad is not None:param.add_(param.grad,alpha=-.005)
+        else:opt.step()
+        if imitate:
+            del net.diag
+            return
         if aux and not perf.FAST:del net.diag
         if not aux:
             cards,xy,wait,gate,build=net.diag
@@ -220,13 +234,14 @@ def learn(net,opt,data,sp,archive,targets15=None):
                 deploy=good & ~build & (a[:,5]==0)
                 diagnostics.append(torch.stack([loss.detach(),grad,adv.square().mean(),mean(cards,good & build & ~sp[a[:,0]]),mean(cards,good & build & sp[a[:,0]]),mean(xy,deploy),mean(wait,good & ~build),mean(gate,good & ~build),mean(torch.exp(lp),good)]).detach())
             del net.diag
-    fresh=[(rows,r,None) for (_,rows,_),r in zip(data,returns,strict=True)]
+    fresh=[(rows,r,lab.advantages([row[5] for row in rows],r) if lab.LEARN else None) for (_,rows,_),r in zip(data,returns,strict=True)]
     # Keep the archive order and downstream Python RNG stream on a two-pass run.
     for epoch in range(3):
         random.shuffle(fresh)
         if epoch>=perf.EPOCHS:continue
         for i in range(0,len(fresh),4):batch(fresh[i:i+4])
     if len(archive)>=4:batch(random.sample(list(archive),4),True)
+    if rehearse:batch([(rehearse,0.,None)],imitate=True)
     archive.extend(fresh)
     result=dict(zip(('loss','grad','valueMSE','unitH','spellH','xyH','delayH','pauseH','jointP'),torch.stack(diagnostics).mean(0).tolist()))
     totals=torch.stack(drift).reshape(perf.EPOCHS,-1,2,3).sum(1).tolist()
@@ -263,7 +278,7 @@ def reset_return_head(net,opt):
                     value[-4].zero_()
 
 
-def run():
+def run(pipe=None):
     root = Path(__file__).resolve().parents[1]
     repo = Path(os.environ["ENGINE"])
     sys.path[:0] = [str(root/"sim"),str(repo/"tools/village-viewer"),str(repo/"tools/clash-replay")]
@@ -295,6 +310,8 @@ def run():
     if path.name not in ('R15_multi_v1','R15_bench'):
         raise ValueError('R15 requires a separate output directory')
     probe_count=perf.probe_batches(path,active)
+    if (lab.SYSTEM or lab.LEARN or os.getenv('R15_NATIVE')=='1') and (not probe_count or device!='cpu' or not perf.FAST):
+        raise ValueError('Lab requires isolated CPU probe')
     net=Policy(n).to(device)
     source=cp if cp.exists() else path.parent/'R13_multi_v1/latest.pt'
     if source.is_file():
@@ -351,7 +368,8 @@ def run():
     first_template=first
     print('R15 ·',device,'· старт',step*B,flush=True)
     workers=int(os.environ['R9_WORKERS'])
-    with serve.ReplayPool(workers,worker_command=local_worker_command()) as pool, ThreadPoolExecutor(workers) as threads:
+    if pipe is not None:workers=1
+    with lab.processes() as group, serve.ReplayPool(workers,worker_command=local_worker_command()) as pool, ThreadPoolExecutor(workers) as threads:
         engine=CapitalEngine(serve,pool,library,interval=True)
         spell=np.array([k in cfg['spells'] for k in names])
         sp=torch.as_tensor(spell,device=device)
@@ -397,10 +415,14 @@ def run():
                     if queue and not getattr(profile.local,'prefix',''):
                         a,p,hidden=queue.choose(xt,ft,lt,hidden)
                     else:
-                        a,p,_,hidden,_=net(xt,ft,lt,sp,hidden,quick=perf.FAST)
+                        a,p,tail,hidden,_=net(xt,ft,lt,sp,hidden,quick=perf.FAST)
                 act=a[0].cpu().numpy()
                 if not perf.NEXT or not getattr(profile.local,'prefix',''):
-                    rows.append((x,f,legal,act,p.item()))
+                    row=(x,f,legal,act,p.item())
+                    if lab.LEARN:
+                        value=nn.functional.linear(hidden[-1],net.head.weight[-4:-3],net.head.bias[-4:-3]) if build else tail[:,0]
+                        row+=(value.item(),)
+                    rows.append(row)
                 return list(map(int,act))
             key=json.dumps(board,sort_keys=True) if cache!='off' else None
             preview=previews.get(key)
@@ -571,6 +593,8 @@ def run():
             info=dict(start=last*B,end=step*B,elapsed=time.monotonic()-start,
                       seconds=profile.snapshot(),incremental=perf.NEXT,fast=perf.FAST,device=device,workers=workers,
                       fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
+                      compiled=os.getenv('R15_NATIVE')=='1',processBatches=group.batches,
+                      fallback=group.failed,rehearsals=memory.count,frontierPairs=diverted,gae=lab.LEARN,
                       batch=limit if queue else 1,probeBatches=probe_count,ppoEpochs=perf.EPOCHS)
             write('perf.json',info)
             print('R15 perf',json.dumps(info),flush=True)
@@ -856,6 +880,10 @@ def run():
                 net.train(was)
                 random.setstate(state)
                 np.random.set_state(npstate)
+        if pipe is not None:
+            return lab.serve(pipe,net,play,select,previews,engine)
+        memory=lab.Memory()
+        diverted=0
         archive=deque(maxlen=32)
         start=time.monotonic();last=step
         for slug in active:
@@ -918,7 +946,13 @@ def run():
                 source=source_slot(turn,j)
                 board=pop[(turn+j+turn//5)%len(pop)]
                 if source=='human':
-                    if train:board=train[raid.human_id(train,turn,MODES.index(mode),slug)]
+                    if train:
+                        bid=raid.human_id(train,turn,MODES.index(mode),slug)
+                        if lab.LEARN and style=='policy':
+                            chosen=lab.frontier(train,bid,d.get('clearWindow',{}),mode,turn)
+                            diverted+=int(chosen!=bid)
+                            bid=chosen
+                        board=train[bid]
                     else:source='champion'
                 elif source=='mutation':
                     for trial in range(4):
@@ -950,7 +984,15 @@ def run():
                 cache='on'
                 engine.zone_cache=cache
             previews.clear()
-            with profile.measure('rollout'):data=list(threads.map(play,jobs))
+            with profile.measure('rollout'):
+                data=None
+                if lab.SYSTEM and not group.failed:
+                    try:data=group.collect(net,slug,jobs,cache,workers)
+                    except (OSError,EOFError,TimeoutError) as exc:
+                        group.failed=True
+                        group.close()
+                        print('R15 · fallback to threads',repr(exc),flush=True)
+                if data is None:data=list(threads.map(play,jobs))
             prior=[]
             for i in range(0,len(data),2):
                 _,board,mode,style,_=jobs[i]
@@ -961,10 +1003,14 @@ def run():
             targets15=paired([a[0] for a in data],[x[2] for x in prior])
             for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
                 with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value,prior[idx//2])
+            rehearsal=memory.take() if lab.LEARN else None
+            if lab.LEARN:
+                for record,run in zip(d['pairs'][-len(data):],data,strict=True):
+                    memory.add((slug,record['board'],record['mode']),record,run[1])
             with profile.measure('ppo'):
                 if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
                 try:
-                    diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15)
+                    diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15,rehearsal)
                     if device=='cuda':torch.cuda.synchronize()
                 finally:
                     if perf.PPO_THREADS!=1:torch.set_num_threads(1)

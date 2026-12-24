@@ -65,3 +65,5 @@
 - r15/permanent.py после make release создаёт notebooks/R15_Perf.ipynb для продолжения R15.
 
 - Опыт PPO 3/2 на копиях — [генератор](r15/ab.py), [настройки](r15/rl/perf.py), [ноутбук](notebooks/R15_PPO_probe.ipynb), [инструкция](docs/R15-perf.md).
+
+- [R15 Lab](notebooks/R15_Lab.ipynb) — сборка через [ab.py](r15/ab.py), процессы, GAE, выбор баз и память в [lab.py](r15/rl/lab.py), интеграция в [train.py](r15/rl/train.py). [Порядок проверки](docs/R15-perf.md).

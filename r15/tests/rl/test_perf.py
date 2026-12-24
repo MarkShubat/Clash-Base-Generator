@@ -130,3 +130,55 @@ class FastPaths(unittest.TestCase):
         b.snapshot['projectileFrames']=[(3,[[5,0,0,0]]),(4,[[5,0,512,1024]])]
         o.sample(b)
         self.assertEqual(o.motion,{5:(2,1)})
+
+    def test_terminal_gae(self):
+        from rl.lab import advantages
+        self.assertEqual(advantages([.125,.25],.5,1),[.375,.25])
+        self.assertEqual(advantages([.125,.25],.5,0),[.125,.25])
+        self.assertEqual(advantages([.125,.25],.5,.5),[.25,.25])
+
+    def test_replay_filter_and_frontier(self):
+        from rl.lab import Memory,frontier
+        bank=Memory()
+        r=dict(style='policy',score=[3,100,0],verified=False)
+        bank.add(1,r,[1])
+        self.assertIsNone(bank.take())
+        r['verified']=True
+        bank.add(1,r,[1])
+        bank.add(1,r,[1,2])
+        self.assertEqual(bank.take(),[1])
+        for i in range(50):bank.add(i,r,[0]*110)
+        self.assertLessEqual(sum(map(len,bank.rows.values())),1200)
+        history={'a/m/policy':[1]*10,'b/m/policy':[0]*7+[1]*3,'excluded/m/policy':[1]*9}
+        self.assertEqual(frontier(['a','b'],'a',history,'m',0),'b')
+        self.assertEqual(frontier(['a','b'],'a',history,'m',1),'a')
+        self.assertEqual(frontier(['a','b'],'a',{},'m',0),'a')
+
+    def test_gae_rehearsal(self):
+        from rl import lab
+        from rl.train import learn
+        import numpy as np
+        from unittest.mock import patch
+        torch.set_num_threads(1)
+        torch.manual_seed(42)
+        net=Policy(3)
+        sp=torch.zeros(3,dtype=torch.bool)
+        x=torch.ones(4,27,50,50)
+        f=torch.zeros(4,20)
+        f[::2,-1]=1
+        f[2:,-5]=1
+        legal=torch.ones(4,4,dtype=torch.bool)
+        legal[:,-1]=False
+        with torch.no_grad():
+            a,p,v,*_=net(x,f,legal,sp)
+        rows=[(x[i].numpy().astype(np.float16),f[i].numpy(),legal[i].numpy(),a[i].numpy(),
+               p[i].item(),v[i,0].item()) for i in range(4)]
+        data=[((2,i,0),rows,0) for i in range(4)]
+        with patch.object(lab,'LEARN',True),patch.object(perf,'FAST',True),patch.object(perf,'EPOCHS',2):
+            ref=copy.deepcopy(net)
+            for model,old in ((net,rows),(ref,None)):
+                opt=torch.optim.Adam(model.parameters(),lr=.00015)
+                diag=learn(model,opt,data,sp,[],rehearse=old)
+                self.assertTrue(np.isfinite(list(diag.values())).all())
+                self.assertEqual(int(opt.state[model.head.weight]['step']),2)
+            self.assertFalse(torch.equal(net.head.weight,ref.head.weight))

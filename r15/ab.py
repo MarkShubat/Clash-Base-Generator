@@ -122,3 +122,42 @@ runner['source']=code.splitlines(True)
 for cell in probe['cells']:
     compile(''.join(cell['source']),'ppo-probe','exec')
 (root/'notebooks/R15_PPO_probe.ipynb').write_text(json.dumps(probe,ensure_ascii=False))
+
+# Four arms share one immutable input. Keep the two-arm probe available.
+suite=json.loads(json.dumps(probe))
+src=''.join(suite['cells'][1]['source'])
+native="""
+        env.update(CUDA_VISIBLE_DEVICES='',R15_SYSTEM=str(int(label in 'CD')),
+                   R15_LEARN=str(int(label=='D')),R15_NATIVE='0')
+        if label in 'CD':
+            project=d/'project'
+            shutil.copyfile(project/'rl/reactive.py',project/'rl/fastreactive.py')
+            builder='from setuptools import setup; from Cython.Build import cythonize; setup(name="raid",packages=[],ext_modules=cythonize("rl/fastreactive.py",language_level=3))'
+            try:
+                subprocess.run([sys.executable,'-c',builder,'build_ext','--inplace'],cwd=project,
+                    env=env,check=True,timeout=150,capture_output=True)
+                verify='import rl.fastreactive as f; assert f.__file__.endswith(".so"); import sys; sys.modules["rl.reactive"]=f; import unittest; suite=unittest.defaultTestLoader.discover("tests/rl"); sys.exit(not unittest.TextTestRunner().run(suite).wasSuccessful())'
+                subprocess.run([sys.executable,'-c',verify],cwd=project,env=dict(env,R15_LEARN='0',R15_SYSTEM='0'),check=True,timeout=180,capture_output=True)
+                env['R15_NATIVE']='1'
+            except (subprocess.SubprocessError,OSError) as exc:
+                print("R15 · Python Observer",str(exc)[:100],getattr(exc,'stderr',b'')[-240:] if getattr(exc,'stderr',None) else '')
+"""
+for old,new in [
+ ("'R15_PPO_probe'","'R15_Lab'"),("'R15-PPO-probe-'","'R15-Lab-'"),
+ ("for fast,label in [(False,'A'),(True,'B')]:","for label in 'ABCD':\n    fast=label!='A'"),
+ ("        stage('R15 · обучение на двух атаках')",native+"        stage('R15 · обучение на двух атаках')"),
+ ("for label,epochs in [('A',3),('B',2)]:","for label,epochs in [('A',3),('B',2),('C',2),('D',2)]:"),
+ ("    scores[label]=info","    assert info['end']==info['start']+16*PROBE_BATCHES\n    scores[label]=info")]:
+    assert src.count(old)==1,old
+    src=src.replace(old,new)
+start=src.index("a,b=panels['A']")
+end=src.index("(experiment/'comparison.json')",start)
+body=src[start:end].replace("panels['A'],panels['B']","panels[left],panels[right]").replace("scores['matched']","report").replace("A=sum(","before=sum(").replace("B=sum(","after=sum(")
+src=src[:start]+"""assert len({scores[k]['start'] for k in 'ABCD'})==1
+scores['matched']={}
+for left,right in ('AB','BC','CD','AD'):
+"""+''.join('    '+line+'\n' for line in body.splitlines())+"""    scores['matched'][left+right]=report
+"""+src[end:]
+suite['cells'][1]['source']=src.splitlines(True)
+for cell in suite['cells']:compile(''.join(cell['source']),'lab','exec')
+(root/'notebooks/R15_Lab.ipynb').write_text(json.dumps(suite,ensure_ascii=False))
