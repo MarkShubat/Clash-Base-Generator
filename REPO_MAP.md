@@ -62,3 +62,4 @@
 После make release выполнить python r15/ab.py для notebooks/R15_AB.ipynb.
 См. docs/R15-perf.md и r15/bench_ppo.py.
 - r15/ab.py также создаёт notebooks/R15_Perf2.ipynb (Perf против NEXT).
+- r15/permanent.py после make release создаёт notebooks/R15_Perf.ipynb для продолжения R15.
