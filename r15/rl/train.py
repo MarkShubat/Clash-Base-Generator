@@ -11,6 +11,7 @@ import random
 from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
 from rl import raid15 as raid
 from rl.objective import paired,prior_window,record_result,MAX_FAILURE_WEIGHT,health,OBJECTIVE, reward, quality, panel_rank, prepare_district
+from rl import perf
 B=16
 EVOLVE=os.getenv('EVOLVE_DEFENSE','0')=='1'
 BONUS=float(os.getenv('HASTE_BONUS','0'))
@@ -79,7 +80,7 @@ class Policy(nn.Module):
         nn.init.constant_(self.pause.bias,-2.5)
         self.context=nn.Linear(9,96,bias=False)
         nn.init.zeros_(self.context.weight)
-    def forward(self,x,f,legal,spell,h=None,actions=None,batch=1):
+    def forward(self,x,f,legal,spell,h=None,actions=None,batch=1,quick=False):
         m=self.map(x[:,:10])+self.extra(x[:,10:14])+self.cues(x[:,14:])
         z=self.att(nn.functional.avg_pool2d(m,5).flatten(2).transpose(1,2))
         if f.shape[1]==self.n+17:
@@ -96,7 +97,7 @@ class Policy(nn.Module):
         gate=dist(torch.cat([torch.zeros_like(card[:,:1]),self.pause(y).masked_fill(~legal[:,self.n:],-1e8)],1))
         pause=gate.sample() if actions is None else actions[:,5]
         c=cp.sample() if actions is None else actions[:,0]
-        loc=self.xy(m+self.bias(y)[:,:,None,None])[torch.arange(len(x),device=x.device),c].flatten(1)
+        loc=perf.selected_xy(self,m,y,c) if quick else self.xy(m+self.bias(y)[:,:,None,None])[torch.arange(len(x),device=x.device),c].flatten(1)
         mask=x[:,0].flatten(1).bool()|spell[c,None]|build[:,None]
         pp=dist(loc.masked_fill(~mask,-1e8))
         other=dist(torch.cat([dx,dy]).reshape(2,len(x),512))
@@ -107,6 +108,7 @@ class Policy(nn.Module):
         use=(~build).float()
         drop=1-pause.float()
         lp=gate.log_prob(pause)+drop*(cp.log_prob(c)+use*(pp.log_prob(a[:,1])+other.log_prob(a[:,2:4].T).sum(0)))+use*wp.log_prob(a[:,4])
+        if quick:return a,lp,tail,h,None
         if actions is not None:
             with torch.no_grad():self.diag=(cp.entropy(),pp.entropy(),wp.entropy(),gate.entropy(),build)
         return a,lp,tail,h,gate.entropy()+drop*(cp.entropy()+use*pp.entropy())+use*wp.entropy()
@@ -147,17 +149,32 @@ def learn(net,opt,data,sp,archive,targets15=None):
     def batch(group,aux=False):
         size=max(len(rows) for rows,_,_ in group)
         flat=[];valid=[];targets=[]
+        lengths=[len(rows) for rows,_,_ in group]
         for rows,r,_ in group:
-            for i in range(size):
+            for i in range(len(rows) if perf.FAST else size):
                 flat.append(rows[min(i,len(rows)-1)])
                 valid.append(i<len(rows))
                 after=rows[min(i+4,len(rows)-1)][0]
                 targets.append([r,after[0].mean(),after[3].mean(),after[4].mean()])
         def tensor(v):return torch.as_tensor(np.stack(v),device=sp.device)
-        x,f,mask,a,old=map(tensor,zip(*flat))
+        if perf.FAST:
+            images=[]; ids={}; index=[]
+            for row in flat:
+                key=id(row[0])
+                if key not in ids:
+                    ids[key]=len(images)
+                    images.append(row[0])
+                index.append(ids[key])
+            x=tensor(images)
+            f,mask,a,old=map(tensor,list(zip(*flat))[1:])
+        else:
+            x,f,mask,a,old=map(tensor,zip(*flat))
         good=tensor(valid)
         target=tensor(targets).float()[good]
-        _,lp,v,_,ent=net(x.float(),f,mask,sp,actions=a,batch=len(group))
+        if perf.FAST:
+            lp,v,ent=perf.compact(net,x.float(),f,mask,sp,a,lengths,tensor(index),aux)
+        else:
+            _,lp,v,_,ent=net(x.float(),f,mask,sp,actions=a,batch=len(group))
         v=v[good]
         loss=nn.functional.mse_loss(v[:,1:],target[:,1:])
         if not aux:
@@ -169,7 +186,7 @@ def learn(net,opt,data,sp,archive,targets15=None):
         loss.backward()
         grad=nn.utils.clip_grad_norm_(net.parameters(),.6,error_if_nonfinite=True)
         opt.step()
-        if aux:del net.diag
+        if aux and not perf.FAST:del net.diag
         if not aux:
             cards,xy,wait,gate,build=net.diag
             with torch.no_grad():
@@ -227,6 +244,7 @@ def run():
     costs={k:v['spaces'] for k,v in cfg['units'].items()}|cfg['spells']
     names=sorted(costs)
     n=len(names)
+    profile=perf.Profile()
     device='cuda' if torch.cuda.is_available() else 'cpu'
     torch.set_num_threads(1)
     torch.manual_seed(724)
@@ -300,6 +318,12 @@ def run():
         engine=CapitalEngine(serve,pool,library,interval=True)
         spell=np.array([k in cfg['spells'] for k in names])
         sp=torch.as_tensor(spell,device=device)
+        engine.profile=profile
+        limit=int(os.getenv('R15_BATCH','1'))
+        queue=perf.Decisions(net,sp,limit) if perf.FAST and limit>1 and device=='cuda' else None
+        cache=os.getenv('R15_CACHE','off') if perf.FAST else 'off'
+        engine.zone_cache=cache
+        previews={}
         cost=np.array([costs[k] for k in names])
         air_mask=np.array([k in raid.AIR for k in names])
         actors=serve.native_trial.registry(serve.DATABASE)[2]
@@ -317,21 +341,43 @@ def run():
             state=hidden=None
             rows=[]
             rejected=hp=0
-            def choose(x,legal,build,can_wait=False):
+            def choose(*args):
+                with profile.measure('network'):
+                    return decide(*args)
+            def decide(x,legal,build,can_wait=False):
                 nonlocal hidden
                 if not legal.any():raise ValueError('no legal action')
                 legal=np.append(legal,can_wait)
                 f=np.array([*condition,*(counts/10),phase,clock,left[0]/250,left[1]/7,build],np.float32)
-                x=x.astype(np.float16)
-                a,p,_,hidden,_=net(torch.as_tensor(x[None],device=device).float(),torch.as_tensor(f[None],device=device),
-                    torch.as_tensor(legal[None],device=device),sp,hidden)
+                x=preview16 if build and perf.FAST else x.astype(np.float16)
+                ft=torch.as_tensor(f[None],device=device)
+                lt=torch.as_tensor(legal[None],device=device)
+                if build and perf.FAST:
+                    a,p,hidden=perf.recruit(net,features,ft,lt,hidden)
+                else:
+                    xt=torch.as_tensor(x[None],device=device).float()
+                    if queue and not getattr(profile.local,'prefix',''):
+                        a,p,hidden=queue.choose(xt,ft,lt,hidden)
+                    else:
+                        a,p,_,hidden,_=net(xt,ft,lt,sp,hidden,quick=perf.FAST)
                 act=a[0].cpu().numpy()
                 rows.append((x,f,legal,act,p.item()))
                 return list(map(int,act))
-            with engine.session(board,first,seed) as pre:
-                preview=image(pre,hist)
+            key=json.dumps(board,sort_keys=True) if cache!='off' else None
+            preview=previews.get(key)
+            if preview is None or cache=='verify':
+                with engine.session(board,first,seed) as pre:
+                    actual=image(pre,hist)
+                if preview is not None and not np.array_equal(preview,actual):
+                    raise RuntimeError('preview mismatch')
+                preview=actual
+                if key is not None:previews[key]=actual
             previous=[]
             for phase in (0,1):
+                if perf.FAST:
+                    with profile.measure('network'):
+                        preview16=preview.astype(np.float16)
+                        features=perf.encode(net,torch.as_tensor(preview16[None],device=device).float())[1]
                 card,need=required(style,phase,previous)
                 counts=np.zeros(n,dtype=int)
                 left=np.array([cfg['troop_spaces'],cfg['spell_spaces']])
@@ -389,7 +435,7 @@ def run():
                     blocked=set()
                     while counts.sum() and not b.done:
                         clock=b.tick/b.end
-                        x=image(b,hist)
+                        with profile.measure('image'):x=image(b,hist)
                         for u,v in blocked:x[0,v,u]=0
                         legal=(counts>0)&(spell|bool(x[0].any()))
                         remaining=int(counts.sum())
@@ -482,6 +528,14 @@ def run():
         dashboard_interval=float(os.getenv('DASHBOARD_MINUTES','5'))*60
         next_dashboard=0
         def save():
+            with profile.measure('save'):save_files()
+            info=dict(start=last*B,end=step*B,elapsed=time.monotonic()-start,
+                      seconds=profile.snapshot(),fast=perf.FAST,device=device,workers=workers,
+                      fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
+                      batch=limit if queue else 1)
+            write('perf.json',info)
+            print('R15 perf',json.dumps(info),flush=True)
+        def save_files():
             nonlocal next_dashboard
             for district in active:
                 st=states[district]
@@ -517,7 +571,12 @@ def run():
                     if any(actual[k]!=wave['result'][k] for k in ('stars','percent','remaining','carry')):return False
                     state=dict(remaining=actual['remaining'],carry=actual['carry'])
             return True
-        def assess(board,mode,seeds,template=None,detail=None):
+        def assess(*args,**kwargs):
+            profile.local.prefix='control_'
+            try:
+                with profile.measure('assess'):return assess_one(*args,**kwargs)
+            finally:profile.local.prefix=''
+        def assess_one(board,mode,seeds,template=None,detail=None):
             data=[]
             with torch.random.fork_rng(devices=[0] if device=='cuda' else []):
                 for seed in seeds:
@@ -717,6 +776,8 @@ def run():
             d['wallChanges']={k:len(walls(a)-walls(b)) for k,a,b in zip(labels,d['origin'],d['pop'])}
             print('R15 ·',slug,'· %',[(m,next(iter(panel[m].values()))['pct']) for m in MODES],flush=True)
         def control(at):
+            with profile.measure('control'):control_all(at)
+        def control_all(at):
             import copy
             state=random.getstate()
             npstate=np.random.get_state()
@@ -843,7 +904,11 @@ def run():
                         write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
                         del trial
                 return
-            data=list(threads.map(play,jobs))
+            if cache=='verify' and step>last and step-last==len(active):
+                cache='on'
+                engine.zone_cache=cache
+            previews.clear()
+            with profile.measure('rollout'):data=list(threads.map(play,jobs))
             prior=[]
             for i in range(0,len(data),2):
                 _,board,mode,style,_=jobs[i]
@@ -853,22 +918,28 @@ def run():
                              else (0,0,MAX_FAILURE_WEIGHT))
             targets15=paired([a[0] for a in data],[x[2] for x in prior])
             for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
-                logbattle(slug,d,board,run,source,amount,value,prior[idx//2])
-            diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15)
+                with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value,prior[idx//2])
+            with profile.measure('ppo'):
+                if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
+                try:
+                    diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15)
+                    if device=='cuda':torch.cuda.synchronize()
+                finally:
+                    if perf.PPO_THREADS!=1:torch.set_num_threads(1)
             diag.update(positives=sum(reward(a[0]) for a in data),n=len(data),
                         progress=sum(0<abs(v)<.5 for v in targets15),
                         decisive=sum(abs(v)==.5 for v in targets15))
             step+=1;d['batches']+=1
             d['diagnostics']=(d.get('diagnostics',[])+[dict(at=step*B,**diag)])[-128:]
             if EVOLVE and turn%2==1:duel(slug,d,hold)
-            if INTERVAL and (step*B-origin)//INTERVAL>((step-1)*B-origin)//INTERVAL:
+            checked=INTERVAL and (step*B-origin)//INTERVAL>((step-1)*B-origin)//INTERVAL
+            if checked:
                 control(step*B)
-                save()
                 d,base,train,hold=select(slug)
             d['recent']=(d.get('recent',[])+[dict(episodes=B*step,train={m:summary([a for a in data if a[3]['mode']==m]) for m in MODES})])[-32:]
-            if (turn+1)%8==0:
+            if (turn+1)%perf.FIXED==0:
                 probe=train[d['r15Human']] if train else pop[0]
-                fixed={m:assess(probe,m,range(610000,610004)) for m in MODES}
+                with profile.measure('fixed'):fixed={m:assess(probe,m,range(610000,610004)) for m in MODES}
                 if d.get('fixedBoard')!=ident(probe):d['score']=[]
                 d['fixed']=fixed
                 d['fixedAt']=B*step
@@ -879,12 +950,13 @@ def run():
                     tmp=path/slug/'best.part'
                     torch.save(dict(model=net.state_dict(),cards=names,step=step),tmp)
                     tmp.replace(path/slug/'best.pt')
-            if step==last+1 or step%2==0:
+            if checked or step==last+1 or step%2==0:
                 if health(states,active)['alert']:
                     print('R15 · внимание · 0 трёшек за 256 эпизодов',flush=True)
                 print('R15 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· R15 +',B*step-origin,flush=True)
                 save()
-        save()
+        if step%2 and step!=last+1 and not checked:save()
+        if queue:queue.close()
         if os.environ.get('FINAL')!='1':return
         for slug in active:
             d,base,train,hold=select(slug)

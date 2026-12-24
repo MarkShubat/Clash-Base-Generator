@@ -12,7 +12,7 @@ data=json.loads(zlib.decompress(base64.b64decode(match[1])))
 for base,names in [
     (root.parent/'r13', ['rl/reactive.py','rl/terrain.py','rl/engine/capital.py',
                          'tests/rl/test_r12.py']),
-    (root,['rl/train.py','rl/objective.py','rl/raid15.py','rl/dashboard.py',
+    (root,['rl/perf.py','tests/rl/test_perf.py','rl/train.py','rl/objective.py','rl/raid15.py','rl/dashboard.py',
            'rl/dashboard15.html','tests/rl/test_r15.py','tests/rl/test_schedule15.py'])]:
     for name in names:
         data[name]=(base/name).read_text()

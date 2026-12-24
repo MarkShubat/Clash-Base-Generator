@@ -92,6 +92,13 @@ class Battle:
         self._advance(0, [])
 
     def _advance(self, target, commands):
+        profile = getattr(self.engine, 'profile', None)
+        if profile is None:
+            return self._advance_raw(target, commands)
+        with profile.measure('engine_step'):
+            return self._advance_raw(target, commands)
+
+    def _advance_raw(self, target, commands):
         self.failed = True  # a protocol error can leave the native clock advanced
         # Batch capture_defenses samples every even native tick. A spent trap
         # can disappear before the next requested observation.
@@ -140,7 +147,16 @@ class Battle:
     def reachable(self):
         board = self.request["board"]
         dead = set(range(len(board["items"]))) - self.hp.keys()
-        return self.engine.zone.reachable(self.engine.cat, board, dead)
+        mode = getattr(self.engine, 'zone_cache', 'off')
+        hit = mode != 'off' and getattr(self, '_dead', None) == dead
+        if hit and mode == 'on':
+            return self._zone
+        result = self.engine.zone.reachable(self.engine.cat, board, dead)
+        if hit and result != self._zone:
+            raise RuntimeError('zone mismatch')
+        if mode != 'off':
+            self._dead, self._zone = dead, result
+        return result
 
     def step(self, until_tick, commands=(), *, borrow=False):
         """Carry first, then one drop per tick. Treat borrowed snapshots as read-only."""
