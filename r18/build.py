@@ -91,41 +91,63 @@ data['tests/rl/test_waves.py']=(here/'test_waves.py').read_text()
 for path in ('rl/train.py','rl/transfer.py','rl/waves.py'):
     compile(data[path], path, 'exec')
 
-s = ''.join(cfg['source'])
-span('# R17', 'import os', '''# R18 · 2048 новых эпизодов. Контроль A уже посчитан в R17.
-REFERENCE_RUN='20261225-035935'
-EPISODES_PER_ARM=2048
-''')
-cfg['source'] = s.splitlines(True)
-s = ''.join(runner['source']).replace(payload,'PAYLOAD_PLACEHOLDER\n')
-edit("experiment=base/'training'/'R17_AB'/", """reference=base/'training'/'R17_AB'/REFERENCE_RUN
-baseline=json.loads((reference/'comparison.json').read_text())['A']
-assert baseline['variant']=='R15.3' and baseline['end']-baseline['start']==EPISODES_PER_ARM
-assert DISTRICTS==ALL_DISTRICTS
-experiment=base/'training'/'R18'/""")
-edit("base/'training/R15_multi_v1/latest.pt'", "reference/'input.pt'")
-edit("base/'hall_of_fame'", "reference/'hall_of_fame'")
-edit("scores={}","""scores={'A':baseline,'reference':REFERENCE_RUN}
-def folder(label):
-    return (reference if label=='A' else experiment)/label/'R15_bench'""")
-edit("for label in ('B','A'):", "for label in ('B',):")
-edit("experiment/label/'R15_bench'/'metrics.json'", "folder(label)/'metrics.json'")
-edit("root=experiment/label/'R15_bench'", "root=folder(label)")
-edit("'R17-AB-'", "'R18-'")
-s=s.replace("'R17' if label=='B' else 'R15.3'", "'R18'")
-edit("print('R15',label", "print('R18',label")
-s=s.replace("stage('R15 ·", "stage('R18 ·")
-edit("    print(label,info['humanPolicy']", """    info['freeWaves']={name:{pos:sum(r['events'][name]==pos for r in recent)
-                       for pos in ('1','2','12')} for name in ('sparky','golem','haste','air','freeze','carts')}
-    if label=='B':
-        rows=[r for district in DISTRICTS for r in json.loads((root/district/'pairs.json').read_text())
-              if r.get('runStart')==info['start']]
-        assert len(rows)==EPISODES_PER_ARM
-        assert not any('Endless Haste' in w for r in rows for w in r['cards'][1:])
-        assert all(r['taskWaves'] or len(r['cards'])==1 for r in rows if r['style']!='policy')
-        info['taskWaves']={style:{pos:sum(''.join(map(str,r['taskWaves']))==pos for r in rows if r['style']==style)
-                           for pos in ('1','2','12','')} for style in sorted({r['style'] for r in rows}-{'policy'})}
-    print(label,info['humanPolicy']""")
+s=data['rl/train.py']
+span("    if path.name not in", "    net=Policy(n).to(device)", """    if path.name!='R18_multi_v1' or not cp.is_file():
+        raise ValueError('R18 requires its own initialized checkpoint')
+    if not TRANSFER or lab.LEARN or lab.SYSTEM or not perf.FAST or perf.EPOCHS!=2 or perf.NEXT:
+        raise ValueError('Expected R18 timed training with transfer')
+    probe_count=0
+""")
+span('    source=cp if','    if source.is_file():','    source=cp\n')
+edit("TRANSFER=os.getenv('R17_TRANSFER','0')=='1'", "TRANSFER=True")
+edit("dict(version=15,objective=", "dict(version=18,objective=")
+edit("info=dict(start=last*B", "info=dict(variant='R18',start=last*B")
+edit("            if probe_count:return step-last<probe_count\n","")
+edit("            if probe_count:checked=step-last==probe_count\n","")
+s=s.replace("print('R15 ·","print('R18 ·").replace("print('R15 perf", "print('R18 perf")
+data['rl/train.py']=s
+compile(s,'rl/train.py','exec')
+s=''.join(cfg['source'])
+span('# R17','import os','# R18 · один запуск на 10 часов. Повторный запуск продолжает R18.\n')
+span('MINUTES=1 ', 'FINAL=False', 'MINUTES=600\n')
+span('COMPARE_ONLY=False','SPECIAL=', '')
+s=s[:s.index('assert type(EPISODES_PER_ARM)')]
+cfg['source']=s.splitlines(True)
+s=''.join(runner['source']).replace(payload,'PAYLOAD_PLACEHOLDER\n')
+span('assert not FINAL', "sha='30999", """assert MODE=='train' and not FINAL and not EVOLVE_DEFENSE
+out=base/'training'/'R18_multi_v1'/'status.json'
+out.parent.mkdir(parents=True,exist_ok=True)
+checkpoint=out.parent/'latest.pt'
+if not checkpoint.exists():
+    if (out.parent/'metrics.json').exists():
+        raise FileNotFoundError('R18 уже обучался, но latest.pt отсутствует')
+    source=base/'training'/'R15_multi_v1'/'latest.pt'
+    tmp=out.parent/'initial.part'
+    shutil.copyfile(source,tmp)
+    if not tmp.stat().st_size or tmp.stat().st_size!=source.stat().st_size:
+        raise IOError('Incomplete checkpoint')
+    tmp.replace(checkpoint)
+    print('R18 · старт с копии R15.3')
+else:
+    print('R18 · продолжение с последнего сохранения')
+""")
+edit("'generator':'R15-paired-v1'", "'generator':'R18'")
+edit("R15_COMPARE=str(int(COMPARE_ONLY))","R15_COMPARE='0'")
+edit("R15_PROBE_BATCHES=str(PROBE_BATCHES)", "R15_PROBE_BATCHES='0'")
+edit(",R17_TRANSFER=str(int(label=='B'))","")
+edit("if MODE=='train' and not COMPARE_ONLY:", "if MODE=='train':")
+edit("line.startswith(('R15',", "line.startswith(('R18 ·',")
+s=s.replace("stage('R15 ·","stage('R18 ·")
+s=s[:s.index('scores={}')]+"""print('R18 ·',MINUTES,'минут',out.parent,flush=True)
+try:
+    with tempfile.TemporaryDirectory(dir='/content') as temp:main(P(temp))
+except Exception:
+    r['error']=traceback.format_exc()[-4500:]
+    stage('Ошибка на этапе '+r.get('stage','старт'))
+    raise
+info=json.loads((out.parent/'perf.json').read_text())
+print('R18 · эпизоды',info['start'],'→',info['end'],'· повторов специализаций',info['specialReplays'])
+"""
 edit('PAYLOAD_PLACEHOLDER', "PAYLOAD='"+base64.b64encode(zlib.compress(json.dumps(data).encode(),9)).decode()+"'")
 runner['source']=s.splitlines(True)
 for cell in nb['cells']:
