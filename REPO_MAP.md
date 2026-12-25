@@ -1,5 +1,7 @@
 # Карта репозитория
 
+R18 — [сборщик из R17](r18/build.py), [правила волн](r18/waves.py), [тесты](r18/test_waves.py), [ноутбук](notebooks/R18.ipynb). Изолированная ветка experiment/r18-waves, результаты на Drive в training/R18/<UTC>/comparison.json.
+
 R17 — `r17/build.py` собирает эксперимент из R16, `r17/transfer.py` хранит проверенные демонстрации, `r17/test_transfer.py` проверяет отбор.
 
 ## С чего начать
