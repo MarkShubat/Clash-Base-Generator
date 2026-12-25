@@ -1,5 +1,8 @@
 # CHECKLIST — общий статус проекта
 
+- [x] R17 собран, три теста памяти прошли.
+- [ ] Прогон Colab, проверить specialReplays, humanPolicy cap5 и matched на validation.
+
 [Архив закрытых пунктов](docs/archive/CHECKLIST-2026-12-23.md)
 
 - [ ] Сверить сводку с реальным снимком после контроля +1024.

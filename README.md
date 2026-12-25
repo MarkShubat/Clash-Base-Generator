@@ -1,5 +1,7 @@
 # Clash-Base-Generator
 
+R17 — изолированный A/B на копии R15.3. Сборка из корня `python r17/build.py notebooks/R16.ipynb notebooks/R17.ipynb`. Запуск в Colab, 4096 пар на ветку. Данные в `training/R17_AB/`.
+
 Из корня с Python 3.10+, GNU Make и зависимостями тестов R15 выполните `make release` для проверки и пересборки. Команда `make summary RUN=/path/to/R15_multi_v1` читает локальный снимок. [Подробности](REPO_MAP.md#сборка-и-тесты).
 
 
