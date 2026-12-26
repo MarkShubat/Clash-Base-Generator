@@ -106,3 +106,31 @@ def panel(states, active, at):
             sum(int(r['stars'] >= 2) for r in rows.values()),
             sum(float(r['pct']) for r in rows.values())]
     return dict(at=at, identity=identity, n=len(rows), rank=rank)
+
+
+class DropStall(RuntimeError):
+    """An unplayable rollout. Never catch unrelated engine errors."""
+
+
+def retry_drop_stall(play, job, fork=None):
+    # The simulator seed and task stay fixed. Policy sampling continues.
+    # A completed first attack in fork is reused for both continuations.
+    for attempt in range(3):
+        try:
+            result = play(job, fork)
+        except DropStall as exc:
+            if attempt == 2:
+                raise
+            print('R22 · повтор высадки', attempt + 1, str(exc), flush=True)
+            continue
+        if attempt:
+            result[3]['reactions']['dropRetries'] = attempt
+        return result
+
+
+def reject_drop(rows, start, streak, detail):
+    # A refused command is not a deployment. Discard only this decision.
+    del rows[start:]
+    if streak + 1 >= 64:
+        raise DropStall('64 consecutive refusals ' + detail)
+    return streak + 1

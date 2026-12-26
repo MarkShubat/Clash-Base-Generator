@@ -60,6 +60,34 @@ class Release(unittest.TestCase):
         n,v,a=records[0]['ppo21'][2]
         self.assertAlmostEqual(v+a,r.target((2,85),(2,75)),places=5)
 
+    def test_drop_stall(self):
+        rows=['accepted','refused']
+        self.assertEqual(r.reject_drop(rows,1,0,'unit'),1)
+        self.assertEqual(rows,['accepted'])
+        with self.assertRaises(r.DropStall):
+            r.reject_drop(rows,1,63,'unit')
+        fork={}
+        calls=[]
+        def play(job, shared):
+            calls.append(job)
+            if not shared:
+                shared['prefix']=42
+                raise r.DropStall('test')
+            self.assertEqual(shared['prefix'],42)
+            return (None,[],0,dict(reactions={}))
+        result=r.retry_drop_stall(play,17,fork)
+        self.assertEqual(calls,[17,17])
+        self.assertEqual(result[3]['reactions']['dropRetries'],1)
+        from unittest.mock import Mock
+        fail=Mock(side_effect=r.DropStall('test'))
+        with self.assertRaises(r.DropStall):
+            r.retry_drop_stall(fail,17)
+        self.assertEqual(fail.call_count,3)
+        other=Mock(side_effect=RuntimeError('engine'))
+        with self.assertRaisesRegex(RuntimeError,'engine'):
+            r.retry_drop_stall(other,17)
+        self.assertEqual(other.call_count,1)
+
     def test_best(self):
         def row(kind,score):
             return dict(kind=kind,at=0,board=kind,seeds={'cap5':50},

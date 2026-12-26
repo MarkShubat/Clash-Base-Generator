@@ -523,19 +523,22 @@
      workers=int(os.environ['R9_WORKERS'])
      if pipe is not None:workers=1
      with lab.processes() as group, serve.ReplayPool(workers,worker_command=local_worker_command()) as pool, ThreadPoolExecutor(workers) as threads:
-@@ -408,8 +427,10 @@
+@@ -407,9 +426,13 @@
+         actors=serve.native_trial.registry(serve.DATABASE)[2]
          for k in names:
              if k not in engine.cards:raise ValueError('unknown card '+k)
++        def play(job, fork=None):
++            return raid22.retry_drop_stall(play_once,job,fork)
          @torch.no_grad()
 -        def play(job):
-+        def play(job, fork=None):
++        def play_once(job, fork=None):
              seed,board,mode,style,template=job
 +            sample_seed=seed
 +            task_seed=raid22.task_seed(seed)
              rng=random.Random(seed)
              condition=[float(('cap3' if mode=='cap0' else mode)==m) for m in MODES[:3]]+[float(mode=='cap0')]+[float(first['district']==v) for v in IDS.values()]
              trace=[]
-@@ -455,19 +476,26 @@
+@@ -455,19 +478,26 @@
                      raise RuntimeError('preview mismatch')
                  preview=actual
                  if key is not None:previews[key]=actual
@@ -566,7 +569,7 @@
                  carried=bool(phase and any(c['type']==engine.cards[w18.HASTE][0] for c in state['carry']))
  
                  focused=dc and phase==focus_phase
-@@ -495,7 +523,7 @@
+@@ -495,7 +525,7 @@
                          w18.restrict(legal,task,names,counts,cfg['spells'],kind,air_mask,
                                       cost,left[kind],cfg['troop_spaces'])
                          if focused:
@@ -575,7 +578,7 @@
                          if style=='zero':legal[miner]=False
                          if preset:
                              idx=names.index(preset[len(orders)])
-@@ -514,11 +542,9 @@
+@@ -514,11 +544,9 @@
                          counts[c]+=1
                          left[kind]-=cost[c]
                          orders.append(dict(card=names[c],at=len(orders),x=35,y=36))
@@ -588,7 +591,58 @@
                  recipe=dict(name='r9',district=first['district'],orders=orders)
                  check_cap(recipe,mode)
                  assert army.spaces(recipe,cfg)==(cfg['troop_spaces'],cfg['spell_spaces'])
-@@ -605,13 +631,18 @@
+@@ -533,12 +561,17 @@
+                         b.observer.dragons=dragon_log[-1]['visible']
+                     initial_zone=set(b.reachable())
+                     blocked=set()
++                    streak=0
++                    detail=f"district={first['district']} seed={seed} phase={phase+1} mode={mode} style={style}"
+                     while counts.sum() and not b.done:
+                         clock=b.tick/b.end
+                         with profile.measure('image'):x=image(b,hist)
+                         for u,v in blocked:x[0,v,u]=0
+                         legal=(counts>0)&(spell|bool(x[0].any()))
+                         remaining=int(counts.sum())
++                        if not legal.any():
++                            raise raid22.DropStall(f"empty deployment mask {detail} tick={b.tick} blocked={len(blocked)}")
++                        prior_hidden,prior_len=hidden,len(rows)
+                         c,pos,dx,dy,w,pause=choose(x,legal,0,wait_allowed(b,remaining))
+                         if pause:
+                             stats['waits']+=1
+@@ -556,7 +589,11 @@
+                         if v is None:
+                             rejected+=1
+                             if not spell[c]:blocked.add((u,y))
+-                            if rejected>=64:raise RuntimeError('64 rejected commands: '+card)
++                            hidden=prior_hidden
++                            stats['dropRefused']+=1
++                            streak=raid22.reject_drop(rows,prior_len,streak,
++                                f"{detail} tick={now} card={card} cell={u},{y} blocked={len(blocked)}")
++                            stats['maxDropStreak']=max(stats['maxDropStreak'],streak)
+                             continue
+                         if not spell[c]:
+                             key=engine.cards[card][0]
+@@ -565,6 +602,7 @@
+                             frames=dict(actorFrames=[(now,before),(now+1,v['actorFrame'][1])],
+                                         actorVisualFrames=[(now+1,v['actorVisualFrame'][1])])
+                             rejected+=len(t.attack.rejected_deployments(frames,[(now,now,actor)],actors))
++                        streak=0
+                         blocked.clear()
+                         if not spell[c] and (u,y) not in initial_zone:
+                             stats['newZone']+=1
+@@ -595,7 +633,10 @@
+                     b.observer.finish(b.tick)
+                     trace.append(dict(recipe=recipe,commands=[[tick,d.card,d.x,d.y] for tick,d in b.sent],
+                                       result=result,unused=int(counts.sum())))
+-                    if counts.sum() and result['percent']!=100:raise RuntimeError('unfinished inventory')
++                    if counts.sum() and result['percent']!=100:
++                        if streak:
++                            raise raid22.DropStall(f"unfinished after refusal {detail} tick={b.tick}")
++                        raise RuntimeError('unfinished inventory')
+                     if phase:
+                         v=b.snapshot
+                         sides={row[0]:row[1] for row in v['actorVisualFrame'][1]}
+@@ -605,13 +646,18 @@
                      hist[:2]=0
                      preview=image(b,hist)
                      preview[12:26]=0
@@ -608,7 +662,7 @@
          def summary(data):
              scores=[d[0] for d in data]
              return dict(n=len(data),maxMiners=max(check_cap(w['recipe'],d[3]['mode']) for d in data for w in d[3]['trace']),
-@@ -636,7 +667,7 @@
+@@ -636,7 +682,7 @@
          next_dashboard=0
          def save():
              with profile.measure('save'):save_files()
@@ -617,7 +671,7 @@
                        seconds=profile.snapshot(),incremental=perf.NEXT,fast=perf.FAST,device=device,workers=workers,
                        fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
                        compiled=os.getenv('R15_NATIVE')=='1',processBatches=group.batches,
-@@ -652,22 +683,28 @@
+@@ -652,22 +698,28 @@
                  write(district+'/pairs.json',st.get('pairs',[]))
                  st['diversity']=dict(niches=len(st.get('niches',{})),depths={k:v['depth'] for k,v in st.get('branches',{}).items()},families={k:len(v) for k,v in st['elites'].items()})
              tmp=path/'latest.part'
@@ -652,7 +706,7 @@
          def replay(board,record):
              state=None
              for wave in record['trace']:
-@@ -770,7 +807,7 @@
+@@ -770,7 +822,7 @@
                          write(slug+'/island_'+label+'.json',child)
              d['history']=(d['history']+[e])[-64:]
              write(slug+'/defense_history.json',[e for e in d['history'] if e['step']*B>d['r15Start']])
@@ -661,7 +715,7 @@
              score,_,_,rec=run
              mode,style=rec['mode'],rec['style']
              key=mode+'_'+style
-@@ -805,7 +842,8 @@
+@@ -805,7 +857,8 @@
              d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
              row=d['pairs'][-1]
              info=d['catalog'].get(row['board'],dict(name=source+'_'+row['board'][:10],default=False))
@@ -671,7 +725,7 @@
                         reactions=rec['reactions'],rejected=int(run[2]),family=str(family))
              row['constrained']=rec['constrained']
              row['hasteCarried']=len(waves)>1 and any(c['type']==engine.cards[w18.HASTE][0] for c in rec['trace'][0]['result']['carry'])
-@@ -823,15 +861,14 @@
+@@ -823,15 +876,14 @@
                  for entry,wave in zip(row['dragonLog'],rec['trace'],strict=True):
                      entry['infernoTicks']=[c[0] for c in wave['commands'] if c[1]==cliffs.DRAGON]
              if style in cliffs.STYLES:
@@ -689,7 +743,7 @@
              if row['verified'] is not False:raid.archive(path,slug,d,board,row,rec)
              if source=='human':
                  key14='/'.join((row['board'],mode,style))
-@@ -840,7 +877,7 @@
+@@ -840,7 +892,7 @@
                  tally[1]+=int(score[0]>=2)
                  tally[2]+=int(score[0]==3 and row['verified'] is True)
                  tally[3]+=score[1]
@@ -698,7 +752,7 @@
              families=stat.setdefault('families',{})
              record=families.setdefault(family,[0,0,0])
              record[0]+=1;record[1]+=score[0];record[2]+=score[1]
-@@ -907,9 +944,16 @@
+@@ -907,9 +959,16 @@
              d['finalPanel']=panel
              d['humanWallMatches']={k:{bid:len(walls(b)&walls(ref)) for bid,ref in train.items()} for k,b in zip(labels,d['pop'])}
              d['wallChanges']={k:len(walls(a)-walls(b)) for k,a,b in zip(labels,d['origin'],d['pop'])}
@@ -716,7 +770,7 @@
          def control_all(at):
              import copy
              state=random.getstate()
-@@ -919,7 +963,7 @@
+@@ -919,7 +978,7 @@
              try:
                  for district in active:
                      st,baseline,humans,held=select(district)
@@ -725,7 +779,7 @@
                      panel={}
                      for bid,info in sorted(st['catalog'].items(),key=lambda x:x[1]['name']):
                          name=info['name'].lower()
-@@ -935,7 +979,7 @@
+@@ -935,7 +994,7 @@
                          results={m:assess(target,m,[825000+100*list(IDS).index(district)+i]) for i,m in enumerate(MODES)}
                          row=dict(at=at,kind=group,board=bid,results=results,seeds={m:825000+100*list(IDS).index(district)+i for i,m in enumerate(MODES)})
                          history=st.get('panel',[])+[row]
@@ -734,7 +788,7 @@
                      # Independent panel. Never re-pin the original baseline.
                      extra=st.setdefault('panel21',[])
                      for bid,info in sorted(st['catalog'].items()):
-@@ -947,7 +991,7 @@
+@@ -947,7 +1006,7 @@
                          seeds={m:925000+10*offset+i for i,m in enumerate(MODES)}
                          results={m:assess(humans[bid],m,[seed]) for m,seed in seeds.items()}
                          extra.append(dict(at=at,board=bid,name=info['name'],seeds=seeds,results=results))
@@ -743,7 +797,7 @@
                      excluded=set(humans)|set(held)|{ident(x) for x in st['pop']}
                      for kind,seed in [('fixed',710000),('fresh',810000+at*16)]:
                          for attempt in range(8):
-@@ -980,12 +1024,12 @@
+@@ -980,12 +1039,12 @@
                  cell=sorted(check.reachable())[0]
                  for drop in drops[:3]:
                      if check.try_drop(Drop(drop.card,*cell)) is None:raise RuntimeError('rapid drop '+slug)
@@ -758,7 +812,7 @@
              if old['cards']!=names:raise ValueError('Card mismatch')
              comparison=dict(r13=old['step']*B,r15=step*B,rows=[])
              net.eval()
-@@ -1000,13 +1044,13 @@
+@@ -1000,13 +1059,13 @@
                              row[key]=assess(board,m,[seed])
                          comparison['rows'].append(row)
                  write('comparison.json',comparison)
@@ -775,7 +829,7 @@
              control(step*B)
              save()
          duration=float(os.environ['R9_MINUTES'])*60
-@@ -1014,10 +1058,10 @@
+@@ -1014,10 +1073,10 @@
              return time.monotonic()-start<duration or step-last<len(active)
          previous_schedule=None
          while keep_training():
@@ -789,7 +843,7 @@
                        [100-sum(g.values()) for g in schedule.values()],flush=True)
                  previous_schedule=schedule
              slug=active[step%len(active)]
-@@ -1027,25 +1071,12 @@
+@@ -1027,25 +1086,12 @@
              jobs=[];layouts=[];sources=[]
              amount=BONUS if step*B-origin<DURATION else 0
              banned=set(hold)|set(train)|{ident(b) for b in pop}
@@ -819,7 +873,7 @@
                  elif source=='mutation':
                      for trial in range(4):
                          child=change(slug,board,'mixed',9100000+step*32+j*4+trial)
-@@ -1055,7 +1086,7 @@
+@@ -1055,7 +1101,7 @@
                      else:source='champion'
                  sources.extend([source]*2)
                  for _ in range(2):
@@ -828,7 +882,7 @@
                      jobs.append((2000000+B*step+len(jobs),board,mode,style,template))
                      layouts.append(board)
              if os.environ['R9_MODE']=='bench':
-@@ -1068,7 +1099,7 @@
+@@ -1068,7 +1114,7 @@
                          elapsed=time.monotonic()-begin
                          rejected=sum(int(x[2]) for x in trial)
                          results[nworkers]=dict(seconds=round(elapsed,3),episodes=len(trial),rejected=rejected)
@@ -837,7 +891,7 @@
                          write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
                          del trial
                  return
-@@ -1077,30 +1108,18 @@
+@@ -1077,30 +1123,18 @@
                  engine.zone_cache=cache
              previews.clear()
              with profile.measure('rollout'):
@@ -874,7 +928,7 @@
                      memory.add((slug,record['board'],record['mode']),record,run[1],names)
              with profile.measure('ppo'):
                  if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
-@@ -1110,12 +1129,13 @@
+@@ -1110,12 +1144,13 @@
                  finally:
                      if perf.PPO_THREADS!=1:torch.set_num_threads(1)
              diag.update(positives=sum(reward(a[0]) for a in data),n=len(data),
@@ -889,7 +943,7 @@
              if checked:
                  control(step*B)
                  d,base,train,hold=select(slug)
-@@ -1135,15 +1155,15 @@
+@@ -1135,15 +1170,15 @@
                      tmp.replace(path/slug/'best.pt')
              if checked or step==last+1 or step%2==0:
                  if health(states,active)['alert']:
