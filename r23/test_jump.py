@@ -33,10 +33,10 @@ class Zone(unittest.TestCase):
                 self.board['items'].append(dict(key='hall', x=9, y=25))
                 self.assertNotIn((14,25), self.mask(self.jump))
 
-    def test_wide_water(self):
+    def test_adjacent_jumpable_water(self):
         self.barrier('water')
         self.barrier('water',6)
-        self.assertNotIn((7,25), self.mask(self.jump))
+        self.assertIn((7,25), self.mask(self.jump))
 
     def test_rock(self):
         self.barrier('rock')

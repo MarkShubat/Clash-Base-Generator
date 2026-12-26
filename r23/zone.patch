@@ -1,8 +1,8 @@
 diff --git a/trainer/sim/zone.py b/trainer/sim/zone.py
-index 233fd15..e2c831a 100644
+index 233fd15..a9a0203 100644
 --- a/trainer/sim/zone.py
 +++ b/trainer/sim/zone.py
-@@ -1,20 +1,32 @@
+@@ -1,20 +1,23 @@
 -"""Зона высадки Столицы на заданном тике: перенос districtZone из clash-battle-engine
 -(tools/village-viewer/web/village-terrain.js).
 +"""Capital deployment flood fill. Jump opens transit only."""
@@ -18,7 +18,7 @@ index 233fd15..e2c831a 100644
      """Клетки (x, y), куда можно высаживаться. dead - номера разрушенных объектов board["items"]."""
      palette = catalogue["modes"]["capital"]
 -    blocked = set()
-+    blocked, bridges, water = set(), set(), set()
++    blocked, bridges = set(), set()
 +
 +    def covered(i, j):
 +        return any((512*i+256-x)**2 + (512*j+256-y)**2 < r*r for x,y,r in jumps)
@@ -30,22 +30,13 @@ index 233fd15..e2c831a 100644
 +            cells = {(obstacle["x"] + i, obstacle["y"] + j) for i in range(art["w"]) for j in range(art["h"])}
 +            blocked.update(cells)
 +            if jumps and art.get("jumpable"):
-+                (water if art.get("water") else bridges).update(cells)
-+    # Cross narrow channels only along an axis with two dry banks.
-+    crossings = {}
-+    for i,j in water:
-+        if covered(i,j):
-+            for dx,dy in ((1,0),(0,1)):
-+                a,b = (i-dx,j-dy),(i+dx,j+dy)
-+                if a not in blocked and b not in blocked:
-+                    crossings.setdefault(a, []).append(((i,j), b))
-+                    crossings.setdefault(b, []).append(((i,j), a))
++                bridges.update(cells)
 +    if jumps:
 +        blocked = blocked - {c for c in bridges if covered(*c)}
      closed, occupied = set(), set()
      margin = catalogue.get("deployMargin", 4)
      for index, item in enumerate(board["items"]):
-@@ -23,6 +35,9 @@ def reachable(catalogue, board, dead=frozenset()):
+@@ -23,6 +26,9 @@ def reachable(catalogue, board, dead=frozenset()):
              continue
          x, y, w, h = item["x"], item["y"], definition["w"], definition["h"]
          occupied |= {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
@@ -55,16 +46,7 @@ index 233fd15..e2c831a 100644
          pad = 0 if definition["group"] == "wall" else margin
          closed |= {(i, j) for i in range(x - pad, x + w + pad) for j in range(y - pad, y + h + pad)}
      x, y, w, h = catalogue["deployAreas"][board["id"]]
-@@ -31,10 +46,14 @@ def reachable(catalogue, board, dead=frozenset()):
-              if (i, j) not in blocked and (i, j) not in occupied]
-     seen = set(queue)
-     for i, j in queue:
-+        for mid, dest in crossings.get((i,j), ()):
-+            if mid not in closed and dest not in closed and dest not in seen and all(0 <= v < 50 for v in dest):
-+                seen.add(dest)
-+                queue.append(dest)
-         for cell in ((i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)):
-             if 0 <= cell[0] < 50 and 0 <= cell[1] < 50 and cell not in seen \
+@@ -36,5 +42,5 @@ def reachable(catalogue, board, dead=frozenset()):
                      and cell not in blocked and cell not in closed:
                  seen.add(cell)
                  queue.append(cell)
@@ -115,7 +97,7 @@ index 6608ec8..4d9ba7c 100644
          return result
  
 diff --git a/trainer/rl/train.py b/trainer/rl/train.py
-index 92c1540..a67d91b 100644
+index 92c1540..2a521c5 100644
 --- a/trainer/rl/train.py
 +++ b/trainer/rl/train.py
 @@ -561,11 +561,15 @@ def run(pipe=None):
@@ -142,7 +124,7 @@ index 92c1540..a67d91b 100644
                              stats['waitTicks']+=b.tick-tick
                              continue
                          y,u=divmod(pos,50)
-@@ -588,7 +593,9 @@ def run(pipe=None):
+@@ -588,9 +593,13 @@ def run(pipe=None):
                          v=b.try_drop(Drop(card,u+(dx-256)/512,y+(dy-256)/512))
                          if v is None:
                              rejected+=1
@@ -152,4 +134,8 @@ index 92c1540..a67d91b 100644
 +                                blocked_zone = zone_key
                              hidden=prior_hidden
                              stats['dropRefused']+=1
++                            if os.getenv('R23_TRACE') == '1' and streak in (0, 7, 31, 63):
++                                print('R23 refusal', detail, f'tick={now} card={card} cell={u},{y} offset={dx},{dy} streak={streak+1} jumps={len(zone_key[1])} live={len(zone_key[0])}', flush=True)
                              streak=raid22.reject_drop(rows,prior_len,streak,
+                                 f"{detail} tick={now} card={card} cell={u},{y} blocked={len(blocked)}")
+                             stats['maxDropStreak']=max(stats['maxDropStreak'],streak)
