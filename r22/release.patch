@@ -919,3 +919,21 @@
              if target=='dc_golem':cards.add(HASTE)
          for row in rows:
              mask=row[5] if len(row)>5 else row[2]
+--- a/trainer/tests/rl/test_r15.py
++++ b/trainer/tests/rl/test_r15.py
+@@ -81,7 +81,14 @@
+         batch=[(s,rows,0) for s in [(3,100,0),(3,100,50),(2,99,10),(1,40,0)]]
+         memory=deque()
+         learn(net,opt,batch,sp,memory)
+-        self.assertEqual(sorted(r for _,r,_ in memory),[0,0,0,0])
++        # PPO shuffles the archive. Two clears tie, 2 stars at 99% beat 1 at 40%.
++        from math import tanh
++        delta = ((.99 + .99**4) - (.40 + .40**4)) / 2
++        reward = .10 + .10 * tanh(delta / .20)
++        actual = sorted(r for _, r, _ in memory)
++        self.assertEqual(len(actual), 4)
++        for value, expected in zip(actual, [-reward, 0, 0, reward]):
++            self.assertAlmostEqual(value, expected, places=7)
+         buf=io.BytesIO()
+         torch.save(dict(model=net.state_dict(),opt=opt.state_dict()),buf)
+         buf.seek(0)
