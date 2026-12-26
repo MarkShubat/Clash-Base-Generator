@@ -4,6 +4,7 @@
 
 | Задача | Где смотреть |
 |---|---|
+| R21.3, перенос гарнизонов | [Инструкция](docs/architecture/R21_3.md), [сборка](r21/guards/build.py), [состояние](r21/guards/guards.py), [мост](r21/guards/guards.h), [тесты](r21/guards/guard_check.py), [ноутбук](notebooks/R21_3.ipynb) |
 | R21, обучение и запуск | [инструкция](docs/architecture/R21.md), [таблица](r21/config.py), [проверка настроек](r21/focus.py), [задания R21.2](r21/cliffs.py), [сборка](r21/build.py), [изменения к R20.2](r21/trainer.patch), [проверки](r21/test_clear.py), [транспорт](r21/test_runtime.py), [ноутбук](notebooks/R21.ipynb) |
 | R20, запуск и откат | [инструкция](docs/architecture/R20.md), [настройки](notebooks/R20.ipynb), [манифест](r20/release.json) |
 | R20, выпуск | [сборщик](r20/build.py), [загрузчик](r20/bootstrap.py), [хранилище](r20/runtime.py), [тесты](r20/test_runtime.py) |

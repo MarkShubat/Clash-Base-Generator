@@ -1,0 +1,184 @@
+--- a/runner.py
++++ b/runner.py
+@@ -313,7 +313,7 @@
+ 
+     def report(self, state, stage='', error=None):
+         self.guard()
+-        summary = dict(version=21,state=state,stage=stage,error=error,
++        summary = dict(version=21,guardSchema=1,state=state,stage=stage,error=error,
+                        source=self.source,recovered=self.recovered,episodes=self.episodes,
+                        saved_at=self.saved_at,updated_at=time.time(),
+                        remaining_seconds=max(0,int(self.minutes*60-time.time()+self.started)))
+@@ -460,6 +460,12 @@
+                 shutil.copyfile(cache/binary.name,binary)
+                 if digest(binary)!=manifest[binary.name]:raise ValueError('cache checksum')
+             r['cached']=True
++        # Compile the private binding in this session only. Never modify Drive's cache.
++        stage("R21.3 · сборка моста гарнизонов")
++        run("gcc","-D_GNU_SOURCE","-DCLASH_SIM_LIBRARY","-O2","-D__ANDROID__",
++            "-fPIC","-shared","-nostdlib","-Wl,-soname,libclash_sim.so",
++            "-o",bridge,tools/"standalone_replay.c")
++        r["guardSchema"]=1
+         worker.chmod(0o755)
+         if digest(game)!=original:raise ValueError('libg changed')
+         r['artifacts']={p.name:digest(p) for p in binaries}
+@@ -478,7 +484,9 @@
+             r['restore_seconds']=time.perf_counter()-start
+             r['cpu']=os.cpu_count()
+             env.update(PYTHONPATH=str(d/'project'),RL_INTERVAL='1',RL_DELTA='1')
+-            stage('R21 · обучение на двух атаках')
++            stage("R21.3 · проверка гарнизонов во всех районах")
++            run(sys.executable,"-B","-m","rl.guard_check",env=env,timeout=180)
++            stage("R21.3 · гарнизоны проверены · обучение")
+             env.update(DASHBOARD_MINUTES=str(DASHBOARD_MINUTES),EVOLVE_DEFENSE=str(int(EVOLVE_DEFENSE)),HASTE_BONUS=str(HASTE_BONUS),HASTE_EPISODES=str(HASTE_EPISODES),CHECK_INTERVAL=str(RANDOM_BASE_CHECK_INTERVAL))
+             env.update(R15_COMPARE='0',SPECIAL=json.dumps(SPECIAL),FINAL=str(int(FINAL)))
+             env.update(R15_FAST='1',R15_NEXT='0',R15_PROBE_BATCHES='0',R15_PPO_EPOCHS='2',R15_FIXED='32',
+--- a/trainer/rl/benchmark.py
++++ b/trainer/rl/benchmark.py
+@@ -155,7 +155,7 @@
+                 row["scores"].append([result["stars"], result["percent"]])
+                 if result["percent"] == 100:
+                     break
+-                state = dict(remaining=result["remaining"], carry=result["carry"])
++                state = result
+             row.update(seconds=clock() - start, state=state)
+             exp = expected[str(seed)]
+             check(row["scores"][0] == [exp["stars"], exp["percent"]]
+--- a/trainer/rl/cpu_profile.py
++++ b/trainer/rl/cpu_profile.py
+@@ -85,7 +85,7 @@
+             row["scores"].append([result["stars"], result["percent"]])
+             if result["percent"] == 100:
+                 break
+-            state = dict(remaining=result["remaining"], carry=result["carry"])
++            state = result
+         row['seconds'] = time.perf_counter()-start
+         exp = expected[str(seed)]
+         check(row['scores'][0] == [exp['stars'], exp['percent']] and row['scores'][-1] == [3,100],
+--- a/trainer/rl/engine/capital.py
++++ b/trainer/rl/engine/capital.py
+@@ -6,6 +6,7 @@
+ from math import isfinite
+ from pathlib import Path
+ import sys
++from .guards import Garrison, resume
+ 
+ 
+ @dataclass(frozen=True)
+@@ -71,7 +72,7 @@
+         commands = [position(c, d, margin, size) for c, d in zip(commands, coords, strict=True)]
+         doc = dict(level=level, defender={}, attacker=avatar, globals=native.globals_for(serve.TEMPLATE),
+                    calendar=dict(events=[]), timestamp=seed, end_tick=self.end, cmd=[])
+-        native.resume_district(doc, req, placed, self.cat)
++        resume(doc, req, state, native, placed, self.cat)
+         with self.pool.session(doc) as worker:
+             yield Battle(self, worker, req, placed, size, margin, commands, drops)
+ 
+@@ -88,6 +89,7 @@
+         self.templates = {d.card: c for c, d in zip(commands[n:], drops, strict=True)}
+         self.inventory = Counter(d.card for d in drops)
+         self.sent, self.spent = [], set()
++        self.garrison = Garrison(request)
+         self.failed = False
+         self._advance(0, [])
+ 
+@@ -99,6 +101,15 @@
+             return self._advance_raw(target, commands)
+ 
+     def _advance_raw(self, target, commands):
++        for boundary in self.garrison.boundaries:
++            if getattr(self, "tick", 0) < boundary < target:
++                self._sample(boundary, commands, True)
++                if self.done:
++                    return
++                commands = []
++        self._sample(target, commands, False)
++
++    def _sample(self, target, commands, internal):
+         self.failed = True  # a protocol error can leave the native clock advanced
+         # Batch capture_defenses samples every even native tick. A spent trap
+         # can disappear before the next requested observation.
+@@ -127,7 +138,8 @@
+         self.snapshot = v
+         self.hp = {self.placed[b["id"]][0]: b["hp"] for b in v["frame"]["buildings"]
+                    if b["id"] in self.placed and b["hp"]}
+-        if hasattr(self,"observer"):self.observer.sample(self)
++        self.garrison.capture(tick, v)
++        if not internal and hasattr(self,"observer"):self.observer.sample(self)
+         self.failed = False
+ 
+     def _record(self, v, commands, tick):
+@@ -213,5 +225,6 @@
+         orders = [dict(card=d.card, x=d.x, y=d.y, at=tick * 16 // 50) for tick, d in self.sent if tick < self.end]
+         carry = e.rules.carried_spells({"orders": orders}, e.cards, e.library)
+         return dict(stars=score[0], percent=score[1], remaining=remaining, carry=carry,
++                    guards=self.garrison.finish(v, self.tick, remaining),
+                     tick=self.tick, context_finished=v["contextFinished"],
+                     score_finalized=v["scoreFinalized"])
+--- a/trainer/rl/train.py
++++ b/trainer/rl/train.py
+@@ -350,6 +350,7 @@
+     step=ck['step']
+     r21_origin=ck.get('r21Origin',step*B)
+     origin=ck.get("r15Origin",step*B)
++    guard_origin=ck.get('guardOrigin',step*B)
+     states=ck['districts']
+     defenses=json.loads((root/'rl/defenses.json').read_text())
+     labels=MODES+('universal',)
+@@ -600,7 +601,7 @@
+                         sides={row[0]:row[1] for row in v['actorVisualFrame'][1]}
+                         hp=sum(row[4] for row in v['actorFrame'][1] if len(row)>4 and sides.get(row[0])==0 and row[4]>0)
+                     if result['percent']==100:break
+-                    state=dict(remaining=result['remaining'],carry=result['carry'])
++                    state=result
+                     hist[:2]=0
+                     preview=image(b,hist)
+                     preview[12:26]=0
+@@ -651,15 +652,15 @@
+                 write(district+'/pairs.json',st.get('pairs',[]))
+                 st['diversity']=dict(niches=len(st.get('niches',{})),depths={k:v['depth'] for k,v in st.get('branches',{}).items()},families={k:len(v) for k,v in st['elites'].items()})
+             tmp=path/'latest.part'
+-            torch.save(dict(schema='R15-trapd-1',demoRecent=list(memory.recent),r21Origin=r21_origin,objective=OBJECTIVE,cards=names,model=net.state_dict(),opt=opt.state_dict(),step=step,r15Origin=origin,districts=states),tmp)
++            torch.save(dict(schema='R15-trapd-1',demoRecent=list(memory.recent),r21Origin=r21_origin,guardSchema=1,guardOrigin=guard_origin,objective=OBJECTIVE,cards=names,model=net.state_dict(),opt=opt.state_dict(),step=step,r15Origin=origin,districts=states),tmp)
+             tmp.replace(cp)
+-            write('metrics.json',dict(version=21,trackedCards=tracked,r21Origin=r21_origin,objective=OBJECTIVE,r15Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=cliffs.current(step*B-r21_origin,os.getenv('FOCUS_PATH')),workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
++            write('metrics.json',dict(version=21,trackedCards=tracked,r21Origin=r21_origin,guardSchema=1,guardOrigin=guard_origin,objective=OBJECTIVE,r15Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=cliffs.current(step*B-r21_origin,os.getenv('FOCUS_PATH')),workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
+                 active=active,results={s:{k:v for k,v in d.items() if k not in ('pop','past','origin','donors','elites','history','branches','niches','pairs','clearWindow')} for s,d in states.items()}))
+             if os.environ.get('R9_MODE')=='train':
+                 try:
+                     from rl.dashboard import snapshot,generate
+                     live=snapshot(states,active,step*B,origin,EVOLVE,BONUS,DURATION)
+-                    live.update(r21Origin=r21_origin,r21Episodes=step*B-r21_origin)
++                    live.update(r21Origin=r21_origin,guardSchema=1,guardOrigin=guard_origin,r21Episodes=step*B-r21_origin)
+                     write('live.json',live)
+                     if dashboard_interval>0 and time.monotonic()>=next_dashboard:
+                         generate([path],path/'dashboard.html')
+@@ -678,8 +679,8 @@
+                         if b.tick!=tick or b.done or b.try_drop(Drop(card,x,y)) is None:return False
+                     if not b.done:b.step(b.end,borrow=True)
+                     actual=b.result()
+-                    if any(actual[k]!=wave['result'][k] for k in ('stars','percent','remaining','carry')):return False
+-                    state=dict(remaining=actual['remaining'],carry=actual['carry'])
++                    if any(actual[k]!=wave['result'][k] for k in ('stars','percent','remaining','carry','guards')):return False
++                    state=actual
+             return True
+         def assess(*args,**kwargs):
+             profile.local.prefix='control_'
+--- a/trainer/tools/clash-replay/standalone_replay.c
++++ b/trainer/tools/clash-replay/standalone_replay.c
+@@ -542,6 +542,7 @@
+     return REPLAY_DOCUMENT_OK;
+ }
+ 
++#include "guards.h"
+ static int advance_session(ClashSession *session, int32_t tick, int32_t target_tick, int stop_at_finish,
+                            ClashProjectileCapture *projectiles, ClashSpent *spent) {
+     GameTime begin = {0}, end = {0};
+@@ -562,6 +563,7 @@
+         }
+ #endif
+         int32_t next = read_integer(context->world, 0x60);
++        if (!restore_guards(session,next)) return REPLAY_DOCUMENT_STEP_FAILED;
+         if (next <= tick) {
+             if (stop_at_finish && context_finished(context)) {
+                 break;
