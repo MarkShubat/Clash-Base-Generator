@@ -4,6 +4,7 @@
 
 | Задача | Где смотреть |
 |---|---|
+| R21.4, гоблиномёты и позиции | [Запуск](docs/architecture/R21_4.md), [сборка](r21/guards214/build.py), [адаптер](r21/guards214/guards.py), [локальная таблица](r21/guards214/raid_assets.py), [мост](r21/guards214/guards.h), [проверки](r21/guards214/guard_check.py), [книга](notebooks/R21_4.ipynb) |
 | R21.3, перенос гарнизонов | [Инструкция](docs/architecture/R21_3.md), [сборка](r21/guards/build.py), [состояние](r21/guards/guards.py), [мост](r21/guards/guards.h), [тесты](r21/guards/guard_check.py), [ноутбук](notebooks/R21_3.ipynb) |
 | R21, обучение и запуск | [инструкция](docs/architecture/R21.md), [таблица](r21/config.py), [проверка настроек](r21/focus.py), [задания R21.2](r21/cliffs.py), [сборка](r21/build.py), [изменения к R20.2](r21/trainer.patch), [проверки](r21/test_clear.py), [транспорт](r21/test_runtime.py), [ноутбук](notebooks/R21.ipynb) |
 | R20, запуск и откат | [инструкция](docs/architecture/R20.md), [настройки](notebooks/R20.ipynb), [манифест](r20/release.json) |
