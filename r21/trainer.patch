@@ -1,0 +1,891 @@
+diff --git a/runner.py b/runner.py
+index 2064a6e..345affe 100644
+--- a/runner.py
++++ b/runner.py
+@@ -8,7 +8,7 @@ EVOLVE_DEFENSE=False
+ HASTE_BONUS=0.0
+ HASTE_EPISODES=0
+ RANDOM_BASE_CHECK_INTERVAL=4096
+-SPECIAL={'*':dict(sparky=6,golem=5,air=5,freeze=4,haste=4,carts=3,nopekka=3)}  # % пар, остальные свободные
++SPECIAL={'*':dict(sparky=4,air=5,freeze=4,haste=1,sparky_haste=3,golem_haste=5,balloons_haste=2,carts=3,nopekka=3)}  # % пар, остальные свободные
+ ALL_DISTRICTS = ['golem_quarry','barbarian_camp','wizard_valley','balloon_lagoon','builders_workshop','dragon_cliffs','skeleton_park','goblin_mines']
+ DISTRICTS=ALL_DISTRICTS
+ import os, sys, pathlib, subprocess, hashlib, shutil, json, time, tarfile, tempfile, traceback
+@@ -90,7 +90,7 @@ class DriveStore:
+     def guard(self):
+         f = self.listing(self.target).get('latest.pt', {})
+         if f.get('version') != self.version or (self.version and f['id'] != self.cp_id):
+-            raise RuntimeError('Другой запуск изменил R19, запись отменена')
++            raise RuntimeError('Другой запуск изменил R21, запись отменена')
+ 
+     def put(self, rel, path):
+         from googleapiclient.http import MediaFileUpload
+@@ -102,7 +102,7 @@ class DriveStore:
+             parent = self.dirs[slug]
+         old = self.listing(parent).get(rel.name)
+         if rel.name == 'latest.pt' and (old or {}).get('version') != self.version:
+-            raise RuntimeError('Конфликт версий R19')
++            raise RuntimeError('Конфликт версий R21')
+         digest = checksum(path)
+         media = MediaFileUpload(str(path), resumable=True, chunksize=8*1024**2)
+         if old:
+@@ -147,12 +147,12 @@ class DriveStore:
+             self.sent.update(pending)
+             self.last_sync = time.monotonic()
+ 
+-"""R20 transport. DriveStore and Path come from the frozen R19 module."""
++"""R21 transport. DriveStore and Path come from the frozen R19 module."""
+ import shutil
+ import uuid
+ from contextlib import contextmanager
+ 
+-TARGET20 = 'R20_multi_v1'
++TARGET20 = 'R21_multi_v1'
+ TTL = 1800
+ 
+ 
+@@ -175,14 +175,14 @@ class Lease:
+         busy = int(props.get('expires', 0)) > now
+         if meta['labels']['trashed'] or (busy if action == 'take' else
+                                   not busy or props.get('owner') != self.owner):
+-            raise RuntimeError('R20 занят или блокировка потеряна')
++            raise RuntimeError('R21 занят или блокировка потеряна')
+         props.update(owner=self.owner, expires=str(0 if action == 'free' else now+TTL))
+         result = self.http.patch(self.url, headers={'If-Match': tag},
+                                  json={'properties': [
+                                      dict(key=k,value=props[k],visibility='PUBLIC')
+                                      for k in ('owner','expires')]}, timeout=30)
+         if result.status_code == 412:
+-            raise RuntimeError('Другой процесс изменил блокировку R20')
++            raise RuntimeError('Другой процесс изменил блокировку R21')
+         result.raise_for_status()
+ 
+     @contextmanager
+@@ -198,7 +198,7 @@ def validate(path, districts):
+     import torch
+     ck = torch.load(path, map_location='cpu', weights_only=True)
+     if (ck['schema'] != 'R15-trapd-1' or not ck['model'] or not ck['opt']['state']
+-            or not ck['opt']['param_groups'] or not ck['cards'] or not ck['objective']
++            or not ck['opt']['param_groups'] or not ck['cards'] or ck['objective'] not in ('paired_recent200_v1','clear21')
+             or not set(districts) <= ck['districts'].keys() or ck['step']*16 < 72032):
+         raise ValueError('Неполное состояние тренера')
+     return ck['step']*16
+@@ -215,9 +215,9 @@ class SafeStore(DriveStore):
+         if (cp['id'] != self.cp_id or cp['name'] != 'latest.pt' or cp['trashed']
+                 or parent not in cp['parents']
+                 or items.get('latest.pt',cp)['id'] != self.cp_id):
+-            raise RuntimeError('R20 latest.pt заменён или перемещён')
++            raise RuntimeError('R21 latest.pt заменён или перемещён')
+         if cp['md5Checksum'] != self.expected_md5:
+-            raise RuntimeError('R20 latest.pt изменён, запись отменена')
++            raise RuntimeError('R21 latest.pt изменён, запись отменена')
+         self.version = cp['version']
+         items['latest.pt'] = cp
+         return items
+@@ -258,9 +258,9 @@ class SafeStore(DriveStore):
+         if 'latest.pt' in own or 'previous.pt' in own:
+             sources = [(TARGET20,self.target,own)]
+         elif 'perf.json' in own:
+-            raise RuntimeError('В R20 отсутствуют оба сохранения')
++            raise RuntimeError('В R21 отсутствуют оба сохранения')
+         else:
+-            for name in ('R19_multi_v1','R18_multi_v1'):
++            for name in ('R20_multi_v1',):
+                 if name in self.listing(training):
+                     folder = self.folder(training,name)
+                     files = self.listing(folder)
+@@ -268,7 +268,7 @@ class SafeStore(DriveStore):
+                         sources.append((name,folder,files))
+         watched = []
+         for name,folder,files in sources:
+-            floor = 72032
++            floor = 74784
+             if 'perf.json' in files and name != TARGET20:
+                 self.download(files['perf.json'], self.base/'perf.json')
+                 floor = max(floor,json.loads((self.base/'perf.json').read_text())['end'])
+@@ -309,11 +309,11 @@ class SafeStore(DriveStore):
+         if 'previous.pt' not in own:
+             super().put(Path('previous.pt'),self.good)
+         self.episodes = self.start
+-        print('R20 ·',self.source,'→',self.start,'эпизодов · резерв',self.recovered)
++        print('R21 ·',self.source,'→',self.start,'эпизодов · резерв',self.recovered)
+ 
+     def report(self, state, stage='', error=None):
+         self.guard()
+-        summary = dict(version=20,state=state,stage=stage,error=error,
++        summary = dict(version=21,state=state,stage=stage,error=error,
+                        source=self.source,recovered=self.recovered,episodes=self.episodes,
+                        saved_at=self.saved_at,updated_at=time.time(),
+                        remaining_seconds=max(0,int(self.minutes*60-time.time()+self.started)))
+@@ -379,7 +379,7 @@ with store.lease.held():
+     store.restore()
+     src=base
+     SPECIAL=json.loads(os.getenv('R15_SPECIAL',json.dumps(SPECIAL)))
+-    assert all(k in ALL_DISTRICTS+['*'] and isinstance(a,dict) and set(a)<=set(['haste','freeze','sparky','carts','golem','air','nopekka','inferno']) and all(type(v)==int and v>=0 for v in a.values()) and sum(a.values())<=100 for k,a in SPECIAL.items())
++    assert all(k in ALL_DISTRICTS+['*'] and isinstance(a,dict) and set(a)<=set(['haste','freeze','sparky','carts','golem','air','nopekka','inferno','sparky_haste','golem_haste','balloons_haste']) and all(type(v)==int and v>=0 for v in a.values()) and sum(a.values())<=100 for k,a in SPECIAL.items())
+     print('CPU',cap,'workers',workers,'mode',MODE)
+     assert MODE=='train' and not FINAL and not EVOLVE_DEFENSE
+     out=base/'training'/'R18_multi_v1'/'status.json'
+@@ -444,7 +444,7 @@ with store.lease.held():
+             dest=(repo if path.startswith('tools/clash-replay/') else d/'project')/path
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             dest.write_text(body)
+-        stage('R18 · проверка кэша моста и тесты адаптера')
++        stage('R21 · проверка кэша моста и тесты адаптера')
+         game=bundle/'lib/libg.so'
+         original=digest(game)
+         bridge=bundle/'lib/libclash_sim.so'
+@@ -478,7 +478,7 @@ with store.lease.held():
+             r['restore_seconds']=time.perf_counter()-start
+             r['cpu']=os.cpu_count()
+             env.update(PYTHONPATH=str(d/'project'),RL_INTERVAL='1',RL_DELTA='1')
+-            stage('R18 · обучение на двух атаках')
++            stage('R21 · обучение на двух атаках')
+             env.update(DASHBOARD_MINUTES=str(DASHBOARD_MINUTES),EVOLVE_DEFENSE=str(int(EVOLVE_DEFENSE)),HASTE_BONUS=str(HASTE_BONUS),HASTE_EPISODES=str(HASTE_EPISODES),CHECK_INTERVAL=str(RANDOM_BASE_CHECK_INTERVAL))
+             env.update(R15_COMPARE='0',SPECIAL=json.dumps(SPECIAL),FINAL=str(int(FINAL)))
+             env.update(R15_FAST='1',R15_NEXT='0',R15_PROBE_BATCHES='0',R15_PPO_EPOCHS='2',R15_FIXED='32',
+@@ -494,7 +494,7 @@ with store.lease.held():
+                         if line.startswith('R18 perf '):
+                             store.sync()
+                         log=(log+[line])[-14:]
+-                        if line.startswith(('R18 ·','До обучения','Итог')) or line[:1].isdigit():
++                        if line.startswith(('R21 ·','До обучения','Итог')) or line[:1].isdigit():
+                             print(line.strip()[:200],flush=True)
+                     if proc.wait():raise RuntimeError(''.join(log)[-1600:])
+                 except BaseException:
+@@ -514,7 +514,7 @@ with store.lease.held():
+ 
+ 
+ 
+-    print('R18 ·',MINUTES,'минут',out.parent,flush=True)
++    print('R21 ·',MINUTES,'минут',out.parent,flush=True)
+     try:
+         with tempfile.TemporaryDirectory(dir='/content') as temp:main(P(temp))
+     except Exception:
+@@ -522,5 +522,5 @@ with store.lease.held():
+         store.report('failed',r.get('stage','start'),sys.exc_info()[0].__name__)
+         raise
+     info=json.loads((out.parent/'perf.json').read_text())
+-    print('R19 · эпизоды',info['start'],'→',info['end'],'· повторов специализаций',info['specialReplays'])
++    print('R21 · эпизоды',info['start'],'→',info['end'],'· повторов специализаций',info['specialReplays'])
+ 
+diff --git a/trainer/rl/dashboard.py b/trainer/rl/dashboard.py
+index 3acd216..5bb2c76 100644
+--- a/trainer/rl/dashboard.py
++++ b/trainer/rl/dashboard.py
+@@ -38,10 +38,11 @@ def generate(paths,destination):
+     from rl.objective import health
+     db['health']=health(m['results'],m['active'])
+     db['matched']=comparison(m['results'],m['active'],m['r15Origin'])
++    db['r21Origin']=m.get('r21Origin',m['episodes'])
+     db['data']={}
+     for district in m['active']:
+         state=m['results'][district]
+-        db['data'][district]={k:state.get(k) for k in ['catalog','validation','panel','checks','lifetime','replays','diagnostics']}
++        db['data'][district]={k:state.get(k) for k in ['catalog','validation','panel','panel21','checks','lifetime','replays','diagnostics']}
+         db['data'][district]['rows']=read(path/district/'pairs.json')
+     dest=Path(destination)
+     tmp=dest.with_suffix('.html.part')
+diff --git a/trainer/rl/dashboard15.html b/trainer/rl/dashboard15.html
+index 2b311dd..e7befa0 100644
+--- a/trainer/rl/dashboard15.html
++++ b/trainer/rl/dashboard15.html
+@@ -1,9 +1,9 @@
+ <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>R15 · Рейды</title>
++<title>R21 · Рейды</title>
+ <style>
+ *{box-sizing:border-box}body{font:15px/1.45 system-ui;color:#e4eefa;background:#0e1623;max-width:1280px;margin:auto;padding:16px}h1{font-size:28px;margin:4px 0}h2{font-size:18px;margin:0 0 10px}strong,b{color:#70e1c1}strong{font-size:26px;display:block}p,label,summary{color:#b0c4d9}section,details,.metric,select{background:#182537;border:1px solid #30445c;padding:14px;border-radius:12px;margin:10px 0;overflow:auto}select{display:block;width:100%;color:white;font-size:16px;margin:3px 0;padding:10px}.grid{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}table{width:100%;white-space:nowrap;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:7px;border-bottom:1px solid #314257}th{color:#b0c4d9;font-size:13px}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#182537;max-width:52vw;white-space:normal;overflow-wrap:anywhere}button{background:none;color:#74d8ff;border:0;text-align:left;cursor:pointer;font:inherit}summary{cursor:pointer}small{color:#a4bad1}.metric{margin:2px 0}progress{accent-color:#71ddbd;width:74px}
+ </style>
+-<b>СТОЛИЦА / R15</b><h1>Две атаки на район</h1><p id="status"></p>
++<b>СТОЛИЦА / R21</b><h1>Две атаки на район</h1><p id="status"></p>
+ <div id="filters" class="grid"></div><main id="out"></main>
+ <script>
+ const db=__DATA__;
+@@ -20,8 +20,8 @@ menu('d','Район',{'':'Все районы',...Object.fromEntries(ds.map(d=>
+ menu('src','Источник',{custom:'Без дефолтов',human:'Все из коллекции',default:'Дефолты',champion:'Чемпионы',mutation:'Мутации',all:'Все источники'})
+ menu('bid','Планировка',{'':'Все базы'})
+ menu('mode','Шахтёры',{'':'Все режимы',cap5:'До 5',cap3:'До 3',cap0:'Без шахтёров',open:'Без лимита'})
+-menu('style','Выбор армии',{policy:'Свободный',special:'Специализации','all':'Все стили',sparky:'Спарки',golem:'Голем',inferno:'Пламенный дракон',air:'Воздух',freeze:'Заморозка',haste:'Спешка',nopekka:'Без ПЕККИ',carts:'Повозки'})
+-menu('period','Период',{window:'Всё окно',last:'Текущий запуск',late:'Вторая половина',early:'Первая половина'})
++menu('style','Выбор армии',{policy:'Свободный',special:'Специализации','all':'Все стили',balloons_haste:'Шары + Спешка',sparky_haste:'Спарки + Спешка',golem_haste:'Голем + Спешка',sparky:'Спарки',golem:'Голем',inferno:'Пламенный дракон',air:'Воздух',freeze:'Заморозка',haste:'Спешка',nopekka:'Без ПЕККИ',carts:'Повозки'})
++menu('period','Период',{current:'Только R21',window:'Всё окно',last:'Текущий запуск',late:'Вторая половина',early:'Первая половина'})
+ const val=k=>el(k).value, districts=()=>ds.filter(d=>!val('d')||d==val('d'))
+ function source(r){let s=val('src');return s=='all'||s==r.source||r.source=='human'&&(s=='default'&&r.default||s=='custom'&&!r.default)}
+ function boards(){
+@@ -40,15 +40,22 @@ const headers=['N','Сред. %','Макс. %','2★+','3★','Доля 3★'],m
+ const board=b=>!val('bid')||b==val('bid'),cnt=(w,c)=>w.filter(x=>x==c).length,army=w=>group(w,x=>x).map(([k,v])=>v.length+'× '+esc(k)).join(', ')
+ function draw(){
+  let D=districts(),mid=all.length?(all[0].step+all.at(-1).step)/2:0
+- let z=all.filter(r=>D.includes(r.d)&&source(r)&&mode(r.mode)&&style(r.style)&&board(r.board)&&({window:true,last:r.step*16>db.start,late:r.step>mid,early:r.step<=mid})[val('period')])
++ let z=all.filter(r=>D.includes(r.d)&&source(r)&&mode(r.mode)&&style(r.style)&&board(r.board)&&({current:r.version===21,window:true,last:r.step*16>=db.start,late:r.step>mid,early:r.step<=mid})[val('period')])
+  let out='<div class="grid">'+['Пар атак','Разрушение, %','Рекорд, %','2★ и выше','Трёшки','Доля трёшек'].map((k,i)=>'<div class="metric">'+k+'<strong>'+stats(z)[i]+'</strong></div>').join('')+'</div>'
+- out+=section('Цель R15 · окно 200 · 3★ за две атаки',table(['Срез','3★ движка / N','Доля','★ при неудаче','Сред. %','HP 2-й армии'],[z,z.filter(r=>r.mode=='cap5')].map((a,i)=>[i?'Только cap5':'Выборка',sum(a,r=>r.reward)+' / '+a.length,pct(a,r=>r.reward),avg(a.filter(r=>!r.reward),r=>r.score[0]),avg(a,damage),avg(a,r=>r.score[2])]))+'<small>Исход по движку. В счётчике трёшек выше исключены несовпадения реплея. Доля в обучающей выборке не заменяет независимый контроль.</small>')
++ out+=section('Цель R21 · 3★ за две атаки',table(['Срез','3★ движка / N','Доля','★ при неудаче','Сред. %','HP 2-й армии'],[z,z.filter(r=>r.mode=='cap5')].map((a,i)=>[i?'Только cap5':'Выборка',sum(a,r=>r.reward)+' / '+a.length,pct(a,r=>r.reward),avg(a.filter(r=>!r.reward),r=>r.score[0]),avg(a,damage),avg(a,r=>r.score[2])]))+'<small>Исход по движку. В счётчике трёшек выше исключены несовпадения реплея. Доля в обучающей выборке не заменяет независимый контроль.</small>')
+  out+=section('Сигнал обучения · выбранный срез',table(['Решила 3★','Прогресс без 3★','Нулевая цель'],[[sum(z,r=>Math.abs(r.ppoTarget)==.5),sum(z,r=>Math.abs(r.ppoTarget)>0&&Math.abs(r.ppoTarget)<.5),sum(z,r=>r.ppoTarget===0)]])+'<small>Эпизоды, включая обе стороны сравнения. Все районы за последние '+db.health.n+' эпизодов · 3★ '+db.health.clears+' · энтропия войск '+(db.health.unitH?.toFixed(2)??'—')+'</small>'+(db.health.alert?'<p style="color:#ffbd78">Внимание · 256 эпизодов без трёшки. Проверьте контроль.</p>':''))
+  const recent=group(z.filter(r=>r.source=='human'&&r.windowN!=null),r=>[r.d,r.board,r.mode,r.style].join('/'))
+- out+='<details><summary>Вес неудач · последние 200 попыток</summary>'+table(['База','Лимит','Стиль','3★ / N','Вес'],recent.map(([k,a])=>{const r=a.at(-1);return [esc(r.name),esc(r.mode),esc(r.style),r.windowWins+' / '+r.windowN,r.failureWeight.toFixed(6)]}))+'<small>История до последнего выбранного сравнения. Минимальный знаменатель 32. При 30% вес равен нулю.</small></details>'
++ out+='<details><summary>Вес неудач · последние 200 попыток</summary>'+table(['База','Лимит','Стиль','3★ / N','Вес'],recent.map(([k,a])=>{const r=a.at(-1);return [esc(r.name),esc(r.mode),esc(r.style),r.windowWins+' / '+r.windowN,r.failureWeight.toFixed(6)]}))+'<small>История до последнего выбранного сравнения. Для R21 две неудачи дают нулевую сравнительную цель.</small></details>'
+  const panel=db.matched.filter(r=>mode(r.mode))
+  out+=section('Контроль от старта · все районы',panel.length?table(['Группа','Режим','Эпизод','N','3★ старт','3★ сейчас','Получено','Потеряно'],panel.map(r=>[esc(r.kind),r.mode,r.at,r.n,r.before,r.after,r.gained,r.lost]))+'<small>Совпадают район, база, режим и сид. Из фильтров применяется только лимит шахтёров.</small>':'Ожидается повтор на тех же базах и сидах.')
+  if(!z.length)out+='<p>В выбранном срезе пока нет боёв. Проверьте фильтры и охват коллекции.</p>'
++ const added=D.flatMap(d=>(db.data[d].panel21||[]).filter(r=>board(r.board)))
++ const latest21=Math.max(...added.map(r=>r.at))
++ const checks21=added.filter(r=>r.at===latest21).flatMap(r=>Object.entries(r.results).filter(([m])=>mode(m)).map(([m,v])=>{
++   const base=added.find(b=>b.board===r.board&&b.seeds[m]===r.seeds[m])
++   return [esc(r.name),esc(m),r.seeds[m],base.results[m].pct,v.pct,v.clears]
++ }))
++ if(checks21.length)out+=section('Новые базы · эпизод '+latest21+' · фильтры района, базы и режима',table(['База','Режим','Seed','Первый %','Сейчас %','3★'],checks21))
+  let list=group(z,r=>r.board).sort((a,b)=>sum(b[1],win)-sum(a[1],win))
+  out+=section('Планировки · нажмите на название',table(['База',...headers,'1-я, %','Ратуша 1','Ратуша 2¹','После рекорда'],list.map(([id,a])=>{
+  let peak=Math.max(...a.map(damage));return ['<button data-board="'+esc(id)+'">'+esc(a.at(-1).name)+'</button><br><small>'+id.slice(0,10)+'</small>',...stats(a),avg(a,r=>r.waves[0].pct),pct(a,r=>r.waves[0].hall),pct(a,r=>r.waves.at(-1).hall&&!r.waves[0].hall),a.length-1-a.findIndex(r=>damage(r)==peak)]}))+'<small>¹ Ратуша впервые уничтожена второй атакой. После рекорда считаются попытки в окне.</small>')
+@@ -89,7 +96,7 @@ function draw(){
+  out+='<details><summary>Оптимизация · все пакеты выбранного района</summary>'+table(['Район','Эпизод','3★ / N','Loss','Градиент','MSE','H войск','H чар','H клетки','H задержки','H паузы','P действия'],diags.sort((a,b)=>b[1]-a[1]))+'</details>'
+  el('out').innerHTML=out
+ }
+-el('status').textContent='Эпизод '+db.episodes+' · с начала R15 +'+(db.episodes-db.r15Origin)+' · запуск с '+db.start+' · до 1 024 пар на район · защита '+(db.evolve?'активна':'заморожена')
++el('status').textContent='Эпизод '+db.episodes+' · с начала R21 +'+(db.episodes-db.r21Origin)+' · запуск с '+db.start+' · до 1 024 пар на район · защита '+(db.evolve?'активна':'заморожена')
+ el('out').onclick=e=>{if(e.target.dataset.board){el('bid').value=e.target.dataset.board;draw()}}
+ boards();draw()
+ </script></html>
+diff --git a/trainer/rl/objective.py b/trainer/rl/objective.py
+index 24000da..58a1f03 100644
+--- a/trainer/rl/objective.py
++++ b/trainer/rl/objective.py
+@@ -1,7 +1,7 @@
+ """Terminal objective for a whole raid. No dependency on engine or Torch."""
+ from fractions import Fraction
+ 
+-OBJECTIVE = 'paired_recent200_v1'
++OBJECTIVE = 'clear21'
+ WINDOW = 200
+ MIN_SAMPLES = 32
+ CLEAR_THRESHOLD = .30
+@@ -129,6 +129,12 @@ def paired(scores, weights):
+     return out
+ 
+ 
++def clear_targets(scores):
++    # Conditional expected difference is 0.5 * (pA - pB).
++    if len(scores)%2:raise ValueError("unpaired rollout")
++    return paired(scores,[0.]*(len(scores)//2))
++
++
+ def health(states,active):
+     ds=sorted((x for d in active for x in states[d].get('diagnostics',[])),
+               key=lambda x:x['at'])[-16:]
+diff --git a/trainer/rl/perf.py b/trainer/rl/perf.py
+index 2e58ac6..a465af3 100644
+--- a/trainer/rl/perf.py
++++ b/trainer/rl/perf.py
+@@ -102,11 +102,12 @@ def compact(net,x,f,legal,spell,a,lengths,inverse,aux):
+ 
+ 
+ @torch.no_grad()
+-def recruit(net,z,f,legal,h):
++def recruit(net,z,f,legal,h,observe=None):
+     z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
+     y,h = net.mem(z[:,None],h)
+     logits = torch.nn.functional.linear(y[:,0],net.head.weight[:net.n],net.head.bias[:net.n])
+     cp = Categorical(logits=logits.masked_fill(~legal[:,:net.n],-1e8),validate_args=False)
++    if observe is not None:observe(cp.probs[0])
+     c = cp.sample()
+     a = torch.zeros((len(c),6),device=c.device,dtype=torch.long)
+     a[:,0] = c
+diff --git a/trainer/rl/train.py b/trainer/rl/train.py
+index 5bad16f..b2bb9ac 100644
+--- a/trainer/rl/train.py
++++ b/trainer/rl/train.py
+@@ -10,7 +10,7 @@ from collections import deque,Counter
+ import random
+ from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
+ from rl import raid15 as raid
+-from rl.objective import paired,prior_window,record_result,MAX_FAILURE_WEIGHT,health,OBJECTIVE, reward, quality, panel_rank, prepare_district
++from rl.objective import clear_targets,paired,prior_window,record_result,MAX_FAILURE_WEIGHT,health,OBJECTIVE, reward, quality, panel_rank, prepare_district
+ from rl import perf, lab
+ from rl.transfer import Transfer
+ from rl import waves as w18
+@@ -151,10 +151,11 @@ def image(b,hist):
+     x[9]=x[8].T
+     return x
+ 
+-def learn(net,opt,data,sp,archive,targets15=None,rehearse=None):
++def learn(net,opt,data,sp,archive,targets15=None,rehearse=None,records=None):
++    by_rows={} if records is None else {id(x[1]):r for x,r in zip(data,records,strict=True)}
+     diagnostics=[]
+     drift=[]
+-    returns=targets15 if targets15 is not None else paired([x[0] for x in data],[MAX_FAILURE_WEIGHT]*(len(data)//2))
++    returns=targets15 if targets15 is not None else clear_targets([x[0] for x in data])
+     means={}
+     def batch(group,aux=False,imitate=False):
+         size=max(len(rows) for rows,_,_ in group)
+@@ -203,9 +204,23 @@ def learn(net,opt,data,sp,archive,targets15=None,rehearse=None):
+                     focus=torch.as_tensor(getattr(rehearse,'focus',[]),device=sp.device)
+                     if focus.numel() and focus.any():
+                         loss=loss-.01*lp[good][army_choices].mean()-.03*lp[good][focus.bool()].mean()
++                        # Teach the actual core choices under the unrestricted mask.
++                        core=torch.as_tensor(getattr(rehearse,'core',[]),device=sp.device)
++                        if core.numel() and core.any():
++                            loss=loss-.02*lp[good][core.bool()].mean()
+                     else:loss=loss-.04*lp[good][army_choices].mean()
+         elif not aux:
+             adv=tensor(advantages).float() if advantages else target[:,0]-v[:,0].detach()
++            if by_rows and epoch==0:
++                # Capture actual first-pass PPO values, with the same ordering as compact().
++                values=torch.stack((f[good,-5],f[good,-1],v[:,0].detach(),adv.detach()),1)
++                for (rows,_,_),block in zip(group,values.split(lengths),strict=True):
++                    stats=[]
++                    for phase in (0,1):
++                        for build21 in (1,0):
++                            part=block[(block[:,0]==phase)&(block[:,1]==build21),2:]
++                            stats.append([len(part),*part.mean(0).tolist()] if len(part) else [0,None,None])
++                    by_rows[id(rows)]['ppo21']=stats
+             log_ratio=lp[good]-old.float()[good]
+             ratio=log_ratio.exp()
+             loss=loss-.001*ent[good].mean()+.4*(v[:,0]-target[:,0]).square().mean()
+@@ -295,6 +310,9 @@ def run(pipe=None):
+     cfg=army.load()
+     costs={k:v['spaces'] for k,v in cfg['units'].items()}|cfg['spells']
+     names=sorted(costs)
++    tracked=['Mega Sparky','Mountain Golem','Endless Haste','Frost','Siege Cart Squad',
++             'InfernoDragon','Graveyard','Super Miner','Super PEKKA','Rocket Balloon Squad']
++    tracked_ids=[names.index(k) for k in tracked]
+     n=len(names)
+     profile=perf.Profile()
+     device='cuda' if torch.cuda.is_available() else 'cpu'
+@@ -319,16 +337,18 @@ def run(pipe=None):
+         ck=torch.load(source,map_location='cpu',weights_only=True)
+         if ck.get('schema')!=('R15-trapd-1' if source==cp else 'R13-trapd-1') or ck['cards']!=names:
+             raise ValueError('Incompatible R15 checkpoint')
+-        if source==cp and ck.get('objective')!=OBJECTIVE:
++        if source==cp and ck.get('objective') not in ('paired_recent200_v1',OBJECTIVE):
+             raise ValueError('R15 objective mismatch')
+         opt=restore(net,ck)
+         for group in opt.param_groups:group["lr"]=.00015
+-        if source!=cp:
++        if ck.get('objective')!=OBJECTIVE:
+             reset_return_head(net,opt)
+-            print('R18 · импорт R13',ck['step']*B,'· цель 3★ · окно 200',flush=True)
++        if source!=cp:
++            print('R21 · импорт R13',ck['step']*B,'· цель 3★ · окно 200',flush=True)
+     else:
+         raise FileNotFoundError(source)
+     step=ck['step']
++    r21_origin=ck.get('r21Origin',step*B)
+     origin=ck.get("r15Origin",step*B)
+     states=ck['districts']
+     defenses=json.loads((root/'rl/defenses.json').read_text())
+@@ -364,10 +384,10 @@ def run(pipe=None):
+                 return (sum(v[1] for v in stats)/count,sum(v[2] for v in stats)/count,bid) if count else (4,101,bid)
+             st['r15Human']=min(train,key=difficulty)
+         boards[slug]=(base,train,hold)
+-        print('R18 ·',slug,'· обучение',len(train),'· отложено',len(hold),'· замен',st['wins'],flush=True)
++        print('R21 ·',slug,'· обучение',len(train),'· отложено',len(hold),'· замен',st['wins'],flush=True)
+     for slug in active:prepare(slug)
+     first_template=first
+-    print('R18 ·',device,'· старт',step*B,flush=True)
++    print('R21 ·',device,'· старт',step*B,flush=True)
+     workers=int(os.environ['R9_WORKERS'])
+     if pipe is not None:workers=1
+     with lab.processes() as group, serve.ReplayPool(workers,worker_command=local_worker_command()) as pool, ThreadPoolExecutor(workers) as threads:
+@@ -410,7 +430,7 @@ def run(pipe=None):
+                 ft=torch.as_tensor(f[None],device=device)
+                 lt=torch.as_tensor(legal[None],device=device)
+                 if build and perf.FAST:
+-                    a,p,hidden=perf.recruit(net,features,ft,lt,hidden)
++                    a,p,hidden=perf.recruit(net,features,ft,lt,hidden,decisions[phase].append if style=='policy' and not getattr(profile.local,'prefix','') else None)
+                 else:
+                     xt=torch.as_tensor(x[None],device=device).float()
+                     if queue and not getattr(profile.local,'prefix',''):
+@@ -435,13 +455,18 @@ def run(pipe=None):
+                 preview=actual
+                 if key is not None:previews[key]=actual
+             first_met=False
++            decisions=[[],[]]
+             constrained=[]
+             for phase in (0,1):
+                 if perf.FAST:
+                     with profile.measure('network'):
+                         preview16=preview.astype(np.float16)
+                         features=perf.encode(net,torch.as_tensor(preview16[None],device=device).float())[1]
+-                task=w18.constraint(style,phase,first_met,seed)
++                task=w18.constraint('golem_haste' if style=='golem' else style,phase,first_met,seed)
++                carried=bool(phase and any(c['type']==engine.cards[w18.HASTE][0] for c in state['carry']))
++                if phase and task=='golem' and not carried:
++                    stats['missingHasteCarry']+=1
++                    task=None
+                 if task:constrained.append(phase+1)
+                 counts=np.zeros(n,dtype=int)
+                 left=np.array([cfg['troop_spaces'],cfg['spell_spaces']])
+@@ -458,8 +483,9 @@ def run(pipe=None):
+                     while left[kind]:
+                         legal=(spell==bool(kind))&(cost<=left[kind])
+                         legal=limits(legal,counts,miner,mode)
+-                        if phase:legal[names.index(w18.HASTE)]=False
++                        w18.route_mask(legal,names,counts,cost,left[kind],phase,kind,carried)
+                         if TRANSFER:free_mask=np.append(legal,False)
++                        w18.route_mask(legal,names,counts,cost,left[kind],phase,kind,carried,task)
+                         w18.restrict(legal,task,names,counts,cfg['spells'],kind,air_mask,
+                                      cost,left[kind],cfg['troop_spaces'])
+                         if style=='zero':legal[miner]=False
+@@ -481,7 +507,7 @@ def run(pipe=None):
+                         left[kind]-=cost[c]
+                         orders.append(dict(card=names[c],at=len(orders),x=35,y=36))
+                 met=w18.matches(style,[o['card'] for o in orders],costs,raid.AIR,cfg['troop_spaces'])
+-                if task and not met:raise ValueError(('unmet',style,phase))
++                if task and not w18.matches(task,[o['card'] for o in orders],costs,raid.AIR,cfg['troop_spaces']):raise ValueError(('unmet',style,phase))
+                 if not phase:first_met=met
+                 recipe=dict(name='r9',district=first['district'],orders=orders)
+                 check_cap(recipe,mode)
+@@ -565,7 +591,13 @@ def run(pipe=None):
+                     hist[:2]=0
+                     preview=image(b,hist)
+                     preview[12:26]=0
+-            return (int(result['stars']),float(result['percent']),float(hp)),rows,rejected,dict(seed=seed,trace=trace,mode=mode,style=style,constrained=constrained,reactions=dict(stats))
++            selection=[]
++            for probabilities in decisions:
++                if probabilities:
++                    probs=torch.stack(probabilities)[:,tracked_ids]
++                    selection.append([(int(n),round(float(s),6)) for n,s in
++                                      zip((probs>0).sum(0).tolist(),probs.sum(0).tolist())])
++            return (int(result['stars']),float(result['percent']),float(hp)),rows,rejected,dict(seed=seed,trace=trace,mode=mode,style=style,selection=selection,constrained=constrained,reactions=dict(stats))
+         def summary(data):
+             scores=[d[0] for d in data]
+             return dict(n=len(data),maxMiners=max(check_cap(w['recipe'],d[3]['mode']) for d in data for w in d[3]['trace']),
+@@ -590,14 +622,14 @@ def run(pipe=None):
+         next_dashboard=0
+         def save():
+             with profile.measure('save'):save_files()
+-            info=dict(variant='R18',start=last*B,end=step*B,elapsed=time.monotonic()-start,
++            info=dict(variant='R21',start=last*B,end=step*B,elapsed=time.monotonic()-start,
+                       seconds=profile.snapshot(),incremental=perf.NEXT,fast=perf.FAST,device=device,workers=workers,
+                       fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
+                       compiled=os.getenv('R15_NATIVE')=='1',processBatches=group.batches,
+-                      fallback=group.failed,rehearsals=memory.count,replayStyles=dict(getattr(memory,"styles",{})),specialReplays=getattr(memory,"special",0),acceptedDemos=getattr(memory,"accepted",0),frontierPairs=diverted,gae=lab.LEARN,
++                      demoEvents=list(memory.events),fallback=group.failed,rehearsals=memory.count,replayStyles=dict(getattr(memory,"styles",{})),specialReplays=getattr(memory,"special",0),acceptedDemos=getattr(memory,"accepted",0),frontierPairs=diverted,gae=lab.LEARN,
+                       batch=limit if queue else 1,probeBatches=probe_count,ppoEpochs=perf.EPOCHS)
+             write('perf.json',info)
+-            print('R18 perf',json.dumps(info),flush=True)
++            print('R18 perf',json.dumps({k:v for k,v in info.items() if k!='demoEvents'}),flush=True)
+         def save_files():
+             nonlocal next_dashboard
+             for district in active:
+@@ -606,20 +638,22 @@ def run(pipe=None):
+                 write(district+'/pairs.json',st.get('pairs',[]))
+                 st['diversity']=dict(niches=len(st.get('niches',{})),depths={k:v['depth'] for k,v in st.get('branches',{}).items()},families={k:len(v) for k,v in st['elites'].items()})
+             tmp=path/'latest.part'
+-            torch.save(dict(schema='R15-trapd-1',objective=OBJECTIVE,cards=names,model=net.state_dict(),opt=opt.state_dict(),step=step,r15Origin=origin,districts=states),tmp)
++            torch.save(dict(schema='R15-trapd-1',demoRecent=list(memory.recent),r21Origin=r21_origin,objective=OBJECTIVE,cards=names,model=net.state_dict(),opt=opt.state_dict(),step=step,r15Origin=origin,districts=states),tmp)
+             tmp.replace(cp)
+-            write('metrics.json',dict(version=18,objective=OBJECTIVE,r15Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=special,workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
++            write('metrics.json',dict(version=21,trackedCards=tracked,r21Origin=r21_origin,objective=OBJECTIVE,r15Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=special,workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
+                 active=active,results={s:{k:v for k,v in d.items() if k not in ('pop','past','origin','donors','elites','history','branches','niches','pairs','clearWindow')} for s,d in states.items()}))
+             if os.environ.get('R9_MODE')=='train':
+                 try:
+                     from rl.dashboard import snapshot,generate
+-                    write('live.json',snapshot(states,active,step*B,origin,EVOLVE,BONUS,DURATION))
++                    live=snapshot(states,active,step*B,origin,EVOLVE,BONUS,DURATION)
++                    live.update(r21Origin=r21_origin,r21Episodes=step*B-r21_origin)
++                    write('live.json',live)
+                     if dashboard_interval>0 and time.monotonic()>=next_dashboard:
+                         generate([path],path/'dashboard.html')
+                         next_dashboard=time.monotonic()+dashboard_interval
+-                        print('R18 · dashboard.html ·',step*B,flush=True)
++                        print('R21 · dashboard.html ·',step*B,flush=True)
+                 except Exception as exc:
+-                    print('R18 · dashboard error',str(exc)[:160],flush=True)
++                    print('R21 · dashboard error',str(exc)[:160],flush=True)
+         def replay(board,record):
+             state=None
+             for wave in record['trace']:
+@@ -757,10 +791,18 @@ def run(pipe=None):
+             d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
+             row=d['pairs'][-1]
+             info=d['catalog'].get(row['board'],dict(name=source+'_'+row['board'][:10],default=False))
+-            row.update(**info,reward=reward(score),ppoTarget=target,windowN=window[0],windowWins=window[1],failureWeight=window[2],actions=hashlib.sha256(json.dumps([w['commands'] for w in rec['trace']]).encode()).hexdigest()[:20],seed=rec['seed'],waves=raid.behavior(rec,cfg['spells'],62.5),
++            row.update(**info,version=21,reward=reward(score),ppoTarget=target,windowN=window[0],windowWins=window[1],failureWeight=window[2],actions=hashlib.sha256(json.dumps([w['commands'] for w in rec['trace']]).encode()).hexdigest()[:20],seed=rec['seed'],waves=raid.behavior(rec,cfg['spells'],62.5),
+                        reactions=rec['reactions'],rejected=int(run[2]),family=str(family))
+             row['constrained']=rec['constrained']
++            row['hasteCarried']=len(waves)>1 and any(c['type']==engine.cards[w18.HASTE][0] for c in rec['trace'][0]['result']['carry'])
++            row['hasteDrops']=[cmd[:1]+cmd[2:] for cmd in rec['trace'][0]['commands'] if cmd[1]==w18.HASTE]
++            if rec['selection']:row['selection']=rec['selection']
+             row['taskWaves']=[i+1 for i,w in enumerate(waves) if w18.matches(style,w,costs,raid.AIR,cfg['troop_spaces'])]
++            if style in w18.COMBO:
++                row['taskWaves']=w18.combo_waves(style,waves)
++            if style in w18.COMBO and not (row['hasteDrops'] and
++                    (2 not in row['taskWaves'] or row['hasteCarried'])):
++                row['taskWaves']=[]
+             row['carry']=len(rec['trace'][0]['result']['carry']) if len(waves)>1 else 0
+             row['verified']=bool(replay(board,rec)) if source=='human' and score[0]==3 else None
+             record_result(d,row)
+@@ -828,7 +870,7 @@ def run(pipe=None):
+             for m in MODES:
+                 panel[m]={k:assess(b,m,range(710000,710004),
+                     detail=slug+'/cap0_'+k+'.json' if m=='cap0' else None) for k,b in targets.items()}
+-                elite={k:v for k,v in d['elites'][m].items() if all(w18.HASTE not in w for w in v['waves'][1:])}
++                elite={k:v for k,v in d['elites'][m].items() if w18.valid_route(v['waves'])}
+                 if final and elite:
+                     history=sorted(elite.values(),key=quality,reverse=True)
+                     for h,entry in enumerate(history[:3]):
+@@ -839,7 +881,7 @@ def run(pipe=None):
+             d['finalPanel']=panel
+             d['humanWallMatches']={k:{bid:len(walls(b)&walls(ref)) for bid,ref in train.items()} for k,b in zip(labels,d['pop'])}
+             d['wallChanges']={k:len(walls(a)-walls(b)) for k,a,b in zip(labels,d['origin'],d['pop'])}
+-            print('R18 ·',slug,'· %',[(m,next(iter(panel[m].values()))['pct']) for m in MODES],flush=True)
++            print('R21 ·',slug,'· %',[(m,next(iter(panel[m].values()))['pct']) for m in MODES],flush=True)
+         def control(at):
+             with profile.measure('control'):control_all(at)
+         def control_all(at):
+@@ -851,7 +893,7 @@ def run(pipe=None):
+             try:
+                 for district in active:
+                     st,baseline,humans,held=select(district)
+-                    print('R18 · контроль',district,at,flush=True)
++                    print('R21 · контроль',district,at,flush=True)
+                     panel={}
+                     for bid,info in sorted(st['catalog'].items(),key=lambda x:x[1]['name']):
+                         name=info['name'].lower()
+@@ -868,6 +910,18 @@ def run(pipe=None):
+                         row=dict(at=at,kind=group,board=bid,results=results,seeds={m:825000+100*list(IDS).index(district)+i for i,m in enumerate(MODES)})
+                         history=st.get('panel',[])+[row]
+                         st['panel']=[x for x in history if x['at']==origin]+[x for x in history if x['at']!=origin][-124:]
++                    # Independent panel. Never re-pin the original baseline.
++                    extra=st.setdefault('panel21',[])
++                    for bid,info in sorted(st['catalog'].items()):
++                        if bid not in humans or not info['name'].endswith(('_internet_02','_tournament_02')):
++                            continue
++                        if any(r['at']==at and r['board']==bid for r in extra):
++                            continue
++                        offset=4*list(IDS).index(district)+int('tournament' in info['name'])
++                        seeds={m:925000+10*offset+i for i,m in enumerate(MODES)}
++                        results={m:assess(humans[bid],m,[seed]) for m,seed in seeds.items()}
++                        extra.append(dict(at=at,board=bid,name=info['name'],seeds=seeds,results=results))
++                    st['panel21']=extra[-64:]
+                     excluded=set(humans)|set(held)|{ident(x) for x in st['pop']}
+                     for kind,seed in [('fixed',710000),('fresh',810000+at*16)]:
+                         for attempt in range(8):
+@@ -885,6 +939,9 @@ def run(pipe=None):
+         if pipe is not None:
+             return lab.serve(pipe,net,play,select,previews,engine)
+         memory=Transfer() if TRANSFER else lab.Memory()
++        if TRANSFER:
++            memory.tick=step
++            memory.recent.extend(ck.get('demoRecent',[]))
+         diverted=0
+         archive=deque(maxlen=32)
+         start=time.monotonic();last=step
+@@ -897,12 +954,12 @@ def run(pipe=None):
+                 cell=sorted(check.reachable())[0]
+                 for drop in drops[:3]:
+                     if check.try_drop(Drop(drop.card,*cell)) is None:raise RuntimeError('rapid drop '+slug)
+-            print('R18 · проверка движка',slug,flush=True)
++            print('R21 · проверка движка',slug,flush=True)
+         if os.getenv('R15_COMPARE')=='1':
+             original=copy.deepcopy(net.state_dict())
+             if not cp.exists():raise ValueError('Save R15 before comparing')
+             old=torch.load(path.parent/'R13_multi_v1/latest.pt',map_location='cpu',weights_only=True)
+-            if old['step']*B!=origin:print('R18 · R13 изменился после импорта',origin,'→',old['step']*B,flush=True)
++            if old['step']*B!=origin:print('R21 · R13 изменился после импорта',origin,'→',old['step']*B,flush=True)
+             if old['cards']!=names:raise ValueError('Card mismatch')
+             comparison=dict(r13=old['step']*B,r15=step*B,rows=[])
+             net.eval()
+@@ -917,13 +974,13 @@ def run(pipe=None):
+                             row[key]=assess(board,m,[seed])
+                         comparison['rows'].append(row)
+                 write('comparison.json',comparison)
+-                print('R18 · сравнение',district,flush=True)
++                print('R21 · сравнение',district,flush=True)
+             for key in ['R13','R15']:
+                 rows=[row[key] for row in comparison['rows']]
+                 print('Итог',key,len(rows),sum(r['clears'] for r in rows),round(sum(r['pct'] for r in rows)/len(rows),2),flush=True)
+             return
+-        if INTERVAL and not all(states[x].get('panel') for x in active) and os.environ['R9_MODE']=='train':
+-            print('R18 · стартовый контроль',step*B,flush=True)
++        if INTERVAL and (step*B==r21_origin or not all(states[x].get('panel') for x in active)) and os.environ['R9_MODE']=='train':
++            print('R21 · стартовый контроль',step*B,flush=True)
+             control(step*B)
+             save()
+         duration=float(os.environ['R9_MINUTES'])*60
+@@ -941,7 +998,7 @@ def run(pipe=None):
+                 mode=MODES[(j+turn)%4]
+                 style='policy' if j<4 else ('policy','policy','explore' if turn%2==0 else 'wild','archive' if turn%4==3 else 'policy')[j-4]
+                 elite={k:v for k,v in d['elites'][mode].items()
+-                       if all(w18.HASTE not in w for w in v['waves'][1:])}
++                       if w18.valid_route(v['waves'])}
+                 tasks=special.get(slug,special.get('*',raid.PLAN))
+                 style=raid.task(slug,turn,j,tasks) or 'policy'
+                 if style=='archive' and not elite:style='policy'
+@@ -978,7 +1035,7 @@ def run(pipe=None):
+                         elapsed=time.monotonic()-begin
+                         rejected=sum(int(x[2]) for x in trial)
+                         results[nworkers]=dict(seconds=round(elapsed,3),episodes=len(trial),rejected=rejected)
+-                        print('R18 ·',nworkers,'workers',results[nworkers],flush=True)
++                        print('R21 ·',nworkers,'workers',results[nworkers],flush=True)
+                         write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
+                         del trial
+                 return
+@@ -993,7 +1050,7 @@ def run(pipe=None):
+                     except (OSError,EOFError,TimeoutError) as exc:
+                         group.failed=True
+                         group.close()
+-                        print('R18 · fallback to threads',repr(exc),flush=True)
++                        print('R21 · fallback to threads',repr(exc),flush=True)
+                 if data is None:data=list(threads.map(play,jobs))
+             prior=[]
+             for i in range(0,len(data),2):
+@@ -1002,17 +1059,20 @@ def run(pipe=None):
+                     raise ValueError('unmatched training jobs')
+                 prior.append(prior_window(d,ident(board),mode,style) if sources[i]=='human'
+                              else (0,0,MAX_FAILURE_WEIGHT))
+-            targets15=paired([a[0] for a in data],[x[2] for x in prior])
++            prior=[(n,wins,0.) for n,wins,_ in prior]
++            targets15=clear_targets([a[0] for a in data])
+             for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
+                 with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value,prior[idx//2])
++            if any(row['verified'] is False for row in d['pairs'][-len(data):]):
++                raise RuntimeError('R21: replay mismatch before PPO')
+             rehearsal=memory.take() if lab.LEARN or TRANSFER else None
+             if lab.LEARN or TRANSFER:
+                 for record,run in zip(d['pairs'][-len(data):],data,strict=True):
+-                    memory.add((slug,record['board'],record['mode']),record,run[1])
++                    memory.add((slug,record['board'],record['mode']),record,run[1],names)
+             with profile.measure('ppo'):
+                 if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
+                 try:
+-                    diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15,rehearsal)
++                    diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15,rehearsal,d['pairs'][-len(data):])
+                     if device=='cuda':torch.cuda.synchronize()
+                 finally:
+                     if perf.PPO_THREADS!=1:torch.set_num_threads(1)
+@@ -1042,15 +1102,15 @@ def run(pipe=None):
+                     tmp.replace(path/slug/'best.pt')
+             if checked or step==last+1 or step%2==0:
+                 if health(states,active)['alert']:
+-                    print('R18 · внимание · 0 трёшек за 256 эпизодов',flush=True)
+-                print('R18 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· R15 +',B*step-origin,flush=True)
++                    print('R21 · внимание · 0 трёшек за 256 эпизодов',flush=True)
++                print('R21 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· R15 +',B*step-origin,flush=True)
+                 save()
+         if step%2 and step!=last+1 and not checked:save()
+         if queue:queue.close()
+         if os.environ.get('FINAL')!='1':return
+         for slug in active:
+             d,base,train,hold=select(slug)
+-            print('R18 · финальные проверки',slug,flush=True)
++            print('R21 · финальные проверки',slug,flush=True)
+             report(slug,d,base,train,hold,True)
+             save()
+         print('Итог ·',B*step,flush=True)
+diff --git a/trainer/rl/transfer.py b/trainer/rl/transfer.py
+index 1c4eb04..9a544b6 100644
+--- a/trainer/rl/transfer.py
++++ b/trainer/rl/transfer.py
+@@ -1,5 +1,5 @@
+ from collections import OrderedDict
+-from collections import Counter
++from collections import Counter, deque
+ 
+ class Demo(list):
+     pass
+@@ -8,38 +8,61 @@ class Transfer:
+     """Bounded rehearsal of verified human raids, never part of PPO."""
+     def __init__(self):
+         self.pool=OrderedDict()
++        self.events=deque(maxlen=256)
++        self.recent=deque(maxlen=64)
++        self.tick=0
+         self.styles=Counter()
+         self.count=self.special=self.accepted=0
+ 
+-    def add(self,key,r,rows):
++    def event(self,kind,key,demo):
++        self.events.append(dict(event=kind,key=list(key),seed=demo.seed,tick=self.tick))
++
++    def add(self,key,r,rows,names=None):
+         if (r.get('source')!='human' or r.get('verified') is not True
+             or r.get('default',True) or r['score'][0]!=3 or r.get('rejected',0)
+-            or r['style'] not in ('policy','sparky','golem','air','inferno','freeze','haste','carts','nopekka')):
++            or r['style'] not in ('policy','sparky','golem','air','inferno','freeze','haste','carts','nopekka','sparky_haste','golem_haste','balloons_haste')):
+             return
+         special=r['style']!='policy'
+         phases=r.get('taskWaves',[])
+         if special and not phases:return
+         demo=Demo()
++        demo.seed=r.get('seed')
+         demo.focus=[]
++        demo.core=[]
++        from rl.waves import TASKS,COMBO,HASTE
++        target=COMBO.get(r['style'],r['style'])
++        cards={TASKS[target][0]} if target in TASKS else set()
++        if r['style'] in COMBO:cards.add(HASTE)
++        if target=='balloons':cards.add('Rocket Balloon Squad')
+         for row in rows:
+             mask=row[5] if len(row)>5 else row[2]
+             if len(mask)!=len(row[2]) or any(a and not b for a,b in zip(row[2],mask)):
+                 return
+             demo.focus.append(bool(special and row[1][-1] and int(row[1][-5])+1 in phases))
++            demo.core.append(bool(demo.focus[-1] and names and names[int(row[3][0])] in cards))
+             demo.append((*row[:2],mask,*row[3:5]))
+         if not demo or len(demo)>1200:return
+         key=(*key,r['style'])
++        if key in self.pool:self.event('replace',key,self.pool[key][0])
++        self.event('accept',key,demo)
+         self.pool[key]=(demo,8 if special else 4)
+         self.pool.move_to_end(key)
+         self.accepted+=1
+         while len(self.pool)>12 or sum(len(x[0]) for x in self.pool.values())>1200:
+-            del self.pool[next((k for k in self.pool if k[-1]=='policy'),next(iter(self.pool)))]
++            victim=next((k for k in self.pool if k[-1]=='policy'),next(iter(self.pool)))
++            self.event('capacity',victim,self.pool.pop(victim)[0])
+ 
+     def take(self):
+-        if not self.pool:return None
++        self.tick+=1
++        while self.recent and self.recent[0][0]<=self.tick-64:self.recent.popleft()
++        counts=Counter(b for _,b in self.recent)
++        eligible=[k for k in self.pool if len(k)<3 or counts[k[:2]]<8]
++        if not eligible:return None
+         want_special=self.count%2==0
+-        key=next((k for k in self.pool if (k[-1]!='policy')==want_special),next(iter(self.pool)))
++        key=min(eligible,key=lambda k:(counts[k[:2]],(k[-1]!='policy')!=want_special))
+         rows,n=self.pool.pop(key)
++        self.event('replay',key,rows)
++        if len(key)>=3:self.recent.append((self.tick,key[:2]))
+         self.styles[key[-1]]+=1
+         if n>1:self.pool[key]=(rows,n-1)
+         self.count+=1
+diff --git a/trainer/rl/waves.py b/trainer/rl/waves.py
+index dff1540..05892f6 100644
+--- a/trainer/rl/waves.py
++++ b/trainer/rl/waves.py
+@@ -4,10 +4,47 @@ PEKKA = 'Super PEKKA'
+ TASKS = {'haste': (HASTE, 1), 'freeze': ('Frost', 1),
+          'sparky': ('Mega Sparky', 1), 'golem': ('Mountain Golem', 1),
+          'inferno': ('InfernoDragon', 1), 'carts': ('Siege Cart Squad', 2)}
++COMBO={'sparky_haste':'sparky','golem_haste':'golem','balloons_haste':'balloons'}
++GOLEM='Mountain Golem'
++BALLOON='Rocket Balloon Squad'
++
++
++def valid_route(waves):
++    if not waves or any(HASTE in w for w in waves[1:]):return False
++    return HASTE in waves[0] or not any(GOLEM in w for w in waves)
++
++
++def route_mask(legal,names,counts,cost,left,phase,kind,carried,task=None):
++    # Free mask first, then optional task. Never re-enable a masked action.
++    if phase:
++        legal[names.index(HASTE)]=False
++        if not carried:legal[names.index(GOLEM)]=False
++    elif kind and counts[names.index(GOLEM)]:
++        required=[HASTE]+(['Frost'] if task=='freeze' else [])
++        missing=[names.index(c) for c in required if not counts[names.index(c)]]
++        if missing:
++            reserve=sum(cost[i] for i in missing)
++            keep=cost<=left-reserve
++            keep[missing]=True
++            legal &= keep
++    return legal
++
++
++def combo_waves(style,waves):
++    if not waves or HASTE not in waves[0]:return []
++    if style=='balloons_haste':return [1] if waves[0].count(BALLOON)>=4 else []
++    card=TASKS[COMBO[style]][0]
++    used=[i+1 for i,w in enumerate(waves) if card in w]
++    return sorted(set([1]+used)) if used else []
++
++
+ STYLES = set(TASKS) | {'air', 'nopekka'}
+ 
+ 
+ def matches(style, cards, costs, air, capacity):
++    if style=='balloons_haste':return cards.count(BALLOON)>=4 and HASTE in cards
++    if style in COMBO:
++        return TASKS[COMBO[style]][0] in cards and HASTE in cards
+     if style == 'air':
+         return 5 * sum(costs[c] for c in cards if c in air) >= 3 * capacity
+     if style == 'nopekka':
+@@ -19,6 +56,10 @@ def matches(style, cards, costs, air, capacity):
+ 
+ 
+ def constraint(style, phase, first_met, seed):
++    if style=='balloons_haste':return None if phase else style
++    if style in COMBO:
++        if not phase:return style if seed%2==0 else 'haste'
++        return None if first_met else COMBO[style]
+     if style not in STYLES:
+         return None
+     if style == 'haste':
+@@ -32,6 +73,15 @@ def constraint(style, phase, first_met, seed):
+ 
+ 
+ def restrict(legal, task, names, counts, spells, kind, air_mask, cost, left, capacity):
++    if task in COMBO:task='haste' if kind else COMBO[task]
++    if task=='balloons':
++        i=names.index(BALLOON)
++        need=max(0,4-counts[i])
++        if need:
++            keep=cost<=left-need*cost[i]
++            keep[i]=True
++            legal &= keep
++        return
+     # Reserve only the missing space. Support can be picked before the core.
+     if task == 'air' and not kind:
+         missing = (3 * capacity + 4) // 5 - int(cost[air_mask] @ counts[air_mask])
+diff --git a/trainer/tests/rl/test_r15.py b/trainer/tests/rl/test_r15.py
+index e66061f..6534517 100644
+--- a/trainer/tests/rl/test_r15.py
++++ b/trainer/tests/rl/test_r15.py
+@@ -81,7 +81,7 @@ class TestObjective(unittest.TestCase):
+         batch=[(s,rows,0) for s in [(3,100,0),(3,100,50),(2,99,10),(1,40,0)]]
+         memory=deque()
+         learn(net,opt,batch,sp,memory)
+-        self.assertEqual(sorted(r for _,r,_ in memory),[-.25,0,0,.25])
++        self.assertEqual(sorted(r for _,r,_ in memory),[0,0,0,0])
+         buf=io.BytesIO()
+         torch.save(dict(model=net.state_dict(),opt=opt.state_dict()),buf)
+         buf.seek(0)
+diff --git a/trainer/tests/rl/test_waves.py b/trainer/tests/rl/test_waves.py
+index 6f28529..1cc9484 100644
+--- a/trainer/tests/rl/test_waves.py
++++ b/trainer/tests/rl/test_waves.py
+@@ -82,20 +82,23 @@ class TestR18(unittest.TestCase):
+         spell=np.array([k in cfg['spells'] for k in names])
+         cost=np.array([costs[k] for k in names])
+         rng=np.random.default_rng(18)
+-        for style in sorted(w.STYLES|{'policy'}):
++        for style in sorted(w.STYLES|set(w.COMBO)|{'policy'}):
+             for mode,cap in train.CAP.items():
+                 for seed in range(12):
+                     met=False
++                    waves=[]
+                     for phase in (0,1):
+-                        task=w.constraint(style,phase,met,seed)
++                        task=w.constraint('golem_haste' if style=='golem' else style,phase,met,seed)
+                         counts=np.zeros(len(names),int)
+                         cards=[]
+                         for kind,left in enumerate([cfg['troop_spaces'],cfg['spell_spaces']]):
+                             while left:
+                                 legal=(spell==bool(kind)) & (cost<=left)
+                                 train.limits(legal,counts,names.index('Super Miner'),mode)
+-                                if phase:legal[names.index(w.HASTE)]=False
++                                carried=bool(phase and w.HASTE in waves[0])
++                                w.route_mask(legal,names,counts,cost,left,phase,kind,carried)
+                                 free=legal.copy()
++                                w.route_mask(legal,names,counts,cost,left,phase,kind,carried,task)
+                                 w.restrict(legal,task,names,counts,cfg['spells'],kind,air,cost,left,cfg['troop_spaces'])
+                                 self.assertFalse((legal & ~free).any())
+                                 c=rng.choice(np.flatnonzero(legal))
+@@ -104,5 +107,10 @@ class TestR18(unittest.TestCase):
+                                 cards.append(names[c])
+                         if phase:self.assertNotIn(w.HASTE,cards)
+                         if cap is not None:self.assertLessEqual(cards.count('Super Miner'),cap)
++                        waves.append(cards)
+                         met=met or w.matches(style,cards,costs,train.raid.AIR,cfg['troop_spaces'])
+-                    self.assertEqual(met,style!='policy')
++                    self.assertTrue(w.valid_route(waves))
++                    if style in w.COMBO:
++                        self.assertTrue(w.combo_waves(style,waves))
++                        if seed%2==0:self.assertTrue(w.matches(style,waves[0],costs,air,100))
++                    else:self.assertEqual(met,style!='policy')
