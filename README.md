@@ -30,3 +30,14 @@ python r23/release.py r22.zip candidate R22.ipynb
 # После загрузки архива и отдельной блокировки
 python r23/release.py r22.zip candidate R22.ipynb "$RELEASE_ID" "$LEASE_ID"
 ```
+
+## R23.1 · Перенос защитников
+
+Обе ячейки notebooks/R23_1.ipynb в Colab на CPU. Отдельные блокировка, архив runtime/releases/r23.1.zip и каталог training/R23_1_multi_v1. Первый импорт из R23_multi_v1, минимум 90 208. На следующих запусках продолжается R23.1. Завершить исходный прогон до импорта. Сохранён лимит 2048 эпизодов за запуск.
+
+Для сборки нужны r23.zip и R23.ipynb с Drive. Первой командой собрать архив, после размещения архива и отдельного файла блокировки с содержимым `{}` второй командой собрать ноутбук. Тип файла Drive для Colab — `application/vnd.google.colaboratory`.
+
+```sh
+python r231/build.py r23.zip R23.ipynb
+python r231/build.py r23.zip R23.ipynb "$RELEASE_ID" "$LEASE_ID"
+```

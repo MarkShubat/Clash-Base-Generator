@@ -1,0 +1,418 @@
+diff --git a/runner.py b/runner.py
+index 8bf7a55..5a8c8c1 100644
+--- a/runner.py
++++ b/runner.py
+@@ -91,7 +91,7 @@ class DriveStore:
+     def guard(self):
+         f = self.listing(self.target).get('latest.pt', {})
+         if f.get('version') != self.version or (self.version and f['id'] != self.cp_id):
+-            raise RuntimeError('Другой запуск изменил R23, запись отменена')
++            raise RuntimeError('Другой запуск изменил R23.1, запись отменена')
+ 
+     def put(self, rel, path):
+         from googleapiclient.http import MediaFileUpload
+@@ -106,7 +106,7 @@ class DriveStore:
+             parent = self.dirs[key]
+         old = self.listing(parent).get(rel.name)
+         if rel.name == 'latest.pt' and (old or {}).get('version') != self.version:
+-            raise RuntimeError('Конфликт версий R23')
++            raise RuntimeError('Конфликт версий R23.1')
+         digest = checksum(path)
+         media = MediaFileUpload(str(path), resumable=True, chunksize=8*1024**2)
+         if old:
+@@ -157,12 +157,12 @@ class DriveStore:
+             self.sent.update(pending)
+             self.last_sync = time.monotonic()
+ 
+-"""R23 transport. DriveStore and Path come from the frozen R19 module."""
++"""R23.1 transport. DriveStore and Path come from the frozen R19 module."""
+ import shutil
+ import uuid
+ from contextlib import contextmanager
+ 
+-TARGET22 = 'R23_multi_v1'
++TARGET22 = 'R23_1_multi_v1'
+ TTL = 300
+ HEARTBEAT = 60
+ import threading
+@@ -181,7 +181,7 @@ class Lease:
+     def change(self, action):
+         with self._lock:
+             if action == 'renew' and self._failure is not None:
+-                raise RuntimeError('R23: продление блокировки не удалось') from self._failure
++                raise RuntimeError('R23.1: продление блокировки не удалось') from self._failure
+             try:
+                 self._change(action)
+             except Exception as exc:
+@@ -203,14 +203,14 @@ class Lease:
+         busy = int(props.get('expires', 0)) > now
+         if meta['labels']['trashed'] or (busy if action == 'take' else
+                                   not busy or props.get('owner') != self.owner):
+-            raise RuntimeError('R23 занят или блокировка потеряна')
++            raise RuntimeError('R23.1 занят или блокировка потеряна')
+         props.update(owner=self.owner, expires=str(0 if action == 'free' else now+TTL))
+         result = self.http.patch(self.url, headers={'If-Match': tag},
+                                  json={'properties': [
+                                      dict(key=k,value=props[k],visibility='PUBLIC')
+                                      for k in ('owner','expires')]}, timeout=30)
+         if result.status_code == 412:
+-            raise RuntimeError('Другой процесс изменил блокировку R23')
++            raise RuntimeError('Другой процесс изменил блокировку R23.1')
+         result.raise_for_status()
+         # Use the request start as a conservative monotonic local expiry.
+         self._deadline = 0.0 if action == 'free' else started + TTL
+@@ -220,10 +220,10 @@ class Lease:
+     def check(self):
+         with self._lock:
+             if self._failure is not None:
+-                raise RuntimeError('R23: блокировка потеряна, запись отменена') from self._failure
++                raise RuntimeError('R23.1: блокировка потеряна, запись отменена') from self._failure
+             remaining = self._deadline - time.monotonic()
+             if remaining <= 0:
+-                raise RuntimeError('R23: срок блокировки истёк, запись отменена')
++                raise RuntimeError('R23.1: срок блокировки истёк, запись отменена')
+             # A new upload chunk should begin with ample time on the lease.
+             if remaining < 2 * HEARTBEAT:
+                 self.change('renew')
+@@ -240,7 +240,7 @@ class Lease:
+     def held(self):
+         self.change('take')
+         self._stop.clear()
+-        thread = threading.Thread(target=self._beat, name='r23-lease', daemon=True)
++        thread = threading.Thread(target=self._beat, name='r23.1-lease', daemon=True)
+         thread.start()
+         try:
+             yield
+@@ -259,7 +259,7 @@ def validate(path, districts):
+             or not set(districts) <= ck['districts'].keys() or ck['step']*16 < 72032):
+         raise ValueError('Неполное состояние тренера')
+     if ck['objective']=='paired22' and (ck.get('guardSchema')!=2 or 'r22Origin' not in ck):
+-        raise ValueError('Неполное состояние R23')
++        raise ValueError('Неполное состояние R23.1')
+     return ck['step']*16
+ 
+ 
+@@ -274,9 +274,9 @@ class SafeStore(DriveStore):
+         if (cp['id'] != self.cp_id or cp['name'] != 'latest.pt' or cp['trashed']
+                 or parent not in cp['parents']
+                 or items.get('latest.pt',cp)['id'] != self.cp_id):
+-            raise RuntimeError('R23 latest.pt заменён или перемещён')
++            raise RuntimeError('R23.1 latest.pt заменён или перемещён')
+         if cp['md5Checksum'] != self.expected_md5:
+-            raise RuntimeError('R23 latest.pt изменён, запись отменена')
++            raise RuntimeError('R23.1 latest.pt изменён, запись отменена')
+         self.version = cp['version']
+         items['latest.pt'] = cp
+         return items
+@@ -303,7 +303,7 @@ class SafeStore(DriveStore):
+         root = self.folder('root','Clash-Base-Generator')
+         training = self.folder(root,'training')
+         self.target = self.folder(training,TARGET22,True)
+-        self.book_id = self.listing(self.folder(root,'notebooks'),'R23.ipynb')['R23.ipynb']['id']
++        self.book_id = self.listing(self.folder(root,'notebooks'),'R23_1.ipynb')['R23_1.ipynb']['id']
+         own = self.listing(self.target)
+         current = own.get('latest.pt', {})
+         self.version, self.cp_id = current.get('version'), current.get('id')
+@@ -318,13 +318,13 @@ class SafeStore(DriveStore):
+         if 'latest.pt' in own or 'previous.pt' in own:
+             sources = [(TARGET22,self.target,own)]
+         elif any(k in own for k in ('perf.json','metrics.json','best.pt')):
+-            raise RuntimeError('В R23 отсутствует latest.pt и резерв')
++            raise RuntimeError('В R23.1 отсутствует latest.pt и резерв')
+         else:
+-            folder = self.folder(training,'R22_multi_v1')
+-            sources.append(('R22_multi_v1',folder,self.listing(folder)))
++            folder = self.folder(training,'R23_multi_v1')
++            sources.append(('R23_multi_v1',folder,self.listing(folder)))
+         watched = []
+         for name,folder,files in sources:
+-            floor = 88832
++            floor = 90208
+             if 'perf.json' in files and name != TARGET22:
+                 self.download(files['perf.json'], self.base/'perf.json')
+                 floor = max(floor,json.loads((self.base/'perf.json').read_text())['end'])
+@@ -368,11 +368,11 @@ class SafeStore(DriveStore):
+         if 'previous.pt' not in own:
+             super().put(Path('previous.pt'),self.good)
+         self.episodes = self.start
+-        print('R23 ·',self.source,'→',self.start,'эпизодов · резерв',self.recovered)
++        print('R23.1 ·',self.source,'→',self.start,'эпизодов · резерв',self.recovered)
+ 
+     def report(self, state, stage='', error=None):
+         self.guard()
+-        summary = dict(version=22,guardSchema=2,state=state,stage=stage,error=error,
++        summary = dict(release="R23.1",version=22,guardSchema=2,state=state,stage=stage,error=error,
+                        source=self.source,recovered=self.recovered,episodes=self.episodes,
+                        saved_at=self.saved_at,updated_at=time.time(),
+                        remaining_seconds=max(0,int(self.minutes*60-time.time()+self.started)))
+@@ -504,7 +504,7 @@ with store.lease.held():
+             dest=(repo if path.startswith('tools/clash-replay/') else d/'project')/path
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             dest.write_text(body)
+-        stage('R23 · проверка кэша моста и тесты адаптера')
++        stage('R23.1 · проверка кэша моста и тесты адаптера')
+         game=bundle/'lib/libg.so'
+         original=digest(game)
+         bridge=bundle/'lib/libclash_sim.so'
+@@ -521,7 +521,7 @@ with store.lease.held():
+                 if digest(binary)!=manifest[binary.name]:raise ValueError('cache checksum')
+             r['cached']=True
+         # Compile the private binding in this session only. Never modify Drive's cache.
+-        stage("R23 · сборка моста гарнизонов")
++        stage("R23.1 · сборка моста гарнизонов")
+         run(sys.executable,"-B",d/"project/rl/raid_assets.py",bundle)
+         # Use the API 34 target libraries. Host glibc fortified wrappers are not Bionic ABI.
+         abi=root/"apex/com.android.runtime/lib64/bionic"
+@@ -547,9 +547,9 @@ with store.lease.held():
+             r['restore_seconds']=time.perf_counter()-start
+             r['cpu']=os.cpu_count()
+             env.update(PYTHONPATH=str(d/'project'),RL_INTERVAL='1',RL_DELTA='1')
+-            stage("R23 · проверка гарнизонов во всех районах")
++            stage("R23.1 · проверка гарнизонов во всех районах")
+             run(sys.executable,"-B","-m","rl.guard_check",env=env,timeout=180)
+-            stage("R23 · гарнизоны проверены · обучение")
++            stage("R23.1 · гарнизоны проверены · обучение")
+             env.update(DASHBOARD_MINUTES=str(DASHBOARD_MINUTES),EVOLVE_DEFENSE=str(int(EVOLVE_DEFENSE)),HASTE_BONUS=str(HASTE_BONUS),HASTE_EPISODES=str(HASTE_EPISODES),CHECK_INTERVAL=str(RANDOM_BASE_CHECK_INTERVAL))
+             env.update(R23_TRACE='1',R15_COMPARE='0',SPECIAL=json.dumps(SPECIAL),FINAL=str(int(FINAL)))
+             env.update(R15_FAST='1',R15_NEXT='0',R15_PROBE_BATCHES='0',R15_PPO_EPOCHS='2',R15_FIXED='32',
+@@ -581,9 +581,9 @@ with store.lease.held():
+                                         active_rows=incoming
+                                 except Exception as exc:
+                                     message=str(exc) if type(exc)==ValueError else type(exc).__name__
+-                                    print('R23 · проценты без изменений ·',message[:150],flush=True)
++                                    print('R23.1 · проценты без изменений ·',message[:150],flush=True)
+                         log=(log+[line])[-14:]
+-                        if line.startswith(('R23 ·','R22 ·','R23 refusal','До обучения','Итог')) or line[:1].isdigit():
++                        if line.startswith(('R23.1 ·','R22 ·','R23.1 refusal','До обучения','Итог')) or line[:1].isdigit():
+                             print(line.strip()[:200],flush=True)
+                     if proc.wait():raise RuntimeError(''.join(log)[-1600:])
+                 except BaseException:
+@@ -603,7 +603,7 @@ with store.lease.held():
+ 
+ 
+ 
+-    print('R23 ·',MINUTES,'минут',out.parent,flush=True)
++    print('R23.1 ·',MINUTES,'минут',out.parent,flush=True)
+     try:
+         with tempfile.TemporaryDirectory(dir='/content') as temp:main(P(temp))
+     except Exception:
+@@ -611,4 +611,4 @@ with store.lease.held():
+         store.report('failed',r.get('stage','start'),sys.exc_info()[0].__name__)
+         raise
+     info=json.loads((out.parent/'perf.json').read_text())
+-    print('R23 · эпизоды',info['start'],'→',info['end'],'· повторов специализаций',info['specialReplays'])
++    print('R23.1 · эпизоды',info['start'],'→',info['end'],'· повторов специализаций',info['specialReplays'])
+diff --git a/trainer/rl/engine/guards.py b/trainer/rl/engine/guards.py
+index df82950..3829cd6 100644
+--- a/trainer/rl/engine/guards.py
++++ b/trainer/rl/engine/guards.py
+@@ -71,7 +71,9 @@ def resume(doc, request, state, native, placed, catalogue):
+             restore.append(dict(slot, hp=hp, remove=0))
+         elif hp:
+             item = items[slot["id"] - 500000000]
+-            x, y = saved.get("last", [slot["x"], slot["y"]])
++            if "last" not in saved:
++                raise ValueError("Survivor of a destroyed post requires final coordinates")
++            x, y = saved["last"]
+             arrivals[i] = (4, x, y)
+             released.append((slot["type"], item.get("level", 1), hp, x, y))
+     for args in released:
+diff --git a/trainer/rl/raid_assets.py b/trainer/rl/raid_assets.py
+index 5515f66..7301dc7 100644
+--- a/trainer/rl/raid_assets.py
++++ b/trainer/rl/raid_assets.py
+@@ -34,6 +34,7 @@ def prepare(root):
+                 DefenceTroopLevel=str(level),
+                 DefenceTroopCount="1",
+                 Width="0",
++                Hidden="TRUE",  # No deployment margin, including before tick 4.
+                 Height="0",
+             ).items():
+                 row[table[0].index(key)] = value
+diff --git a/trainer/rl/guard_check.py b/trainer/rl/guard_check.py
+index b5ef37a..485c6d1 100644
+--- a/trainer/rl/guard_check.py
++++ b/trainer/rl/guard_check.py
+@@ -255,8 +255,10 @@ def main():
+         mines(engine)
+         dragons(engine)
+         controlled(engine)
++        from rl.return_check import verify_returns
++        verify_returns(engine)
+         verify(engine)
+-    print("R21.4 · guards OK")
++    print("R23.1 · guards OK")
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/trainer/rl/train.py b/trainer/rl/train.py
+index d6bf966..3ebab35 100644
+--- a/trainer/rl/train.py
++++ b/trainer/rl/train.py
+@@ -352,7 +352,7 @@ def run(pipe=None):
+         if ck.get('objective')!=OBJECTIVE:
+             reset_return_head(net,opt)
+         if source!=cp:
+-            print('R22 · импорт R13',ck['step']*B,'· цель 3★ · окно 200',flush=True)
++            print('R23.1 · импорт R13',ck['step']*B,'· цель 3★ · окно 200',flush=True)
+     else:
+         raise FileNotFoundError(source)
+     step=ck['step']
+@@ -404,10 +404,10 @@ def run(pipe=None):
+                 return (sum(v[1] for v in stats)/count,sum(v[2] for v in stats)/count,bid) if count else (4,101,bid)
+             st['r15Human']=min(train,key=difficulty)
+         boards[slug]=(base,train,hold)
+-        print('R22 ·',slug,'· обучение',len(train),'· отложено',len(hold),'· замен',st['wins'],flush=True)
++        print('R23.1 ·',slug,'· обучение',len(train),'· отложено',len(hold),'· замен',st['wins'],flush=True)
+     for slug in active:prepare(slug)
+     first_template=first
+-    print('R22 ·',device,'· старт',step*B,flush=True)
++    print('R23.1 ·',device,'· старт',step*B,flush=True)
+     workers=int(os.environ['R9_WORKERS'])
+     if pipe is not None:workers=1
+     with lab.processes() as group, serve.ReplayPool(workers,worker_command=local_worker_command()) as pool, ThreadPoolExecutor(workers) as threads:
+@@ -563,7 +563,7 @@ def run(pipe=None):
+                     blocked=set()
+                     blocked_zone=None
+                     streak=0
+-                    detail=f"district={first['district']} seed={seed} phase={phase+1} mode={mode} style={style}"
++                    detail=f"district={first['district']} seed={seed} sampleSeed={sample_seed} phase={phase+1} mode={mode} style={style}"
+                     while counts.sum() and not b.done:
+                         clock=b.tick/b.end
+                         with profile.measure('image'):x=image(b,hist)
+@@ -599,7 +599,7 @@ def run(pipe=None):
+                             hidden=prior_hidden
+                             stats['dropRefused']+=1
+                             if os.getenv('R23_TRACE') == '1' and streak in (0, 7, 31, 63):
+-                                print('R23 refusal', detail, f'tick={now} card={card} cell={u},{y} offset={dx},{dy} streak={streak+1} jumps={len(zone_key[1])} live={len(zone_key[0])}', flush=True)
++                                print('R23.1 refusal', detail, f'tick={now} card={card} cell={u},{y} offset={dx},{dy} streak={streak+1} jumps={len(zone_key[1])} live={len(zone_key[0])}', flush=True)
+                             streak=raid22.reject_drop(rows,prior_len,streak,
+                                 f"{detail} tick={now} card={card} cell={u},{y} blocked={len(blocked)}")
+                             stats['maxDropStreak']=max(stats['maxDropStreak'],streak)
+@@ -691,7 +691,7 @@ def run(pipe=None):
+         next_dashboard=0
+         def save():
+             with profile.measure('save'):save_files()
+-            info=dict(variant='R22',start=last*B,end=step*B,elapsed=time.monotonic()-start,
++            info=dict(variant='R23.1',start=last*B,end=step*B,elapsed=time.monotonic()-start,
+                       seconds=profile.snapshot(),incremental=perf.NEXT,fast=perf.FAST,device=device,workers=workers,
+                       fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
+                       compiled=os.getenv('R15_NATIVE')=='1',processBatches=group.batches,
+@@ -726,9 +726,9 @@ def run(pipe=None):
+                     if dashboard_interval>0 and time.monotonic()>=next_dashboard:
+                         generate([path],path/'dashboard.html')
+                         next_dashboard=time.monotonic()+dashboard_interval
+-                        print('R22 · dashboard.html ·',step*B,flush=True)
++                        print('R23.1 · dashboard.html ·',step*B,flush=True)
+                 except Exception as exc:
+-                    print('R22 · dashboard error',str(exc)[:160],flush=True)
++                    print('R23.1 · dashboard error',str(exc)[:160],flush=True)
+         def replay(board,record):
+             state=None
+             for wave in record['trace']:
+@@ -968,16 +968,16 @@ def run(pipe=None):
+             d['finalPanel']=panel
+             d['humanWallMatches']={k:{bid:len(walls(b)&walls(ref)) for bid,ref in train.items()} for k,b in zip(labels,d['pop'])}
+             d['wallChanges']={k:len(walls(a)-walls(b)) for k,a,b in zip(labels,d['origin'],d['pop'])}
+-            print('R22 ·',slug,'· %',[(m,next(iter(panel[m].values()))['pct']) for m in MODES],flush=True)
++            print('R23.1 ·',slug,'· %',[(m,next(iter(panel[m].values()))['pct']) for m in MODES],flush=True)
+         def control(at):
+             nonlocal best22,control22
+             with profile.measure('control'):control_all(at)
+             control22=raid22.panel(states,active,at)
+             if best22 and best22['identity']!=control22['identity']:
+-                print('R22 · состав контроля изменился, best сохранён',flush=True)
++                print('R23.1 · состав контроля изменился, best сохранён',flush=True)
+             elif not best22 or control22['rank']>best22['rank']:
+                 best22=control22
+-            print('R22 · контроль',at,control22['rank'],'N',control22['n'],'best',best22['at'],flush=True)
++            print('R23.1 · контроль',at,control22['rank'],'N',control22['n'],'best',best22['at'],flush=True)
+         def control_all(at):
+             import copy
+             state=random.getstate()
+@@ -987,7 +987,7 @@ def run(pipe=None):
+             try:
+                 for district in active:
+                     st,baseline,humans,held=select(district)
+-                    print('R22 · контроль',district,at,flush=True)
++                    print('R23.1 · контроль',district,at,flush=True)
+                     panel={}
+                     for bid,info in sorted(st['catalog'].items(),key=lambda x:x[1]['name']):
+                         name=info['name'].lower()
+@@ -1048,12 +1048,12 @@ def run(pipe=None):
+                 cell=sorted(check.reachable())[0]
+                 for drop in drops[:3]:
+                     if check.try_drop(Drop(drop.card,*cell)) is None:raise RuntimeError('rapid drop '+slug)
+-            print('R22 · проверка движка',slug,flush=True)
++            print('R23.1 · проверка движка',slug,flush=True)
+         if os.getenv('R15_COMPARE')=='1':
+             original=copy.deepcopy(net.state_dict())
+             if not cp.exists():raise ValueError('Save R15 before comparing')
+             old=torch.load(path.parent/'R13_multi_v1/latest.pt',map_location='cpu',weights_only=True)
+-            if old['step']*B!=origin:print('R22 · R13 изменился после импорта',origin,'→',old['step']*B,flush=True)
++            if old['step']*B!=origin:print('R23.1 · R13 изменился после импорта',origin,'→',old['step']*B,flush=True)
+             if old['cards']!=names:raise ValueError('Card mismatch')
+             comparison=dict(r13=old['step']*B,r15=step*B,rows=[])
+             net.eval()
+@@ -1068,13 +1068,13 @@ def run(pipe=None):
+                             row[key]=assess(board,m,[seed])
+                         comparison['rows'].append(row)
+                 write('comparison.json',comparison)
+-                print('R22 · сравнение',district,flush=True)
++                print('R23.1 · сравнение',district,flush=True)
+             for key in ['R13','R15']:
+                 rows=[row[key] for row in comparison['rows']]
+                 print('Итог',key,len(rows),sum(r['clears'] for r in rows),round(sum(r['pct'] for r in rows)/len(rows),2),flush=True)
+             return
+         if INTERVAL and (new22 or not best22) and os.environ['R9_MODE']=='train':
+-            print('R22 · стартовый контроль',step*B,flush=True)
++            print('R23.1 · стартовый контроль',step*B,flush=True)
+             control(step*B)
+             save()
+         duration=float(os.environ['R9_MINUTES'])*60
+@@ -1085,7 +1085,7 @@ def run(pipe=None):
+             schedule=cliffs.current(step*B-r22_origin,os.getenv('FOCUS_PATH'))
+             if schedule!=previous_schedule:
+                 column=1+int(step*B-r22_origin>=15000)+int(step*B-r22_origin>=25000)
+-                print('R22 · столбец',column,'· новых эпизодов',step*B-r22_origin,'· свободно (%)',
++                print('R23.1 · столбец',column,'· новых эпизодов',step*B-r22_origin,'· свободно (%)',
+                       [100-sum(g.values()) for g in schedule.values()],flush=True)
+                 previous_schedule=schedule
+             slug=active[step%len(active)]
+@@ -1123,7 +1123,7 @@ def run(pipe=None):
+                         elapsed=time.monotonic()-begin
+                         rejected=sum(int(x[2]) for x in trial)
+                         results[nworkers]=dict(seconds=round(elapsed,3),episodes=len(trial),rejected=rejected)
+-                        print('R22 ·',nworkers,'workers',results[nworkers],flush=True)
++                        print('R23.1 ·',nworkers,'workers',results[nworkers],flush=True)
+                         write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
+                         del trial
+                 return
+@@ -1139,7 +1139,7 @@ def run(pipe=None):
+             for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
+                 with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value)
+             if any(row['verified'] is False for row in d['pairs'][-len(data):]):
+-                raise RuntimeError('R22: replay mismatch before PPO')
++                raise RuntimeError('R23.1: replay mismatch before PPO')
+             rehearsal=memory.take() if lab.LEARN or TRANSFER else None
+             if lab.LEARN or TRANSFER:
+                 for record,run in zip(d['pairs'][-len(data):],data,strict=True):
+@@ -1179,15 +1179,15 @@ def run(pipe=None):
+                     tmp.replace(path/slug/'best.pt')
+             if checked or step==last+1 or step%2==0:
+                 if health(states,active)['alert']:
+-                    print('R22 · внимание · 0 трёшек за 256 эпизодов',flush=True)
+-                print('R22 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· R22 +',B*step-r22_origin,flush=True)
++                    print('R23.1 · внимание · 0 трёшек за 256 эпизодов',flush=True)
++                print('R23.1 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· от начала R22 +',B*step-r22_origin,flush=True)
+                 save()
+         if step%2 and step!=last+1 and not checked:save()
+         if queue:queue.close()
+         if os.environ.get('FINAL')!='1':return
+         for slug in active:
+             d,base,train,hold=select(slug)
+-            print('R22 · финальные проверки',slug,flush=True)
++            print('R23.1 · финальные проверки',slug,flush=True)
+             report(slug,d,base,train,hold,True)
+             save()
+         print('Итог ·',B*step,flush=True)
