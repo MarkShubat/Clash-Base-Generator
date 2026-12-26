@@ -20,9 +20,9 @@ class Tests(unittest.TestCase):
 
     def test_exclusion(self):
         http=Mock()
-        meta={}
+        meta={'labels':{'trashed':False},'etag':'"v1"'}
         http.get.return_value.json.side_effect=lambda:json.loads(json.dumps(meta))
-        http.get.return_value.headers={'ETag':'"v1"'}
+        http.get.return_value.headers={}
         def update(url,headers,json,timeout):
             self.assertEqual(headers,{'If-Match':'"v1"'})
             meta.update(json)
@@ -31,11 +31,32 @@ class Tests(unittest.TestCase):
         a,b=Lease(http,'id'),Lease(http,'id')
         a.change('take')
         with self.assertRaises(RuntimeError):b.change('take')
-        meta['properties']['expires']='0'
+        meta['properties'][1]['value']='0'
         with b.held():
             with self.assertRaises(RuntimeError):a.change('renew')
         http.patch.side_effect=OSError('412')
         with self.assertRaises(OSError):a.change('take')
+
+    def test_missing_tag_and_race(self):
+        http=Mock()
+        http.get.return_value.headers={}
+        meta={'labels':{'trashed':False}}
+        http.get.return_value.json.return_value=meta
+        a,b=Lease(http,'id'),Lease(http,'id')
+        with self.assertRaisesRegex(RuntimeError,'ETag'):a.change('take')
+        http.patch.assert_not_called()
+        meta['etag']='"v1"'
+        # Both reads see v1. The server accepts exactly one conditional write.
+        versions=['"v1"']
+        def cas(url,headers,**kw):
+            self.assertIn('/v2/files/',url)
+            ok=headers['If-Match']==versions[-1]
+            if ok:versions.append('"v2"')
+            return Mock(status_code=200 if ok else 412)
+        http.patch.side_effect=cas
+        a.change('take')
+        with self.assertRaisesRegex(RuntimeError,'Другой процесс'):b.change('take')
+        self.assertEqual(len(versions),2)
 
     def test_resume(self):
         api=Fake()

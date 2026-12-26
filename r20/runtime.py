@@ -10,22 +10,30 @@ TTL = 1800
 class Lease:
     def __init__(self, session, file_id):
         self.http = session
-        self.url = 'https://www.googleapis.com/drive/v3/files/' + file_id
+        self.url = 'https://www.googleapis.com/drive/v2/files/' + file_id
         self.owner = uuid.uuid4().hex
 
     def change(self, action):
-        response = self.http.get(self.url, params={'fields':'properties,trashed'}, timeout=30)
+        response = self.http.get(self.url, params={'fields':'etag,properties,labels(trashed)'}, timeout=30)
         response.raise_for_status()
         meta = response.json()
-        props = meta.get('properties', {})
+        tag = meta.get('etag') or response.headers.get('ETag')
+        if not tag or tag == '*' or tag.startswith('W/'):
+            raise RuntimeError('Drive не вернул надёжный ETag. Запись запрещена')
+        props = {p['key']:p['value'] for p in meta.get('properties', [])
+                 if p.get('visibility') == 'PUBLIC'}
         now = int(time.time())
         busy = int(props.get('expires', 0)) > now
-        if meta.get('trashed') or (busy if action == 'take' else
+        if meta['labels']['trashed'] or (busy if action == 'take' else
                                   not busy or props.get('owner') != self.owner):
             raise RuntimeError('R20 занят или блокировка потеряна')
         props.update(owner=self.owner, expires=str(0 if action == 'free' else now+TTL))
-        result = self.http.patch(self.url, headers={'If-Match': response.headers['ETag']},
-                                 json={'properties': props}, timeout=30)
+        result = self.http.patch(self.url, headers={'If-Match': tag},
+                                 json={'properties': [
+                                     dict(key=k,value=props[k],visibility='PUBLIC')
+                                     for k in ('owner','expires')]}, timeout=30)
+        if result.status_code == 412:
+            raise RuntimeError('Другой процесс изменил блокировку R20')
         result.raise_for_status()
 
     @contextmanager
