@@ -1,4 +1,4 @@
-"""Reproducible R21.4 overlay on the immutable R21.2 release."""
+"""Reproducible R21.4.1 overlay on the immutable R21.2 release."""
 
 import hashlib
 import json
@@ -51,7 +51,7 @@ def notebook(source, dest, archive, release_id, book_id):
     nb = json.loads(source.read_bytes())
     config, code = nb["cells"]
     config["source"] = (
-        "".join(config["source"]).replace("R21.2", "R21.4").splitlines(True)
+        "".join(config["source"]).replace("R21.2", "R21.4.1").splitlines(True)
     )
     body = "".join(code["source"])
     if BASE not in body or body.count("book_id=") != 1:

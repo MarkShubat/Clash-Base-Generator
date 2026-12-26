@@ -9,28 +9,30 @@
                         source=self.source,recovered=self.recovered,episodes=self.episodes,
                         saved_at=self.saved_at,updated_at=time.time(),
                         remaining_seconds=max(0,int(self.minutes*60-time.time()+self.started)))
-@@ -460,6 +460,13 @@
+@@ -460,6 +460,15 @@
                  shutil.copyfile(cache/binary.name,binary)
                  if digest(binary)!=manifest[binary.name]:raise ValueError('cache checksum')
              r['cached']=True
 +        # Compile the private binding in this session only. Never modify Drive's cache.
-+        stage("R21.4 · сборка моста гарнизонов")
++        stage("R21.4.1 · сборка моста гарнизонов")
 +        run(sys.executable,"-B",d/"project/rl/raid_assets.py",bundle)
-+        run("gcc","-D_GNU_SOURCE","-DCLASH_SIM_LIBRARY","-O2","-D__ANDROID__",
-+            "-fPIC","-shared","-nostdlib","-Wl,-soname,libclash_sim.so",
-+            "-o",bridge,tools/"standalone_replay.c")
++        # Use the API 34 target libraries. Host glibc fortified wrappers are not Bionic ABI.
++        abi=root/"apex/com.android.runtime/lib64/bionic"
++        run("gcc","-U_FORTIFY_SOURCE","-D_FORTIFY_SOURCE=0","-D_GNU_SOURCE","-DCLASH_SIM_LIBRARY","-O2","-D__ANDROID__",
++            "-fPIC","-shared","-nostdlib","-Wl,-soname,libclash_sim.so,-z,defs",
++            "-o",bridge,tools/"standalone_replay.c",abi/"libc.so",abi/"libdl.so")
 +        r["guardSchema"]=2
          worker.chmod(0o755)
          if digest(game)!=original:raise ValueError('libg changed')
          r['artifacts']={p.name:digest(p) for p in binaries}
-@@ -478,7 +485,9 @@
+@@ -478,7 +487,9 @@
              r['restore_seconds']=time.perf_counter()-start
              r['cpu']=os.cpu_count()
              env.update(PYTHONPATH=str(d/'project'),RL_INTERVAL='1',RL_DELTA='1')
 -            stage('R21 · обучение на двух атаках')
-+            stage("R21.4 · проверка гарнизонов во всех районах")
++            stage("R21.4.1 · проверка гарнизонов во всех районах")
 +            run(sys.executable,"-B","-m","rl.guard_check",env=env,timeout=180)
-+            stage("R21.4 · гарнизоны проверены · обучение")
++            stage("R21.4.1 · гарнизоны проверены · обучение")
              env.update(DASHBOARD_MINUTES=str(DASHBOARD_MINUTES),EVOLVE_DEFENSE=str(int(EVOLVE_DEFENSE)),HASTE_BONUS=str(HASTE_BONUS),HASTE_EPISODES=str(HASTE_EPISODES),CHECK_INTERVAL=str(RANDOM_BASE_CHECK_INTERVAL))
              env.update(R15_COMPARE='0',SPECIAL=json.dumps(SPECIAL),FINAL=str(int(FINAL)))
              env.update(R15_FAST='1',R15_NEXT='0',R15_PROBE_BATCHES='0',R15_PPO_EPOCHS='2',R15_FIXED='32',
