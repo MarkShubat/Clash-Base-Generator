@@ -32,7 +32,7 @@ def needs(style,seed):
 
 def mask(style,seed,names,cost,counts,legal,left,kind,phase,air):
     if kind:
-        if style=='dc_wizard' and not phase:legal[names.index(HASTE)]=False
+        if style=='dc_wizard':legal[names.index(HASTE)]=False
         return
     if style=='dc_wizard':
         legal[names.index(GOLEM)]=False
@@ -60,3 +60,14 @@ def observe(b,registry):
     sides={r[0]:r[1] for r in b.snapshot['actorVisualFrame'][1]}
     return [[int(i),int(hp),int(full)] for i,k,x,y,hp,full in b.snapshot['actorFrame'][1]
             if sides.get(i)==1 and registry.get(k,'').removeprefix('capital:')=='Defensive Super Dragon']
+
+def current(delta,path):
+    if not path:return plan(delta)
+    import json
+    from pathlib import Path
+    from rl.focus import validate
+    rows=json.loads(Path(path).read_text())
+    validate(rows)
+    i=0 if delta<15000 else 1 if delta<25000 else 2
+    return {'*':{k:r[i] for k,r in zip(NORMAL,rows[:9],strict=True)},
+            'dragon_cliffs':{k:r[i] for k,r in zip((*STYLES,'freeze'),rows[9:],strict=True)}}

@@ -69,7 +69,7 @@ class TestClear(unittest.TestCase):
         for carry in [False,True]:
             legal=np.ones(5,bool)
             waves.route_mask(legal,names,[0]*5,cost,250,1,0,carry)
-            self.assertEqual(legal.tolist()[:2],[carry,False])
+            self.assertEqual(legal.tolist()[:2],[True,not carry])
         self.assertFalse(waves.valid_route([[],[waves.GOLEM]]))
         self.assertTrue(waves.valid_route([[waves.HASTE],[waves.GOLEM]]))
         self.assertTrue(waves.valid_route([['Mega Sparky','Rage'],['Mega Sparky','Frost']]))
@@ -116,3 +116,34 @@ class TestClear(unittest.TestCase):
                     self.assertTrue(c.met(style,seed,cards,train.raid.AIR,costs))
                     if style=='dc_wizard':self.assertNotIn(c.HASTE,cards)
                     if cap is not None:self.assertLessEqual(cards.count('Super Miner'),cap)
+
+    def test_late_haste(self):
+        h,g=waves.HASTE,waves.GOLEM
+        self.assertTrue(waves.valid_route([[],[g,h]]))
+        self.assertTrue(waves.valid_route([[],['Mega Sparky',h]]))
+        self.assertFalse(waves.valid_route([[h],[g,h]]))
+        self.assertFalse(waves.valid_route([[g],[h]]))
+        names=[g,h,'Frost','Lightning','Graveyard']
+        cost=np.array([160,3,3,1,2])
+        for carry in [True,False]:
+            mask=np.array([0,1,1,1,1],bool)
+            waves.route_mask(mask,names,[1,0,0,0,0],cost,3,1,1,carry)
+            self.assertEqual(mask.tolist(),[False,False,True,True,True] if carry else [False,True,False,False,False])
+
+    def test_focus(self):
+        from rl import focus,cliffs
+        from pathlib import Path
+        import tempfile,json
+        rows=[list(r) for r in zip(*cliffs.WEIGHTS)]+[list(r) for r in zip(*cliffs.CLIFFS)]
+        def parse(source):return focus.read_saved(json.dumps(dict(cells=[dict(source=source)])))
+        self.assertEqual(parse('FOCUS='+repr(rows)),rows)
+        with self.assertRaises(ValueError):parse('FOCUS=print(123)')
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)/'focus.json'
+            focus.publish(p,rows)
+            for n in [0,15000,25000]:self.assertEqual(cliffs.current(n,p),cliffs.plan(n))
+            rows[0][1]=30
+            focus.publish(p,rows)
+            rows[0][1]=99
+            with self.assertRaises(ValueError):focus.publish(p,rows)
+            self.assertEqual(cliffs.current(16000,p)['*']['golem_haste'],30)

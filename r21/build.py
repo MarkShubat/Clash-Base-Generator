@@ -12,6 +12,7 @@ def build(archive, output):
         subprocess.run(['git','apply','--no-index','--whitespace=error',str(HERE/'trainer.patch')],cwd=tmp,check=True)
         (Path(tmp)/'trainer/tests/rl/test_clear.py').write_bytes((HERE/'test_clear.py').read_bytes())
         (Path(tmp)/"trainer/rl/cliffs.py").write_bytes((HERE/"cliffs.py").read_bytes())
+        (Path(tmp)/'trainer/rl/focus.py').write_bytes((HERE/'focus.py').read_bytes())
         with zipfile.ZipFile(output,'w') as z:
             for p in sorted(Path(tmp).rglob('*')):
                 if p.is_file():
@@ -24,11 +25,12 @@ def build(archive, output):
 def notebook(src, dest, digest, pin):
     nb=json.loads(src.read_text())
     config,code=nb['cells']
-    config['source']=['# R21 · Drive API · R19_DRIVE_OAUTH\n','CONFIG = dict(minutes=600, workers=2, dashboard=120)\n']
+    config['source']=((HERE/'config.py').read_text()+'\n'+(HERE/'focus.py').read_text().split('def read_saved')[0]+"print('Свободный выбор (%)',validate(FOCUS))\n").splitlines(True)
     body=''.join(code['source'])
     assert body.startswith('RELEASE=') and 'def launch()' in body
     body=body.split('\n',3)[3].replace('R20','R21').replace('r20-cache','r21-cache')
     body=f"RELEASE={pin['id']!r}\nSHA256={digest!r}\nLEASE={pin['lease']!r}\n"+body
+    body=body.replace('settings=CONFIG)',"settings=CONFIG,focus_rows=FOCUS,book_id="+repr(pin.get('book','PRIVATE_BOOK_ID'))+")")
     compile(body,'bootstrap','exec')
     code['source']=body.splitlines(True)
     for cell in nb['cells']:
