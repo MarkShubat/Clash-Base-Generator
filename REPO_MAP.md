@@ -4,6 +4,7 @@
 
 | Задача | Где смотреть |
 |---|---|
+| R22 | [Запуск](r22/README.md), [награда и расписание](r22/raid22.py), [интеграция тренера и Drive](r22/release.patch), [сборка](r22/build.py), [проверки](r22/test_r22.py), [книга](notebooks/R22.ipynb) |
 | Кандидат lease5 (не развёрнут) | [5 минут, тесты и сборка](r21/lease5/README.md) |
 | R21.4.1, гоблиномёты и позиции | [Запуск](docs/architecture/R21_4.md), [сборка](r21/guards214/build.py), [адаптер](r21/guards214/guards.py), [локальная таблица](r21/guards214/raid_assets.py), [мост](r21/guards214/guards.h), [проверки](r21/guards214/guard_check.py), [книга](notebooks/R21_4_1.ipynb) |
 | R21.3, перенос гарнизонов | [Инструкция](docs/architecture/R21_3.md), [сборка](r21/guards/build.py), [состояние](r21/guards/guards.py), [мост](r21/guards/guards.h), [тесты](r21/guards/guard_check.py), [ноутбук](notebooks/R21_3.ipynb) |

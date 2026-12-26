@@ -1,0 +1,921 @@
+--- a/runner.py
++++ b/runner.py
+@@ -73,8 +73,8 @@
+         items = self.listing(parent, name)
+         if name not in items and create:
+             self.lease.check()
+-            self.api.create(body=dict(name=name, parents=[parent], mimeType=FOLDER)).execute()
+-            items = self.listing(parent, name)
++            new = self.api.create(body=dict(name=name, parents=[parent], mimeType=FOLDER),fields='id').execute()
++            return new['id']
+         entry = items[name]
+         if entry['mimeType'] != FOLDER:
+             raise ValueError(name)
+@@ -91,19 +91,22 @@
+     def guard(self):
+         f = self.listing(self.target).get('latest.pt', {})
+         if f.get('version') != self.version or (self.version and f['id'] != self.cp_id):
+-            raise RuntimeError('Другой запуск изменил R21, запись отменена')
++            raise RuntimeError('Другой запуск изменил R22, запись отменена')
+ 
+     def put(self, rel, path):
+         from googleapiclient.http import MediaFileUpload
+         parent = self.target
+-        if rel.parent != Path('.'):
+-            slug = rel.parent.name
+-            if slug not in self.dirs:
+-                self.dirs[slug] = self.folder(parent, slug, True)
+-            parent = self.dirs[slug]
++        # A replay path includes the district, layout identity and mode.
++        if rel.is_absolute() or '..' in rel.parts:
++            raise ValueError('Invalid relative path')
++        for component in rel.parent.parts:
++            key = parent, component
++            if key not in self.dirs:
++                self.dirs[key] = self.folder(parent, component, True)
++            parent = self.dirs[key]
+         old = self.listing(parent).get(rel.name)
+         if rel.name == 'latest.pt' and (old or {}).get('version') != self.version:
+-            raise RuntimeError('Конфликт версий R21')
++            raise RuntimeError('Конфликт версий R22')
+         digest = checksum(path)
+         media = MediaFileUpload(str(path), resumable=True, chunksize=8*1024**2)
+         if old:
+@@ -147,17 +150,19 @@
+                 if final:
+                     raise RuntimeError('Незавершённое сохранение')
+                 return
+-            for rel in sorted(pending, key=lambda r: r.name != 'latest.pt'):
++            # Upload best and the compact live snapshot before the replay backlog.
++            priority={'latest.pt':0,'best.pt':1,'perf.json':2,'metrics.json':3,'live.json':4,'pairs.json':5}
++            for rel in sorted(pending,key=lambda r:priority.get(r.name,6)):
+                 self.put(rel, Path(temp)/rel)
+             self.sent.update(pending)
+             self.last_sync = time.monotonic()
+ 
+-"""R21 transport. DriveStore and Path come from the frozen R19 module."""
++"""R22 transport. DriveStore and Path come from the frozen R19 module."""
+ import shutil
+ import uuid
+ from contextlib import contextmanager
+ 
+-TARGET20 = 'R21_multi_v1'
++TARGET22 = 'R22_multi_v1'
+ TTL = 300
+ HEARTBEAT = 60
+ import threading
+@@ -176,7 +181,7 @@
+     def change(self, action):
+         with self._lock:
+             if action == 'renew' and self._failure is not None:
+-                raise RuntimeError('R21: продление блокировки не удалось') from self._failure
++                raise RuntimeError('R22: продление блокировки не удалось') from self._failure
+             try:
+                 self._change(action)
+             except Exception as exc:
+@@ -198,14 +203,14 @@
+         busy = int(props.get('expires', 0)) > now
+         if meta['labels']['trashed'] or (busy if action == 'take' else
+                                   not busy or props.get('owner') != self.owner):
+-            raise RuntimeError('R21 занят или блокировка потеряна')
++            raise RuntimeError('R22 занят или блокировка потеряна')
+         props.update(owner=self.owner, expires=str(0 if action == 'free' else now+TTL))
+         result = self.http.patch(self.url, headers={'If-Match': tag},
+                                  json={'properties': [
+                                      dict(key=k,value=props[k],visibility='PUBLIC')
+                                      for k in ('owner','expires')]}, timeout=30)
+         if result.status_code == 412:
+-            raise RuntimeError('Другой процесс изменил блокировку R21')
++            raise RuntimeError('Другой процесс изменил блокировку R22')
+         result.raise_for_status()
+         # Use the request start as a conservative monotonic local expiry.
+         self._deadline = 0.0 if action == 'free' else started + TTL
+@@ -215,10 +220,10 @@
+     def check(self):
+         with self._lock:
+             if self._failure is not None:
+-                raise RuntimeError('R21: блокировка потеряна, запись отменена') from self._failure
++                raise RuntimeError('R22: блокировка потеряна, запись отменена') from self._failure
+             remaining = self._deadline - time.monotonic()
+             if remaining <= 0:
+-                raise RuntimeError('R21: срок блокировки истёк, запись отменена')
++                raise RuntimeError('R22: срок блокировки истёк, запись отменена')
+             # A new upload chunk should begin with ample time on the lease.
+             if remaining < 2 * HEARTBEAT:
+                 self.change('renew')
+@@ -235,7 +240,7 @@
+     def held(self):
+         self.change('take')
+         self._stop.clear()
+-        thread = threading.Thread(target=self._beat, name='r21-lease', daemon=True)
++        thread = threading.Thread(target=self._beat, name='r22-lease', daemon=True)
+         thread.start()
+         try:
+             yield
+@@ -250,9 +255,11 @@
+     import torch
+     ck = torch.load(path, map_location='cpu', weights_only=True)
+     if (ck['schema'] != 'R15-trapd-1' or not ck['model'] or not ck['opt']['state']
+-            or not ck['opt']['param_groups'] or not ck['cards'] or ck['objective'] not in ('paired_recent200_v1','clear21')
++            or not ck['opt']['param_groups'] or not ck['cards'] or ck['objective'] not in ('paired_recent200_v1','clear21','paired22')
+             or not set(districts) <= ck['districts'].keys() or ck['step']*16 < 72032):
+         raise ValueError('Неполное состояние тренера')
++    if ck['objective']=='paired22' and (ck.get('guardSchema')!=2 or 'r22Origin' not in ck):
++        raise ValueError('Неполное состояние R22')
+     return ck['step']*16
+ 
+ 
+@@ -267,9 +274,9 @@
+         if (cp['id'] != self.cp_id or cp['name'] != 'latest.pt' or cp['trashed']
+                 or parent not in cp['parents']
+                 or items.get('latest.pt',cp)['id'] != self.cp_id):
+-            raise RuntimeError('R21 latest.pt заменён или перемещён')
++            raise RuntimeError('R22 latest.pt заменён или перемещён')
+         if cp['md5Checksum'] != self.expected_md5:
+-            raise RuntimeError('R21 latest.pt изменён, запись отменена')
++            raise RuntimeError('R22 latest.pt изменён, запись отменена')
+         self.version = cp['version']
+         items['latest.pt'] = cp
+         return items
+@@ -292,10 +299,38 @@
+         path.parent.mkdir(parents=True, exist_ok=True)
+         shutil.copyfile(cache, path)
+ 
++    def start_revision(self, training):
++        # Request a specific immutable revision, never the latest R21 policy.
++        import torch
++        import requests
++        source = self.folder(training, 'R21_multi_v1')
++        item = self.listing(source, 'latest.pt')['latest.pt']
++        if item['id'] != start_file:
++            raise ValueError('Изменён исходный файл R21')
++        url = 'https://www.googleapis.com/drive/v3/files/'+item['id']+'/revisions/'+start_revision
++        response = session.get(url, params={'fields':'id,md5Checksum,size'}, timeout=30)
++        response.raise_for_status()
++        meta = response.json()
++        if meta.get('id') != start_revision or int(meta.get('size',0)) != 27276773:
++            raise ValueError('Не совпадает размер или ревизия')
++        response = session.get(url, params={'alt':'media'}, timeout=120)
++        response.raise_for_status()
++        temp = self.base/'revision.pt'
++        temp.write_bytes(response.content)
++        if checksum(temp) != meta['md5Checksum']:
++            raise ValueError('Неполная загрузка ревизии')
++        count = validate(temp,self.districts)
++        ck = torch.load(temp,map_location='cpu',weights_only=True)
++        if count!=82000 or ck.get('guardSchema')!=2 or ck['objective']!='clear21':
++            raise ValueError('Ревизия не соответствует R21.4.1 на 82 000')
++        temp.replace(self.good)
++        self.start,self.source=count,'R21.4.1@82000'
++
+     def restore(self):
+         root = self.folder('root','Clash-Base-Generator')
+         training = self.folder(root,'training')
+-        self.target = self.folder(training,TARGET20,True)
++        self.target = self.folder(training,TARGET22,True)
++        self.book_id = self.listing(self.folder(root,'notebooks'),'R22.ipynb')['R22.ipynb']['id']
+         own = self.listing(self.target)
+         current = own.get('latest.pt', {})
+         self.version, self.cp_id = current.get('version'), current.get('id')
+@@ -308,20 +343,21 @@
+         self.start = 0
+         sources = []
+         if 'latest.pt' in own or 'previous.pt' in own:
+-            sources = [(TARGET20,self.target,own)]
+-        elif 'perf.json' in own:
+-            raise RuntimeError('В R21 отсутствуют оба сохранения')
++            sources = [(TARGET22,self.target,own)]
++        elif any(k in own for k in ('perf.json','metrics.json','best.pt')):
++            raise RuntimeError('В R22 отсутствует latest.pt и резерв')
+         else:
+-            for name in ('R20_multi_v1',):
+-                if name in self.listing(training):
+-                    folder = self.folder(training,name)
+-                    files = self.listing(folder)
+-                    if 'latest.pt' in files or 'perf.json' in files:
+-                        sources.append((name,folder,files))
++            try:
++                self.start_revision(training)
++            except Exception as exc:
++                print('R22 · ревизия 82 000 не прошла проверку ·',type(exc).__name__,
++                      '· проверяю R20 на 74 944',flush=True)
++                folder = self.folder(training,'R20_multi_v1')
++                sources.append(('R20_multi_v1',folder,self.listing(folder)))
+         watched = []
+         for name,folder,files in sources:
+             floor = 74784
+-            if 'perf.json' in files and name != TARGET20:
++            if 'perf.json' in files and name != TARGET22:
+                 self.download(files['perf.json'], self.base/'perf.json')
+                 floor = max(floor,json.loads((self.base/'perf.json').read_text())['end'])
+             for key in ('latest.pt','previous.pt'):
+@@ -336,6 +372,10 @@
+                     if key != 'latest.pt' or 'previous.pt' not in files:
+                         raise
+                     continue
++                if name=='R20_multi_v1':
++                    import torch
++                    if episodes!=74944 or torch.load(tmp,map_location='cpu',weights_only=True)['objective']!='paired_recent200_v1':
++                        raise ValueError('Ожидается R20 на 74 944')
+                 if episodes < floor:
+                     raise ValueError('Checkpoint отстаёт от perf.json')
+                 watched.append((folder,key,item))
+@@ -361,11 +401,11 @@
+         if 'previous.pt' not in own:
+             super().put(Path('previous.pt'),self.good)
+         self.episodes = self.start
+-        print('R21 ·',self.source,'→',self.start,'эпизодов · резерв',self.recovered)
++        print('R22 ·',self.source,'→',self.start,'эпизодов · резерв',self.recovered)
+ 
+     def report(self, state, stage='', error=None):
+         self.guard()
+-        summary = dict(version=21,guardSchema=2,state=state,stage=stage,error=error,
++        summary = dict(version=22,guardSchema=2,state=state,stage=stage,error=error,
+                        source=self.source,recovered=self.recovered,episodes=self.episodes,
+                        saved_at=self.saved_at,updated_at=time.time(),
+                        remaining_seconds=max(0,int(self.minutes*60-time.time()+self.started)))
+@@ -379,7 +419,8 @@
+         if live.exists():
+             snapshot = json.loads(live.read_text())
+             if snapshot.get('episodes') == self.episodes:
+-                summary.update(policy=snapshot.get('policy'),window=snapshot.get('window'))
++                summary.update(policy=snapshot.get('policy'),window=snapshot.get('window'),
++                               r22Origin=snapshot.get('r22Origin'),best22=snapshot.get('best22'))
+         path = self.base/'status.json'
+         path.write_text(json.dumps(summary,ensure_ascii=False))
+         super().put(Path('status.json'),path)
+@@ -496,7 +537,7 @@
+             dest=(repo if path.startswith('tools/clash-replay/') else d/'project')/path
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             dest.write_text(body)
+-        stage('R21 · проверка кэша моста и тесты адаптера')
++        stage('R22 · проверка кэша моста и тесты адаптера')
+         game=bundle/'lib/libg.so'
+         original=digest(game)
+         bridge=bundle/'lib/libclash_sim.so'
+@@ -513,7 +554,7 @@
+                 if digest(binary)!=manifest[binary.name]:raise ValueError('cache checksum')
+             r['cached']=True
+         # Compile the private binding in this session only. Never modify Drive's cache.
+-        stage("R21.4.1 · сборка моста гарнизонов")
++        stage("R22 · сборка моста гарнизонов")
+         run(sys.executable,"-B",d/"project/rl/raid_assets.py",bundle)
+         # Use the API 34 target libraries. Host glibc fortified wrappers are not Bionic ABI.
+         abi=root/"apex/com.android.runtime/lib64/bionic"
+@@ -539,9 +580,9 @@
+             r['restore_seconds']=time.perf_counter()-start
+             r['cpu']=os.cpu_count()
+             env.update(PYTHONPATH=str(d/'project'),RL_INTERVAL='1',RL_DELTA='1')
+-            stage("R21.4.1 · проверка гарнизонов во всех районах")
++            stage("R22 · проверка гарнизонов во всех районах")
+             run(sys.executable,"-B","-m","rl.guard_check",env=env,timeout=180)
+-            stage("R21.4.1 · гарнизоны проверены · обучение")
++            stage("R22 · гарнизоны проверены · обучение")
+             env.update(DASHBOARD_MINUTES=str(DASHBOARD_MINUTES),EVOLVE_DEFENSE=str(int(EVOLVE_DEFENSE)),HASTE_BONUS=str(HASTE_BONUS),HASTE_EPISODES=str(HASTE_EPISODES),CHECK_INTERVAL=str(RANDOM_BASE_CHECK_INTERVAL))
+             env.update(R15_COMPARE='0',SPECIAL=json.dumps(SPECIAL),FINAL=str(int(FINAL)))
+             env.update(R15_FAST='1',R15_NEXT='0',R15_PROBE_BATCHES='0',R15_PPO_EPOCHS='2',R15_FIXED='32',
+@@ -566,16 +607,16 @@
+                             if time.monotonic()-last_poll>=60:
+                                 last_poll=time.monotonic()
+                                 try:
+-                                    raw=api.get_media(fileId=book_id).execute(num_retries=1)
++                                    raw=api.get_media(fileId=store.book_id).execute(num_retries=1)
+                                     incoming=focus['read_saved'](raw)
+                                     if incoming!=active_rows:
+                                         focus['publish'](focus_path,incoming)
+                                         active_rows=incoming
+                                 except Exception as exc:
+                                     message=str(exc) if type(exc)==ValueError else type(exc).__name__
+-                                    print('R21 · проценты без изменений ·',message[:150],flush=True)
++                                    print('R22 · проценты без изменений ·',message[:150],flush=True)
+                         log=(log+[line])[-14:]
+-                        if line.startswith(('R21 ·','До обучения','Итог')) or line[:1].isdigit():
++                        if line.startswith(('R22 ·','До обучения','Итог')) or line[:1].isdigit():
+                             print(line.strip()[:200],flush=True)
+                     if proc.wait():raise RuntimeError(''.join(log)[-1600:])
+                 except BaseException:
+@@ -595,7 +636,7 @@
+ 
+ 
+ 
+-    print('R21 ·',MINUTES,'минут',out.parent,flush=True)
++    print('R22 ·',MINUTES,'минут',out.parent,flush=True)
+     try:
+         with tempfile.TemporaryDirectory(dir='/content') as temp:main(P(temp))
+     except Exception:
+@@ -603,5 +644,4 @@
+         store.report('failed',r.get('stage','start'),sys.exc_info()[0].__name__)
+         raise
+     info=json.loads((out.parent/'perf.json').read_text())
+-    print('R21 · эпизоды',info['start'],'→',info['end'],'· повторов специализаций',info['specialReplays'])
+-
++    print('R22 · эпизоды',info['start'],'→',info['end'],'· повторов специализаций',info['specialReplays'])
+--- a/trainer/rl/dashboard.py
++++ b/trainer/rl/dashboard.py
+@@ -17,15 +17,16 @@
+     total=[]
+     for district in active:
+         st=states[district]
+-        rows=[r for r in st.get('pairs',[]) if r['style']=='policy']
++        rows=[r for r in st.get('pairs',[]) if r['style']=='policy' and not r.get('finishOnly')]
+         total.extend(rows)
+         window.extend(st.get('pairs',[]))
+-        data[district]=dict(custom=monitor(st.get('pairs',[])),policy=stats(rows),last64=stats(rows[-64:]),
++        data[district]=dict(custom=monitor([r for r in st.get('pairs',[]) if not r.get('finishOnly')]),policy=stats(rows),last64=stats(rows[-64:]),
+             sources={k:stats([r for r in rows if r.get('source')==k]) for k in ('champion','mutation','human')},
+             checks=st.get('checks',[])[-2:])
+     return dict(utc=datetime.now(timezone.utc).isoformat(),episodes=episodes,r15Episodes=episodes-origin,
+         evolve=evolve,nextBonus=rate if episodes-origin<duration else 0,
+-        health=health(states,active),objective=OBJECTIVE,matched=comparison(states,active,origin),custom=monitor(window),window='last 1024 pairs per district',policy=stats(total),districts=data)
++        health=health(states,active),objective=OBJECTIVE,matched=comparison(states,active,origin),custom=monitor([r for r in window if not r.get('finishOnly')]),
++        finishOnly=stats([r for r in window if r.get('finishOnly')]),window='last 1024 pairs per district',policy=stats(total),districts=data)
+ 
+ def read(f):
+     return json.loads(f.read_text(encoding='utf8'))
+@@ -37,8 +38,9 @@
+     from rl.objective import comparison
+     from rl.objective import health
+     db['health']=health(m['results'],m['active'])
+-    db['matched']=comparison(m['results'],m['active'],m['r15Origin'])
+-    db['r21Origin']=m.get('r21Origin',m['episodes'])
++    db['matched']=comparison(m['results'],m['active'],m['r22Origin'])
++    db['r22Origin']=m.get('r22Origin',m['episodes'])
++    db['best22']=m.get('best22')
+     db['data']={}
+     for district in m['active']:
+         state=m['results'][district]
+--- a/trainer/rl/dashboard15.html
++++ b/trainer/rl/dashboard15.html
+@@ -1,9 +1,9 @@
+ <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>R21 · Рейды</title>
++<title>R22 · Рейды</title>
+ <style>
+ *{box-sizing:border-box}body{font:15px/1.45 system-ui;color:#e4eefa;background:#0e1623;max-width:1280px;margin:auto;padding:16px}h1{font-size:28px;margin:4px 0}h2{font-size:18px;margin:0 0 10px}strong,b{color:#70e1c1}strong{font-size:26px;display:block}p,label,summary{color:#b0c4d9}section,details,.metric,select{background:#182537;border:1px solid #30445c;padding:14px;border-radius:12px;margin:10px 0;overflow:auto}select{display:block;width:100%;color:white;font-size:16px;margin:3px 0;padding:10px}.grid{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}table{width:100%;white-space:nowrap;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:7px;border-bottom:1px solid #314257}th{color:#b0c4d9;font-size:13px}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#182537;max-width:52vw;white-space:normal;overflow-wrap:anywhere}button{background:none;color:#74d8ff;border:0;text-align:left;cursor:pointer;font:inherit}summary{cursor:pointer}small{color:#a4bad1}.metric{margin:2px 0}progress{accent-color:#71ddbd;width:74px}
+ </style>
+-<b>СТОЛИЦА / R21</b><h1>Две атаки на район</h1><p id="status"></p>
++<b>СТОЛИЦА / R22</b><h1>Две атаки на район</h1><p id="status"></p>
+ <div id="filters" class="grid"></div><main id="out"></main>
+ <script>
+ const db=__DATA__;
+@@ -21,7 +21,8 @@
+ menu('bid','Планировка',{'':'Все базы'})
+ menu('mode','Шахтёры',{'':'Все режимы',cap5:'До 5',cap3:'До 3',cap0:'Без шахтёров',open:'Без лимита'})
+ menu('style','Выбор армии',{policy:'Свободный',special:'Специализации','all':'Все стили',dc_ground:'Хоги + пламенные',dc_air:'Воздух + пламенные',dc_golem:'Голем + пламенные',dc_sparky:'Спарки + пламенные',dc_wizard:'6–8 магов',dc_any:'Пламенные + поддержка',balloons_haste:'Шары + Спешка',sparky_haste:'Спарки + Спешка',golem_haste:'Голем + Спешка',sparky:'Спарки',golem:'Голем',inferno:'Пламенный дракон',air:'Воздух',freeze:'Заморозка',haste:'Спешка',nopekka:'Без ПЕККИ',carts:'Повозки'})
+-menu('period','Период',{current:'Только R21',window:'Всё окно',last:'Текущий запуск',late:'Вторая половина',early:'Первая половина'})
++menu('scope','Прохождение',{full:'Полное',finish:'Добивание',all:'Все'})
++menu('period','Период',{current:'Только R22',window:'Всё окно',last:'Текущий запуск',late:'Вторая половина',early:'Первая половина'})
+ const val=k=>el(k).value, districts=()=>ds.filter(d=>!val('d')||d==val('d'))
+ function source(r){let s=val('src');return s=='all'||s==r.source||r.source=='human'&&(s=='default'&&r.default||s=='custom'&&!r.default)}
+ function boards(){
+@@ -40,12 +41,11 @@
+ const board=b=>!val('bid')||b==val('bid'),cnt=(w,c)=>w.filter(x=>x==c).length,army=w=>group(w,x=>x).map(([k,v])=>v.length+'× '+esc(k)).join(', ')
+ function draw(){
+  let D=districts(),mid=all.length?(all[0].step+all.at(-1).step)/2:0
+- let z=all.filter(r=>D.includes(r.d)&&source(r)&&mode(r.mode)&&style(r.style)&&board(r.board)&&({current:r.version===21,window:true,last:r.step*16>=db.start,late:r.step>mid,early:r.step<=mid})[val('period')])
++ let z=all.filter(r=>(val('scope')=='all'||!!r.finishOnly==(val('scope')=='finish'))&&D.includes(r.d)&&source(r)&&mode(r.mode)&&style(r.style)&&board(r.board)&&({current:r.version===22,window:true,last:r.step*16>=db.start,late:r.step>mid,early:r.step<=mid})[val('period')])
+  let out='<div class="grid">'+['Пар атак','Разрушение, %','Рекорд, %','2★ и выше','Трёшки','Доля трёшек'].map((k,i)=>'<div class="metric">'+k+'<strong>'+stats(z)[i]+'</strong></div>').join('')+'</div>'
+- out+=section('Цель R21 · 3★ за две атаки',table(['Срез','3★ движка / N','Доля','★ при неудаче','Сред. %','HP 2-й армии'],[z,z.filter(r=>r.mode=='cap5')].map((a,i)=>[i?'Только cap5':'Выборка',sum(a,r=>r.reward)+' / '+a.length,pct(a,r=>r.reward),avg(a.filter(r=>!r.reward),r=>r.score[0]),avg(a,damage),avg(a,r=>r.score[2])]))+'<small>Исход по движку. В счётчике трёшек выше исключены несовпадения реплея. Доля в обучающей выборке не заменяет независимый контроль.</small>')
++ out+=section('Цель R22 · 3★ за две атаки',table(['Срез','3★ движка / N','Доля','★ при неудаче','Сред. %','HP 2-й армии'],[z,z.filter(r=>r.mode=='cap5')].map((a,i)=>[i?'Только cap5':'Выборка',sum(a,r=>r.reward)+' / '+a.length,pct(a,r=>r.reward),avg(a.filter(r=>!r.reward),r=>r.score[0]),avg(a,damage),avg(a,r=>r.score[2])]))+'<small>Исход по движку. В счётчике трёшек выше исключены несовпадения реплея. Доля в обучающей выборке не заменяет независимый контроль.</small>')
+  out+=section('Сигнал обучения · выбранный срез',table(['Решила 3★','Прогресс без 3★','Нулевая цель'],[[sum(z,r=>Math.abs(r.ppoTarget)==.5),sum(z,r=>Math.abs(r.ppoTarget)>0&&Math.abs(r.ppoTarget)<.5),sum(z,r=>r.ppoTarget===0)]])+'<small>Эпизоды, включая обе стороны сравнения. Все районы за последние '+db.health.n+' эпизодов · 3★ '+db.health.clears+' · энтропия войск '+(db.health.unitH?.toFixed(2)??'—')+'</small>'+(db.health.alert?'<p style="color:#ffbd78">Внимание · 256 эпизодов без трёшки. Проверьте контроль.</p>':''))
+- const recent=group(z.filter(r=>r.source=='human'&&r.windowN!=null),r=>[r.d,r.board,r.mode,r.style].join('/'))
+- out+='<details><summary>Вес неудач · последние 200 попыток</summary>'+table(['База','Лимит','Стиль','3★ / N','Вес'],recent.map(([k,a])=>{const r=a.at(-1);return [esc(r.name),esc(r.mode),esc(r.style),r.windowWins+' / '+r.windowN,r.failureWeight.toFixed(6)]}))+'<small>История до последнего выбранного сравнения. Для R21 две неудачи дают нулевую сравнительную цель.</small></details>'
++ if(db.best22)out+=section('Лучшая модель · '+db.best22.at,table(['Контроль','3★','2★ и выше','Снос, %'],[[db.best22.n,db.best22.rank[0],db.best22.rank[1],(db.best22.rank[2]/db.best22.n).toFixed(2)]])+'<small>Одинаковые недефолтные базы и сиды. Валидация исключена.</small>')
+  const panel=db.matched.filter(r=>mode(r.mode))
+  out+=section('Контроль от старта · все районы',panel.length?table(['Группа','Режим','Эпизод','N','3★ старт','3★ сейчас','Получено','Потеряно'],panel.map(r=>[esc(r.kind),r.mode,r.at,r.n,r.before,r.after,r.gained,r.lost]))+'<small>Совпадают район, база, режим и сид. Из фильтров применяется только лимит шахтёров.</small>':'Ожидается повтор на тех же базах и сидах.')
+  if(!z.length)out+='<p>В выбранном срезе пока нет боёв. Проверьте фильтры и охват коллекции.</p>'
+@@ -96,7 +96,7 @@
+  out+='<details><summary>Оптимизация · все пакеты выбранного района</summary>'+table(['Район','Эпизод','3★ / N','Loss','Градиент','MSE','H войск','H чар','H клетки','H задержки','H паузы','P действия'],diags.sort((a,b)=>b[1]-a[1]))+'</details>'
+  el('out').innerHTML=out
+ }
+-el('status').textContent='Эпизод '+db.episodes+' · с начала R21 +'+(db.episodes-db.r21Origin)+' · запуск с '+db.start+' · до 1 024 пар на район · защита '+(db.evolve?'активна':'заморожена')
++el('status').textContent='Эпизод '+db.episodes+' · с начала R22 +'+(db.episodes-db.r22Origin)+' · запуск с '+db.start+' · до 1 024 пар на район · защита '+(db.evolve?'активна':'заморожена')
+ el('out').onclick=e=>{if(e.target.dataset.board){el('bid').value=e.target.dataset.board;draw()}}
+ boards();draw()
+ </script></html>
+--- a/trainer/rl/focus.py
++++ b/trainer/rl/focus.py
+@@ -11,7 +11,7 @@
+     for label,group in [('Семь районов',rows[:9]),('Утёсы',rows[9:])]:
+         free=[100-sum(col) for col in zip(*group)]
+         for i,n in enumerate(free,1):
+-            if n<0:raise ValueError(f'{label}, столбец {i} — сумма {100-n}%')
++            if n<13:raise ValueError(f'{label}, столбец {i} — сумма {100-n}%, максимум 87%')
+         result[label]=free
+     return result
+ 
+@@ -30,4 +30,4 @@
+     tmp=path.with_suffix('.tmp')
+     tmp.write_text(json.dumps(rows))
+     tmp.replace(path)
+-    print('R21 · свободный выбор (%)',totals,flush=True)
++    print('R22 · свободный выбор (%)',totals,flush=True)
+--- a/trainer/rl/objective.py
++++ b/trainer/rl/objective.py
+@@ -1,7 +1,7 @@
+ """Terminal objective for a whole raid. No dependency on engine or Torch."""
+ from fractions import Fraction
+ 
+-OBJECTIVE = 'clear21'
++from rl.raid22 import OBJECTIVE
+ WINDOW = 200
+ MIN_SAMPLES = 32
+ CLEAR_THRESHOLD = .30
+--- a/trainer/rl/perf.py
++++ b/trainer/rl/perf.py
+@@ -61,13 +61,13 @@
+     return net.xy[3](out.view(-1,4,25,25)).flatten(1)
+ 
+ 
+-def compact(net,x,f,legal,spell,a,lengths,inverse,aux):
++def compact(net,x,f,legal,spell,a,lengths,inverse,aux,initial=None):
+     # Share only identical army previews within this optimizer step.
+     m,z = encode(net,x)
+     z = z[inverse]
+     z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
+     padded = torch.nn.utils.rnn.pad_sequence(z.split(lengths),batch_first=True)
+-    y = net.mem(padded)[0]
++    y = net.mem(padded,initial)[0]
+     y = torch.cat([r[:n] for r,n in zip(y,lengths)])
+     if aux:
+         return None,torch.nn.functional.linear(y,net.head.weight[-4:],net.head.bias[-4:]),None
+--- a/trainer/rl/train.py
++++ b/trainer/rl/train.py
+@@ -10,7 +10,9 @@
+ import random
+ from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
+ from rl import raid15 as raid
+-from rl.objective import clear_targets,paired,prior_window,record_result,MAX_FAILURE_WEIGHT,health,OBJECTIVE, reward, quality, panel_rank, prepare_district
++from rl import raid22
++from rl.raid22 import targets as clear_targets, OBJECTIVE
++from rl.objective import health, reward, quality, panel_rank, prepare_district
+ from rl import perf, lab
+ from rl.transfer import Transfer
+ from rl import waves as w18, cliffs
+@@ -24,6 +26,7 @@
+ INTERVAL=int(os.getenv('CHECK_INTERVAL','1024'))
+ if BONUS!=0 or DURATION<0 or INTERVAL<0:raise ValueError('R15 settings')
+ 
++# Backward-compatible R12/R15 helper. R22 uses raid22.schedule.
+ def source_slot(turn,j):
+     # Two human boards per four matched comparisons, rotate across caps.
+     k=(j%4+turn//2+2*(j//4))%4
+@@ -190,7 +193,12 @@
+         good=tensor(valid)
+         target=tensor(targets).float()[good]
+         if perf.FAST:
+-            lp,v,ent=perf.compact(net,x.float(),f,mask,sp,a,lengths,tensor(index),aux)
++            initials=[getattr(rows,'initial',None) for rows,_,_ in group]
++            initial=None
++            if any(h is not None for h in initials):
++                empty=next(h for h in initials if h is not None).new_zeros(1,1,net.mem.hidden_size)
++                initial=torch.cat([h if h is not None else empty for h in initials],dim=1)
++            lp,v,ent=perf.compact(net,x.float(),f,mask,sp,a,lengths,tensor(index),aux,initial)
+         else:
+             _,lp,v,_,ent=net(x.float(),f,mask,sp,actions=a,batch=len(group))
+         v=v[good]
+@@ -337,21 +345,32 @@
+         ck=torch.load(source,map_location='cpu',weights_only=True)
+         if ck.get('schema')!=('R15-trapd-1' if source==cp else 'R13-trapd-1') or ck['cards']!=names:
+             raise ValueError('Incompatible R15 checkpoint')
+-        if source==cp and ck.get('objective') not in ('paired_recent200_v1',OBJECTIVE):
++        if source==cp and ck.get('objective') not in ('paired_recent200_v1','clear21',OBJECTIVE):
+             raise ValueError('R15 objective mismatch')
+         opt=restore(net,ck)
+         for group in opt.param_groups:group["lr"]=.00015
+         if ck.get('objective')!=OBJECTIVE:
+             reset_return_head(net,opt)
+         if source!=cp:
+-            print('R21 · импорт R13',ck['step']*B,'· цель 3★ · окно 200',flush=True)
++            print('R22 · импорт R13',ck['step']*B,'· цель 3★ · окно 200',flush=True)
+     else:
+         raise FileNotFoundError(source)
+     step=ck['step']
+-    r21_origin=ck.get('r21Origin',step*B)
++    r22_origin=ck.get('r22Origin',step*B)
++    best22=ck.get('best22')
++    control22=ck.get('control22')
++    new22=ck.get('objective')!=OBJECTIVE
+     origin=ck.get("r15Origin",step*B)
+     guard_origin=ck.get('guardOrigin',step*B) if ck.get('guardSchema')==2 else step*B
+     states=ck['districts']
++    if new22:
++        # Keep the model, optimiser, board populations and pin choices, not stale
++        # panel results, foreign replay paths or old-objective telemetry.
++        for st in states.values():
++            st.update(pairs=[], diagnostics=[], panel=[], panel21=[], checks=[],
++                      recent=[], replays={}, lifetime={}, clearWindow={}, records={}, score=[])
++            for key in ('fixed', 'fixedAt', 'fixedBoard'):
++                st.pop(key,None)
+     defenses=json.loads((root/'rl/defenses.json').read_text())
+     labels=MODES+('universal',)
+     miner=names.index('Super Miner')
+@@ -385,10 +404,10 @@
+                 return (sum(v[1] for v in stats)/count,sum(v[2] for v in stats)/count,bid) if count else (4,101,bid)
+             st['r15Human']=min(train,key=difficulty)
+         boards[slug]=(base,train,hold)
+-        print('R21 ·',slug,'· обучение',len(train),'· отложено',len(hold),'· замен',st['wins'],flush=True)
++        print('R22 ·',slug,'· обучение',len(train),'· отложено',len(hold),'· замен',st['wins'],flush=True)
+     for slug in active:prepare(slug)
+     first_template=first
+-    print('R21 ·',device,'· старт',step*B,flush=True)
++    print('R22 ·',device,'· старт',step*B,flush=True)
+     workers=int(os.environ['R9_WORKERS'])
+     if pipe is not None:workers=1
+     with lab.processes() as group, serve.ReplayPool(workers,worker_command=local_worker_command()) as pool, ThreadPoolExecutor(workers) as threads:
+@@ -408,8 +427,10 @@
+         for k in names:
+             if k not in engine.cards:raise ValueError('unknown card '+k)
+         @torch.no_grad()
+-        def play(job):
++        def play(job, fork=None):
+             seed,board,mode,style,template=job
++            sample_seed=seed
++            task_seed=raid22.task_seed(seed)
+             rng=random.Random(seed)
+             condition=[float(('cap3' if mode=='cap0' else mode)==m) for m in MODES[:3]]+[float(mode=='cap0')]+[float(first['district']==v) for v in IDS.values()]
+             trace=[]
+@@ -455,19 +476,26 @@
+                     raise RuntimeError('preview mismatch')
+                 preview=actual
+                 if key is not None:previews[key]=actual
+-            first_met=False
+             decisions=[[],[]]
+             constrained=[]
+             dragon_log=[]
+             dc=style in cliffs.STYLES
+-            focus_phase=seed%2
++            focus_phase=task_seed%2
+             watch=first['district']==IDS['dragon_cliffs']
+-            for phase in (0,1):
++            # Share the real first result and recurrent memory. Each continuation
++            # gets its own copies. Only fresh decisions in phase two enter PPO.
++            resume=bool(fork)
++            if resume:
++                (seed,trace,stats,memory,hist,hidden,preview,dragon_log,
++                 decisions,rejected)=copy.deepcopy(fork['prefix'])
++                state=trace[0]['result']
++                rows=raid22.Continuation(hidden)
++            for phase in ((1,) if resume else (0,1)):
+                 if perf.FAST:
+                     with profile.measure('network'):
+                         preview16=preview.astype(np.float16)
+                         features=perf.encode(net,torch.as_tensor(preview16[None],device=device).float())[1]
+-                task=w18.constraint('golem_haste' if style=='golem' else style,phase,first_met,seed)
++                task=w18.constraint('golem_haste' if style=='golem' else style,phase,focus_phase==0,task_seed)
+                 carried=bool(phase and any(c['type']==engine.cards[w18.HASTE][0] for c in state['carry']))
+ 
+                 focused=dc and phase==focus_phase
+@@ -495,7 +523,7 @@
+                         w18.restrict(legal,task,names,counts,cfg['spells'],kind,air_mask,
+                                      cost,left[kind],cfg['troop_spaces'])
+                         if focused:
+-                            cliffs.mask(style,seed,names,cost,counts,legal,left[kind],kind,phase,air_mask)
++                            cliffs.mask(style,task_seed,names,cost,counts,legal,left[kind],kind,phase,air_mask)
+                         if style=='zero':legal[miner]=False
+                         if preset:
+                             idx=names.index(preset[len(orders)])
+@@ -514,11 +542,9 @@
+                         counts[c]+=1
+                         left[kind]-=cost[c]
+                         orders.append(dict(card=names[c],at=len(orders),x=35,y=36))
+-                met=w18.matches(style,[o['card'] for o in orders],costs,raid.AIR,cfg['troop_spaces'])
+                 if task and not w18.matches(task,[o['card'] for o in orders],costs,raid.AIR,cfg['troop_spaces']):raise ValueError(('unmet',style,phase))
+-                if focused and not cliffs.met(style,seed,[o['card'] for o in orders],raid.AIR,costs):
++                if focused and not cliffs.met(style,task_seed,[o['card'] for o in orders],raid.AIR,costs):
+                     raise ValueError(('unmet cliff task',style,phase))
+-                if not phase:first_met=met
+                 recipe=dict(name='r9',district=first['district'],orders=orders)
+                 check_cap(recipe,mode)
+                 assert army.spaces(recipe,cfg)==(cfg['troop_spaces'],cfg['spell_spaces'])
+@@ -605,13 +631,18 @@
+                     hist[:2]=0
+                     preview=image(b,hist)
+                     preview[12:26]=0
++                    if phase==0 and fork is not None:
++                        fork['prefix']=copy.deepcopy((seed,trace,stats,memory,hist,hidden,
++                                                      preview,dragon_log,decisions,rejected))
++                        rows=raid22.Continuation(hidden)
+             selection=[]
+             for probabilities in decisions:
+                 if probabilities:
+                     probs=torch.stack(probabilities)[:,tracked_ids]
+                     selection.append([(int(n),round(float(s),6)) for n,s in
+                                       zip((probs>0).sum(0).tolist(),probs.sum(0).tolist())])
+-            return (int(result['stars']),float(result['percent']),float(hp)),rows,rejected,dict(seed=seed,trace=trace,mode=mode,style=style,dragonLog=dragon_log,selection=selection,constrained=constrained,reactions=dict(stats))
++            return (int(result['stars']),float(result['percent']),float(hp)),rows,rejected,dict(seed=seed,sampleSeed=sample_seed,taskSeed=task_seed,
++                finishOnly=isinstance(rows,raid22.Continuation),trace=trace,mode=mode,style=style,dragonLog=dragon_log,selection=selection,constrained=constrained,reactions=dict(stats))
+         def summary(data):
+             scores=[d[0] for d in data]
+             return dict(n=len(data),maxMiners=max(check_cap(w['recipe'],d[3]['mode']) for d in data for w in d[3]['trace']),
+@@ -636,7 +667,7 @@
+         next_dashboard=0
+         def save():
+             with profile.measure('save'):save_files()
+-            info=dict(variant='R21',start=last*B,end=step*B,elapsed=time.monotonic()-start,
++            info=dict(variant='R22',start=last*B,end=step*B,elapsed=time.monotonic()-start,
+                       seconds=profile.snapshot(),incremental=perf.NEXT,fast=perf.FAST,device=device,workers=workers,
+                       fixed=perf.FIXED,interval=INTERVAL,cache=cache,ppoThreads=perf.PPO_THREADS,
+                       compiled=os.getenv('R15_NATIVE')=='1',processBatches=group.batches,
+@@ -652,22 +683,28 @@
+                 write(district+'/pairs.json',st.get('pairs',[]))
+                 st['diversity']=dict(niches=len(st.get('niches',{})),depths={k:v['depth'] for k,v in st.get('branches',{}).items()},families={k:len(v) for k,v in st['elites'].items()})
+             tmp=path/'latest.part'
+-            torch.save(dict(schema='R15-trapd-1',demoRecent=list(memory.recent),r21Origin=r21_origin,guardSchema=2,guardOrigin=guard_origin,objective=OBJECTIVE,cards=names,model=net.state_dict(),opt=opt.state_dict(),step=step,r15Origin=origin,districts=states),tmp)
++            torch.save(dict(schema='R15-trapd-1',demoRecent=list(memory.recent),r22Origin=r22_origin,best22=best22,control22=control22,guardSchema=2,guardOrigin=guard_origin,objective=OBJECTIVE,cards=names,model=net.state_dict(),opt=opt.state_dict(),step=step,r15Origin=origin,districts=states),tmp)
+             tmp.replace(cp)
+-            write('metrics.json',dict(version=21,trackedCards=tracked,r21Origin=r21_origin,guardSchema=2,guardOrigin=guard_origin,objective=OBJECTIVE,r15Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=cliffs.current(step*B-r21_origin,os.getenv('FOCUS_PATH')),workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
++            if best22 and best22['at']==step*B:
++                # Same atomic, resumable snapshot as latest. No second torch.save.
++                link=path/'best22.part'
++                link.unlink(missing_ok=True)
++                os.link(cp,link)
++                link.replace(path/'best.pt')
++            write('metrics.json',dict(version=22,trackedCards=tracked,r22Origin=r22_origin,best22=best22,control22=control22,guardSchema=2,guardOrigin=guard_origin,objective=OBJECTIVE,r15Origin=origin,evolve=EVOLVE,hasteBonus=BONUS,hasteEpisodes=DURATION,checkInterval=INTERVAL,special=cliffs.current(step*B-r22_origin,os.getenv('FOCUS_PATH')),workers=workers,episodes=step*B,start=last*B,seconds=round(time.monotonic()-start),
+                 active=active,results={s:{k:v for k,v in d.items() if k not in ('pop','past','origin','donors','elites','history','branches','niches','pairs','clearWindow')} for s,d in states.items()}))
+             if os.environ.get('R9_MODE')=='train':
+                 try:
+                     from rl.dashboard import snapshot,generate
+-                    live=snapshot(states,active,step*B,origin,EVOLVE,BONUS,DURATION)
+-                    live.update(r21Origin=r21_origin,guardSchema=2,guardOrigin=guard_origin,r21Episodes=step*B-r21_origin)
++                    live=snapshot(states,active,step*B,r22_origin,EVOLVE,BONUS,DURATION)
++                    live.update(r15Episodes=step*B-origin,r22Origin=r22_origin,best22=best22,control22=control22,guardSchema=2,guardOrigin=guard_origin,r22Episodes=step*B-r22_origin)
+                     write('live.json',live)
+                     if dashboard_interval>0 and time.monotonic()>=next_dashboard:
+                         generate([path],path/'dashboard.html')
+                         next_dashboard=time.monotonic()+dashboard_interval
+-                        print('R21 · dashboard.html ·',step*B,flush=True)
++                        print('R22 · dashboard.html ·',step*B,flush=True)
+                 except Exception as exc:
+-                    print('R21 · dashboard error',str(exc)[:160],flush=True)
++                    print('R22 · dashboard error',str(exc)[:160],flush=True)
+         def replay(board,record):
+             state=None
+             for wave in record['trace']:
+@@ -770,7 +807,7 @@
+                         write(slug+'/island_'+label+'.json',child)
+             d['history']=(d['history']+[e])[-64:]
+             write(slug+'/defense_history.json',[e for e in d['history'] if e['step']*B>d['r15Start']])
+-        def logbattle(slug,d,board,run,source,amount,target,window):
++        def logbattle(slug,d,board,run,source,amount,target):
+             score,_,_,rec=run
+             mode,style=rec['mode'],rec['style']
+             key=mode+'_'+style
+@@ -805,7 +842,8 @@
+             d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
+             row=d['pairs'][-1]
+             info=d['catalog'].get(row['board'],dict(name=source+'_'+row['board'][:10],default=False))
+-            row.update(**info,version=21,reward=reward(score),ppoTarget=target,windowN=window[0],windowWins=window[1],failureWeight=window[2],actions=hashlib.sha256(json.dumps([w['commands'] for w in rec['trace']]).encode()).hexdigest()[:20],seed=rec['seed'],waves=raid.behavior(rec,cfg['spells'],62.5),
++            row.update(**info,version=22,reward=reward(score),ppoTarget=target,finishOnly=rec['finishOnly'],
++                       sampleSeed=rec['sampleSeed'],taskSeed=rec['taskSeed'],actions=hashlib.sha256(json.dumps([w['commands'] for w in rec['trace']]).encode()).hexdigest()[:20],seed=rec['seed'],waves=raid.behavior(rec,cfg['spells'],62.5),
+                        reactions=rec['reactions'],rejected=int(run[2]),family=str(family))
+             row['constrained']=rec['constrained']
+             row['hasteCarried']=len(waves)>1 and any(c['type']==engine.cards[w18.HASTE][0] for c in rec['trace'][0]['result']['carry'])
+@@ -823,15 +861,14 @@
+                 for entry,wave in zip(row['dragonLog'],rec['trace'],strict=True):
+                     entry['infernoTicks']=[c[0] for c in wave['commands'] if c[1]==cliffs.DRAGON]
+             if style in cliffs.STYLES:
+-                phase=rec['seed']%2
++                phase=rec['taskSeed']%2
+                 row['taskWaves']=[]
+-                if phase<len(waves) and cliffs.met(style,rec['seed'],waves[phase],raid.AIR,costs):
++                if phase<len(waves) and cliffs.met(style,rec['taskSeed'],waves[phase],raid.AIR,costs):
+                     row['taskWaves']=[phase+1]
+                     if style=='dc_golem' and phase:
+                         row['taskWaves']=[1,2] if row['hasteCarried'] else ([2] if row['hasteDrops2'] else [])
+             row['carry']=len(rec['trace'][0]['result']['carry']) if len(waves)>1 else 0
+             row['verified']=bool(replay(board,rec)) if source=='human' and score[0]==3 else None
+-            record_result(d,row)
+             if row['verified'] is not False:raid.archive(path,slug,d,board,row,rec)
+             if source=='human':
+                 key14='/'.join((row['board'],mode,style))
+@@ -840,7 +877,7 @@
+                 tally[1]+=int(score[0]>=2)
+                 tally[2]+=int(score[0]==3 and row['verified'] is True)
+                 tally[3]+=score[1]
+-                if score[1]>tally[4]:tally[4:]=[score[1],rec['seed']-2000000+1]
++                if score[1]>tally[4]:tally[4:]=[score[1],rec['sampleSeed']-2000000+1]
+             families=stat.setdefault('families',{})
+             record=families.setdefault(family,[0,0,0])
+             record[0]+=1;record[1]+=score[0];record[2]+=score[1]
+@@ -907,9 +944,16 @@
+             d['finalPanel']=panel
+             d['humanWallMatches']={k:{bid:len(walls(b)&walls(ref)) for bid,ref in train.items()} for k,b in zip(labels,d['pop'])}
+             d['wallChanges']={k:len(walls(a)-walls(b)) for k,a,b in zip(labels,d['origin'],d['pop'])}
+-            print('R21 ·',slug,'· %',[(m,next(iter(panel[m].values()))['pct']) for m in MODES],flush=True)
++            print('R22 ·',slug,'· %',[(m,next(iter(panel[m].values()))['pct']) for m in MODES],flush=True)
+         def control(at):
++            nonlocal best22,control22
+             with profile.measure('control'):control_all(at)
++            control22=raid22.panel(states,active,at)
++            if best22 and best22['identity']!=control22['identity']:
++                print('R22 · состав контроля изменился, best сохранён',flush=True)
++            elif not best22 or control22['rank']>best22['rank']:
++                best22=control22
++            print('R22 · контроль',at,control22['rank'],'N',control22['n'],'best',best22['at'],flush=True)
+         def control_all(at):
+             import copy
+             state=random.getstate()
+@@ -919,7 +963,7 @@
+             try:
+                 for district in active:
+                     st,baseline,humans,held=select(district)
+-                    print('R21 · контроль',district,at,flush=True)
++                    print('R22 · контроль',district,at,flush=True)
+                     panel={}
+                     for bid,info in sorted(st['catalog'].items(),key=lambda x:x[1]['name']):
+                         name=info['name'].lower()
+@@ -935,7 +979,7 @@
+                         results={m:assess(target,m,[825000+100*list(IDS).index(district)+i]) for i,m in enumerate(MODES)}
+                         row=dict(at=at,kind=group,board=bid,results=results,seeds={m:825000+100*list(IDS).index(district)+i for i,m in enumerate(MODES)})
+                         history=st.get('panel',[])+[row]
+-                        st['panel']=[x for x in history if x['at']==origin]+[x for x in history if x['at']!=origin][-124:]
++                        st['panel']=[x for x in history if x['at']==r22_origin]+[x for x in history if x['at']!=r22_origin][-124:]
+                     # Independent panel. Never re-pin the original baseline.
+                     extra=st.setdefault('panel21',[])
+                     for bid,info in sorted(st['catalog'].items()):
+@@ -947,7 +991,7 @@
+                         seeds={m:925000+10*offset+i for i,m in enumerate(MODES)}
+                         results={m:assess(humans[bid],m,[seed]) for m,seed in seeds.items()}
+                         extra.append(dict(at=at,board=bid,name=info['name'],seeds=seeds,results=results))
+-                    st['panel21']=extra[-64:]
++                    st['panel21']=[x for x in extra if x['at']==r22_origin]+[x for x in extra if x['at']!=r22_origin][-64:]
+                     excluded=set(humans)|set(held)|{ident(x) for x in st['pop']}
+                     for kind,seed in [('fixed',710000),('fresh',810000+at*16)]:
+                         for attempt in range(8):
+@@ -980,12 +1024,12 @@
+                 cell=sorted(check.reachable())[0]
+                 for drop in drops[:3]:
+                     if check.try_drop(Drop(drop.card,*cell)) is None:raise RuntimeError('rapid drop '+slug)
+-            print('R21 · проверка движка',slug,flush=True)
++            print('R22 · проверка движка',slug,flush=True)
+         if os.getenv('R15_COMPARE')=='1':
+             original=copy.deepcopy(net.state_dict())
+             if not cp.exists():raise ValueError('Save R15 before comparing')
+             old=torch.load(path.parent/'R13_multi_v1/latest.pt',map_location='cpu',weights_only=True)
+-            if old['step']*B!=origin:print('R21 · R13 изменился после импорта',origin,'→',old['step']*B,flush=True)
++            if old['step']*B!=origin:print('R22 · R13 изменился после импорта',origin,'→',old['step']*B,flush=True)
+             if old['cards']!=names:raise ValueError('Card mismatch')
+             comparison=dict(r13=old['step']*B,r15=step*B,rows=[])
+             net.eval()
+@@ -1000,13 +1044,13 @@
+                             row[key]=assess(board,m,[seed])
+                         comparison['rows'].append(row)
+                 write('comparison.json',comparison)
+-                print('R21 · сравнение',district,flush=True)
++                print('R22 · сравнение',district,flush=True)
+             for key in ['R13','R15']:
+                 rows=[row[key] for row in comparison['rows']]
+                 print('Итог',key,len(rows),sum(r['clears'] for r in rows),round(sum(r['pct'] for r in rows)/len(rows),2),flush=True)
+             return
+-        if INTERVAL and (step*B==r21_origin or not all(states[x].get('panel') for x in active)) and os.environ['R9_MODE']=='train':
+-            print('R21 · стартовый контроль',step*B,flush=True)
++        if INTERVAL and (new22 or not best22) and os.environ['R9_MODE']=='train':
++            print('R22 · стартовый контроль',step*B,flush=True)
+             control(step*B)
+             save()
+         duration=float(os.environ['R9_MINUTES'])*60
+@@ -1014,10 +1058,10 @@
+             return time.monotonic()-start<duration or step-last<len(active)
+         previous_schedule=None
+         while keep_training():
+-            schedule=cliffs.current(step*B-r21_origin,os.getenv('FOCUS_PATH'))
++            schedule=cliffs.current(step*B-r22_origin,os.getenv('FOCUS_PATH'))
+             if schedule!=previous_schedule:
+-                column=1+int(step*B-r21_origin>=15000)+int(step*B-r21_origin>=25000)
+-                print('R21 · столбец',column,'· новых эпизодов',step*B-r21_origin,'· свободно (%)',
++                column=1+int(step*B-r22_origin>=15000)+int(step*B-r22_origin>=25000)
++                print('R22 · столбец',column,'· новых эпизодов',step*B-r22_origin,'· свободно (%)',
+                       [100-sum(g.values()) for g in schedule.values()],flush=True)
+                 previous_schedule=schedule
+             slug=active[step%len(active)]
+@@ -1027,25 +1071,12 @@
+             jobs=[];layouts=[];sources=[]
+             amount=BONUS if step*B-origin<DURATION else 0
+             banned=set(hold)|set(train)|{ident(b) for b in pop}
+-            for j in range(8):
+-                mode=MODES[(j+turn)%4]
+-                style='policy' if j<4 else ('policy','policy','explore' if turn%2==0 else 'wild','archive' if turn%4==3 else 'policy')[j-4]
+-                elite={k:v for k,v in d['elites'][mode].items()
+-                       if w18.valid_route(v['waves'])}
+-                tasks=schedule.get(slug,schedule['*'])
+-                style=raid.task(slug,turn,j,tasks) or 'policy'
+-                if style=='archive' and not elite:style='policy'
+-                source=source_slot(turn,j)
++            tasks=schedule.get(slug,schedule['*'])
++            plan=raid22.schedule(slug,d['catalog'],turn,tasks)
++            for j,(bid,source,mode,style,finish) in enumerate(plan):
+                 board=pop[(turn+j+turn//5)%len(pop)]
+                 if source=='human':
+-                    if train:
+-                        bid=raid.human_id(train,turn,MODES.index(mode),slug)
+-                        if lab.LEARN and style=='policy':
+-                            chosen=lab.frontier(train,bid,d.get('clearWindow',{}),mode,turn)
+-                            diverted+=int(chosen!=bid)
+-                            bid=chosen
+-                        board=train[bid]
+-                    else:source='champion'
++                    board=train[bid]
+                 elif source=='mutation':
+                     for trial in range(4):
+                         child=change(slug,board,'mixed',9100000+step*32+j*4+trial)
+@@ -1055,7 +1086,7 @@
+                     else:source='champion'
+                 sources.extend([source]*2)
+                 for _ in range(2):
+-                    template=min(random.sample(list(elite.values()),min(8,len(elite))),key=lambda a:a.get('tries',1))['waves'] if style=='archive' else None
++                    template=None
+                     jobs.append((2000000+B*step+len(jobs),board,mode,style,template))
+                     layouts.append(board)
+             if os.environ['R9_MODE']=='bench':
+@@ -1068,7 +1099,7 @@
+                         elapsed=time.monotonic()-begin
+                         rejected=sum(int(x[2]) for x in trial)
+                         results[nworkers]=dict(seconds=round(elapsed,3),episodes=len(trial),rejected=rejected)
+-                        print('R21 ·',nworkers,'workers',results[nworkers],flush=True)
++                        print('R22 ·',nworkers,'workers',results[nworkers],flush=True)
+                         write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
+                         del trial
+                 return
+@@ -1077,30 +1108,18 @@
+                 engine.zone_cache=cache
+             previews.clear()
+             with profile.measure('rollout'):
+-                data=None
+-                if lab.SYSTEM and not group.failed:
+-                    try:data=group.collect(net,slug,jobs,cache,workers)
+-                    except (OSError,EOFError,TimeoutError) as exc:
+-                        group.failed=True
+-                        group.close()
+-                        print('R21 · fallback to threads',repr(exc),flush=True)
+-                if data is None:data=list(threads.map(play,jobs))
+-            prior=[]
+-            for i in range(0,len(data),2):
+-                _,board,mode,style,_=jobs[i]
+-                if jobs[i+1][1] is not board or jobs[i+1][2:4]!=(mode,style):
+-                    raise ValueError('unmatched training jobs')
+-                prior.append(prior_window(d,ident(board),mode,style) if sources[i]=='human'
+-                             else (0,0,MAX_FAILURE_WEIGHT))
+-            prior=[(n,wins,0.) for n,wins,_ in prior]
++                pairs=[(jobs[2*j],jobs[2*j+1],plan[j][4]) for j in range(8)]
++                batches=threads.map(lambda pair:raid22.collect_pair(play,pair),pairs)
++                data=[a for pair in batches for a in pair]
+             targets15=clear_targets([a[0] for a in data])
+             for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
+-                with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value,prior[idx//2])
++                with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value)
+             if any(row['verified'] is False for row in d['pairs'][-len(data):]):
+-                raise RuntimeError('R21: replay mismatch before PPO')
++                raise RuntimeError('R22: replay mismatch before PPO')
+             rehearsal=memory.take() if lab.LEARN or TRANSFER else None
+             if lab.LEARN or TRANSFER:
+                 for record,run in zip(d['pairs'][-len(data):],data,strict=True):
++                    if record['finishOnly']:continue
+                     memory.add((slug,record['board'],record['mode']),record,run[1],names)
+             with profile.measure('ppo'):
+                 if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
+@@ -1110,12 +1129,13 @@
+                 finally:
+                     if perf.PPO_THREADS!=1:torch.set_num_threads(1)
+             diag.update(positives=sum(reward(a[0]) for a in data),n=len(data),
++                        finishEpisodes=sum(r[3]['finishOnly'] for r in data),
+                         progress=sum(0<abs(v)<.5 for v in targets15),
+                         decisive=sum(abs(v)==.5 for v in targets15))
+             step+=1;d['batches']+=1
+             d['diagnostics']=(d.get('diagnostics',[])+[dict(at=step*B,**diag)])[-128:]
+             if EVOLVE and turn%2==1:duel(slug,d,hold)
+-            checked=INTERVAL and (step*B-origin)//INTERVAL>((step-1)*B-origin)//INTERVAL
++            checked=INTERVAL and (step*B-r22_origin)%INTERVAL==0
+             if checked:
+                 control(step*B)
+                 d,base,train,hold=select(slug)
+@@ -1135,15 +1155,15 @@
+                     tmp.replace(path/slug/'best.pt')
+             if checked or step==last+1 or step%2==0:
+                 if health(states,active)['alert']:
+-                    print('R21 · внимание · 0 трёшек за 256 эпизодов',flush=True)
+-                print('R21 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· R15 +',B*step-origin,flush=True)
++                    print('R22 · внимание · 0 трёшек за 256 эпизодов',flush=True)
++                print('R22 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· R22 +',B*step-r22_origin,flush=True)
+                 save()
+         if step%2 and step!=last+1 and not checked:save()
+         if queue:queue.close()
+         if os.environ.get('FINAL')!='1':return
+         for slug in active:
+             d,base,train,hold=select(slug)
+-            print('R21 · финальные проверки',slug,flush=True)
++            print('R22 · финальные проверки',slug,flush=True)
+             report(slug,d,base,train,hold,True)
+             save()
+         print('Итог ·',B*step,flush=True)
+--- a/trainer/rl/transfer.py
++++ b/trainer/rl/transfer.py
+@@ -36,7 +36,7 @@
+         if r['style'] in COMBO:cards.add(HASTE)
+         if target=='balloons':cards.add('Rocket Balloon Squad')
+         if target in cliffs.STYLES:
+-            cards=set(cliffs.needs(target,demo.seed))
++            cards=set(cliffs.needs(target,r.get('taskSeed',demo.seed)))
+             if target=='dc_golem':cards.add(HASTE)
+         for row in rows:
+             mask=row[5] if len(row)>5 else row[2]
