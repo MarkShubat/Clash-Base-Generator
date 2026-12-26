@@ -11,6 +11,7 @@ def build(archive, output):
             z.extractall(tmp)
         subprocess.run(['git','apply','--no-index','--whitespace=error',str(HERE/'trainer.patch')],cwd=tmp,check=True)
         (Path(tmp)/'trainer/tests/rl/test_clear.py').write_bytes((HERE/'test_clear.py').read_bytes())
+        (Path(tmp)/"trainer/rl/cliffs.py").write_bytes((HERE/"cliffs.py").read_bytes())
         with zipfile.ZipFile(output,'w') as z:
             for p in sorted(Path(tmp).rglob('*')):
                 if p.is_file():

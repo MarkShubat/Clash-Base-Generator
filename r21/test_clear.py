@@ -73,3 +73,46 @@ class TestClear(unittest.TestCase):
         self.assertFalse(waves.valid_route([[],[waves.GOLEM]]))
         self.assertTrue(waves.valid_route([[waves.HASTE],[waves.GOLEM]]))
         self.assertTrue(waves.valid_route([['Mega Sparky','Rage'],['Mega Sparky','Frost']]))
+
+    def test_schedule21(self):
+        from rl import cliffs as c
+        for delta,n in [(0,40),(14999,40),(15000,35),(24999,35),(25000,30)]:
+            for d,p in c.plan(delta).items():
+                self.assertEqual(sum(p.values()),n)
+                self.assertEqual(d=='dragon_cliffs',bool(set(c.STYLES)&set(p)))
+                self.assertIn('freeze',p)
+
+    def test_cliff_roster(self):
+        from rl import cliffs as c
+        import json
+        from pathlib import Path
+        cfg=json.loads((Path(__file__).resolve().parents[2]/'config/capital_army.json').read_text())
+        costs={k:v['spaces'] for k,v in cfg['units'].items()}|cfg['spells']
+        names=sorted(costs)
+        air=np.array([k in train.raid.AIR for k in names])
+        spell=np.array([k in cfg['spells'] for k in names])
+        cost=np.array([costs[k] for k in names])
+        rng=np.random.default_rng(2121)
+        for style in c.STYLES:
+            for mode,cap in train.CAP.items():
+                for seed in range(24):
+                    phase=seed%2
+                    carried=style=='dc_golem' or seed%4==3
+                    counts=np.zeros(len(names),int)
+                    cards=[]
+                    for kind,left in enumerate([250,7]):
+                        while left:
+                            legal=(spell==bool(kind)) & (cost<=left)
+                            train.limits(legal,counts,names.index('Super Miner'),mode)
+                            waves.route_mask(legal,names,counts,cost,left,phase,kind,carried)
+                            free=legal.copy()
+                            c.mask(style,seed,names,cost,counts,legal,left,kind,phase,air)
+                            self.assertTrue(legal.any(),(style,seed,left,cards))
+                            self.assertFalse((legal & ~free).any())
+                            j=rng.choice(np.flatnonzero(legal))
+                            counts[j]+=1
+                            left-=cost[j]
+                            cards.append(names[j])
+                    self.assertTrue(c.met(style,seed,cards,train.raid.AIR,costs))
+                    if style=='dc_wizard':self.assertNotIn(c.HASTE,cards)
+                    if cap is not None:self.assertLessEqual(cards.count('Super Miner'),cap)
