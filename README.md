@@ -17,3 +17,16 @@
 Начать с [карты](REPO_MAP.md) и [текущего состояния](PROGRESS.md). [Список задач](CHECKLIST.md) отделён от [истории](docs/archive/). В [плане защитника](docs/DEFENDER.md) описаны фреймы, пилот и условия перехода.
 
 Из корня на Linux с Python 3.12 выполнить `python r20/test_runtime.py` и `python r19/test_storage.py`. Для тестов сети требуются PyTorch CPU и NumPy. Веса, секреты и пользовательские данные остаются вне Git.
+
+## R23 · контроль зоны
+
+Запустить обе ячейки notebooks/R23.ipynb на Drive, CPU. При первом запуске берётся R22_multi_v1, далее R23_multi_v1. До 2048 эпизодов за запуск, бюджет 600 минут. Маркировка R22 в логах тренера сохраняется для paired22. Диагностика R23 refusal включена.
+
+Сборка из чистого каталога проекта с локальными копиями R22 на Drive:
+
+```sh
+python r23/build.py r22.zip candidate
+python r23/release.py r22.zip candidate R22.ipynb
+# После загрузки архива и отдельной блокировки
+python r23/release.py r22.zip candidate R22.ipynb "$RELEASE_ID" "$LEASE_ID"
+```
