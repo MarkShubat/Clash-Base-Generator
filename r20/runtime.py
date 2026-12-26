@@ -56,6 +56,27 @@ def validate(path, districts):
 
 
 class SafeStore(DriveStore):
+    def listing(self, parent, only=None):
+        items = super().listing(parent, only)
+        if (parent != getattr(self,'target',None) or only or
+                not getattr(self,'cp_id',None)):
+            return items
+        # Drive list can lag writes. Check the exact object before guard AND put.
+        cp = self.api.get(fileId=self.cp_id, fields=FIELDS+',parents,trashed').execute(num_retries=5)
+        if (cp['id'] != self.cp_id or cp['name'] != 'latest.pt' or cp['trashed']
+                or parent not in cp['parents']
+                or items.get('latest.pt',cp)['id'] != self.cp_id):
+            raise RuntimeError('R20 latest.pt заменён или перемещён')
+        if cp['md5Checksum'] != self.expected_md5:
+            raise RuntimeError('R20 latest.pt изменён, запись отменена')
+        self.version = cp['version']
+        items['latest.pt'] = cp
+        return items
+
+    def write_checkpoint(self, path):
+        super().put(Path('latest.pt'),path)
+        self.expected_md5 = checksum(path)
+
     def guard(self):
         self.lease.change('renew')
         super().guard()
@@ -77,6 +98,7 @@ class SafeStore(DriveStore):
         own = self.listing(self.target)
         current = own.get('latest.pt', {})
         self.version, self.cp_id = current.get('version'), current.get('id')
+        self.expected_md5 = current.get('md5Checksum')
         self.recovered = False
         self.saved_at = None
         self.started = time.time()
@@ -134,7 +156,7 @@ class SafeStore(DriveStore):
                 raise RuntimeError('Источник изменился во время переноса')
         self.guard()
         if not current or self.recovered:
-            super().put(Path('latest.pt'),self.good)
+            self.write_checkpoint(self.good)
         if 'previous.pt' not in own:
             super().put(Path('previous.pt'),self.good)
         self.episodes = self.start
@@ -172,7 +194,7 @@ class SafeStore(DriveStore):
             if count > self.episodes:
                 super().put(Path('previous.pt'),self.good)
             self.guard()
-            super().put(rel,path)
+            self.write_checkpoint(path)
             shutil.copyfile(path,self.good)
             self.episodes, self.saved_at = count, time.time()
         else:

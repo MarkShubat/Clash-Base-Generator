@@ -60,6 +60,10 @@ class Tests(unittest.TestCase):
 
     def test_resume(self):
         api=Fake()
+        def get(fileId,fields):
+            parent,meta,_=api.data[fileId]
+            return Mock(execute=lambda **kw:dict(meta,parents=[parent],trashed=False))
+        api.get=get
         root=api.add('root','Clash-Base-Generator')
         training=api.add(root,'training')
         def add(parent,name,body):
@@ -85,6 +89,18 @@ class Tests(unittest.TestCase):
                 return s
             s=restore(1)
             self.assertEqual(s.start,4503*16)
+            api.data[s.cp_id][1]['version']='8'
+            s.report('running','init')
+            self.assertEqual(s.version,'8')
+            original=api.list
+            def delayed(**kw):
+                rows=original(**kw).execute()['files']
+                return Mock(execute=lambda **k:dict(files=[m for m in rows if m['id']!=s.cp_id]))
+            with patch.object(api,'list',side_effect=delayed):
+                s.guard()
+            with patch.object(api,'get',return_value=Mock(execute=lambda **kw:dict(
+                    api.data[s.cp_id][1],id='replacement',parents=[s.target],trashed=False))):
+                with self.assertRaises(RuntimeError):s.guard()
             (s.run/'latest.pt').write_bytes(b'4504')
             (s.run/'perf.json').write_text(json.dumps(dict(start=s.start,end=4504*16,elapsed=10)))
             s.sync(True)
