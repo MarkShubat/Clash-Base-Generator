@@ -1,5 +1,6 @@
 # Карта репозитория
 
+R19 — [запуск](r19/README.md), [сборка](r19/build.py), [Drive API](r19/storage.py), [OAuth](r19/authorize.py), [тесты](r19/test_storage.py), [ноутбук](notebooks/R19.ipynb). Тренер из R18 без изменений.
 R18 — [сборщик из R17](r18/build.py), [правила волн](r18/waves.py), [тесты](r18/test_waves.py), [ноутбук](notebooks/R18.ipynb). Изолированная ветка experiment/r18-waves, результаты на Drive в training/R18_multi_v1. [Проверка запуска и продолжения](r18/test_notebook.py).
 
 R17 — `r17/build.py` собирает эксперимент из R16, `r17/transfer.py` хранит проверенные демонстрации, `r17/test_transfer.py` проверяет отбор.
