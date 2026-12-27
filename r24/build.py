@@ -53,7 +53,7 @@ edit('train',("'paired_recent200_v1','clear21',OBJECTIVE","'paired22',OBJECTIVE"
  ("top=max(data,key=lambda row:row[0])","top=max(data,key=lambda row:result_key(row[0]))"),
  ("if list(score)>entry['score']","if result_key(score)>result_key(entry['score'])"),("if list(score)>d['records'].get(label,[])","if label not in d['records'] or result_key(score)>result_key(d['records'][label])"),("sum(v[1] for v in stats)/count","sum(v[3] for v in stats)/count"))
 edit('raid15',("rank=[first['stars'],first['pct'],score[2]]","rank=[first['pct'],score[2]]\n    def key24(s):return s[0]==3,s[1],s[2]"),("lambda k:slots[k]['score']","lambda k:key24(slots[k]['score'])"),("slots[slot]['score']>=score","key24(slots[slot]['score'])>=key24(score)"))
-edit('test_r15',('assertGreater(rank(4,19,650','assertLess(rank(4,19,650'),('assertGreater(rank(4,19,651,1','assertEqual(rank(4,19,651,1'),('assertGreater(rank(10','assertEqual(rank(10'))
+edit('test_r15',('reward = .10 + .10 * tanh','reward = .20 * tanh'),('2 stars at 99% beat 1 at 40%','99% beats 40% regardless of stars'),('assertGreater(rank(4,19,650','assertLess(rank(4,19,650'),('assertGreater(rank(4,19,651,1','assertEqual(rank(4,19,651,1'),('assertGreater(rank(10','assertEqual(rank(10'))
 edit('test_r22',('self.assertGreater(r.target((2,51),(1,95)),0)',"""self.assertGreater(r.target((1,81),(2,69)),0)
         self.assertEqual(r.targets([(2,71),(1,71)]),[0,0])
         for stars in range(3):

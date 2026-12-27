@@ -1,5 +1,7 @@
 # Карта проекта
 
+R24.ipynb использует исправленный r24.1.zip из [сборщика R24](r24/build.py).
+
 [R24](r24/README.md) · [сборщик](r24/build.py) · [ячейки](r24/book.py) · [проверки](r24/check.py) · [Colab](notebooks/R24.ipynb).
 
 Сначала [правила](AGENTS.md), [состояние](PROGRESS.md) и [открытые задачи](CHECKLIST.md). Сверить ветку с GitHub. Загрузка ноутбука на Drive выполняется отдельно от Git.

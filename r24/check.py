@@ -45,3 +45,10 @@ if __name__=='__main__':
  except ValueError as e:assert '106576' in str(e)
  else:raise AssertionError('early import')
  print('R24 OK')
+# Check the PPO fixture against the exact expected expression even without Torch.
+from math import tanh
+fixture=Path('v/trainer/tests/rl/test_r15.py').read_text()
+block=fixture[fixture.index('        delta = '):fixture.index('        actual = sorted')]
+exec(textwrap.dedent(block))
+assert r.targets([(3,100,0),(3,100,50),(2,99,10),(1,40,0)])==[0,0,reward,-reward]
+print('PPO targets',reward)
