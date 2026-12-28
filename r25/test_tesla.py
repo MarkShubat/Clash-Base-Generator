@@ -53,3 +53,34 @@ class Tesla(unittest.TestCase):
         cmd = dict(c=dict(x=42*512,y=9*512))
         self.assertTrue(b._shown_tesla(cmd,NS(card='unit')))
         self.assertFalse(b._shown_tesla(cmd,NS(card='spell')))
+
+    def test_second_army_sees_last_tick_reveals(self):
+        from rl.train import second_preview, image
+        b = Battle.__new__(Battle)
+        cells = {(x, 7) for x in range(30, 46)}
+        palette = {'Mega Tesla':dict(w=2,h=2,group='defense',hidden=True),
+                   'Trap':dict(w=1,h=1,group='trap',hidden=True)}
+        b.engine = NS(cat={'modes':{'capital':palette}}, zone_cache='verify',
+                      zone=NS(reachable=lambda *args:cells.copy()))
+        items = [dict(key=k, x=30+3*i, y=7, level=4)
+                 for i,k in enumerate(['Mega Tesla']*4+['Trap'])]
+        b.request = dict(board=dict(items=items))
+        b.snapshot = dict(actorFrame=(0,[]),actorVisualFrame=(0,[]))
+        b.hp = {0:2400,1:2400,2:1040,4:1}
+        b.revealed = frozenset({2})
+        hist = np.zeros((3,50,50))
+        for fast in (False,True):
+            b.engine.incremental = fast
+            before = image(b,hist)
+            for pct in (50,51,99):
+                state = dict(percent=pct,remaining=[2400,2400,1040,0,1])
+                x = second_preview(b,hist,state)
+                for i in range(5):
+                    shown = i == 2 or (i < 2 and pct >= 51)
+                    pos = 30+3*i
+                    self.assertEqual(x[3,7,pos],int(shown))
+                    self.assertEqual(x[0,7,pos],int(not shown))
+                    self.assertEqual(x[4,7,pos]>0,shown)
+                    self.assertEqual(x[10,7,pos]>0,shown)
+                np.testing.assert_array_equal(before,image(b,hist))
+                self.assertEqual(b.revealed,{2})

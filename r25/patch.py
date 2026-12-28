@@ -106,6 +106,24 @@ def resume(doc,""")
            '# Cache only public buildings. Add live reveals at each observation.')
     change('reactive', 'structures=self.visible.intersection(b.hp)\n        if not self.structures.issubset(structures):',
            "structures=self.visible.union(getattr(b,'revealed',())).intersection(b.hp)\n        if self.structures != structures:")
+    change('train', 'def image(b,hist):', """def second_preview(b, hist, result):
+    # A last-tick kill can cross 50% before the final native reveal sample.
+    # Only augment the first-wave terminal observation, never the shared opener.
+    from copy import copy
+    if result['percent'] >= 51:
+        view = copy(b)
+        view.revealed = b.revealed.union(
+            i for i, item in enumerate(b.request['board']['items'])
+            if item['key'] == 'Mega Tesla' and result['remaining'][i] > 0)
+        b = view
+    preview = image(b, hist)
+    preview[12:26] = 0
+    return preview
+
+
+def image(b,hist):""")
+    change('train', '                    preview=image(b,hist)\n                    preview[12:26]=0',
+           '                    if phase == 0:preview=second_preview(b,hist,result)')
     change('train', 'blocked_zone=None', 'blocked_zone=None\n                    refusals=[]')
     change('train', 'zone_key = (b.hp.keys(), getattr(b, "_jumps", ()))',
            'zone_key = (b.hp.keys(), getattr(b, "_jumps", ()), b.revealed)')
