@@ -36,3 +36,5 @@ R24.ipynb использует исправленный r24.1.zip из [сбор
 | Старые выпуски | [R15](docs/R15.md), [производительность](docs/R15-perf.md), docs/archive/. Makefile обслуживает только R15 |
 
 На Drive в Clash-Base-Generator лежат notebooks/, runtime/, training/ и hall_of_fame/район/ с отдельным validation/. Сохранить R12 для первоначального импорта R13. Редактор развивается в отдельном Clash-Base-Editor.
+
+[Коллекция hof_v001 и демонстрации E7.2-human](docs/DECISIONS.md) · [порядок внедрения](CHECKLIST.md).
