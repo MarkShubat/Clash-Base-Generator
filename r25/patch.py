@@ -66,6 +66,20 @@ def resume(doc,""")
             rows[:] = [r for r in rows if len(r) < 4 or r[3] != -3]
             self.revealed = shown
         self.garrison.consume(v["defenseFrames"])''')
+    change(cap, '        self.garrison.capture(tick, v)', """        self._first_wave_teslas(v.get('destruction', 0))
+        self.garrison.capture(tick, v)""")
+    change(cap, '    def observe(self):', """    def _first_wave_teslas(self, percent):
+        # Native reveal can lag the public district score by several ticks.
+        # A resumed session has a wave-local score and its own cumulative trigger.
+        if percent < 51 or self.request.get('remaining') is not None:
+            return
+        if not hasattr(self, '_public_teslas'):
+            self._public_teslas = frozenset(
+                i for i,item in enumerate(self.request['board']['items'])
+                if item['key'] == 'Mega Tesla')
+        self.revealed = self.revealed.union(i for i in self._public_teslas if i in self.hp)
+
+    def observe(self):""")
     change(cap, 'hit = jumps ==', """hit = self.revealed == getattr(self, '_zone_shown', None) and jumps ==""")
     change(cap, '        if hit and result != self._zone:', '''        # A reveal bars the footprint, not a new four-tile margin or flood barrier.
         for i in self.revealed - dead:

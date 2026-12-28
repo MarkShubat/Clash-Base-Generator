@@ -41,3 +41,28 @@ def verify_teslas(engine):
             if not second.done:
                 second.step(second.end)
             assert second.result()['percent'] == 100
+
+    # First wave: the distant Tesla used to stay invisible for ticks 1336..1347.
+    import numpy as np
+    from collections import Counter
+    from rl.reactive import Observer, advance
+    from rl.train import image
+    doc['board']['items'] = items[:3]
+    recipe['orders'].append(dict(card=card,x=48,y=27,at=1))
+    with engine.session(doc, recipe, 300004) as live:
+        assert live.try_drop(Drop('Super PEKKA',48,33)) is not None
+        live.step(1335)
+        stats = Counter()
+        Observer(np.zeros((50,50)),stats).start(live)
+        hist = np.zeros((3,50,50))
+        assert live.snapshot['destruction'] == 34 and not live.revealed
+        assert image(live,hist)[3,7,39] == 0
+        live.step(1336)
+        assert live.snapshot['destruction'] == 67 and live.revealed == {1}
+        assert not live.done and live.inventory[card] == 1
+        advance(live,1400,stats)
+        assert live.tick == 1336 and stats['building']
+        decision = image(live,hist)
+        assert decision[3,7,39] and decision[4,7,39] and decision[10,7,39]
+        assert cells.isdisjoint(live.reachable())
+        assert live.try_drop(Drop(card,43,7)) is not None

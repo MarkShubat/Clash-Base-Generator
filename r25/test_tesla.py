@@ -84,3 +84,22 @@ class Tesla(unittest.TestCase):
                     self.assertEqual(x[10,7,pos]>0,shown)
                 np.testing.assert_array_equal(before,image(b,hist))
                 self.assertEqual(b.revealed,{2})
+
+    def test_first_wave_threshold_while_still_playing(self):
+        b = Battle.__new__(Battle)
+        b.request = dict(board=dict(items=[dict(key=k) for k in
+                         ('Mega Tesla','Trap','Mega Tesla','Mega Tesla')]))
+        b.hp = {0:2400,1:1,2:2400}
+        b.revealed = frozenset({0})
+        b._first_wave_teslas(50)
+        self.assertEqual(b.revealed,{0})
+        b._first_wave_teslas(51)
+        self.assertEqual(b.revealed,{0,2})
+        b.revealed = frozenset()
+        del b.hp[0]
+        b._first_wave_teslas(52)
+        self.assertEqual(b.revealed,{2})
+        b.request['remaining'] = [0,1,2400,0]
+        b.revealed = frozenset()
+        b._first_wave_teslas(51)
+        self.assertFalse(b.revealed)
