@@ -26,6 +26,37 @@ def build(source, dest):
             if (used >= 512) break;
         }
         if (type == 63000055) {''')
+    # The native second attack sees only surviving buildings.
+    change('engine/guards', 'def resume(doc,', """def tesla_threshold(palette, items, remaining):
+    scored = [i for i, it in enumerate(items)
+              if palette[it['key']]['group'] not in ('trap', 'wall')]
+    alive = sum(remaining[i] > 0 for i in scored)
+    if not alive or len(scored) > 100:
+        raise ValueError('Unsupported Capital building count')
+    # First destruction count strictly above half, translated to the
+    # engine's ceil-rounded percentage for this wave alone.
+    needed = len(scored)//2 + 1 - (len(scored) - alive)
+    return max(0, (100 * needed + alive - 1) // alive)
+
+
+def resume(doc,""")
+    change('engine/guards', '    expected = list(slots(items))', """    if any(it['key']=='Mega Tesla' and state['remaining'][i] > 0 for i,it in enumerate(items)):
+        doc['teslaThreshold'] = tesla_threshold(catalogue['modes']['capital'], items, state['remaining'])
+    expected = list(slots(items))""")
+    native = 'trainer/tools/clash-replay/standalone_replay.c'
+    body = files[native].decode()
+    for old, new in [
+        ('struct ClashSession {', 'struct ClashSession {\n    int tesla_threshold;'),
+        ('static int restore_ammo(ClashSession *session);',
+         'static int update_teslas(ClashSession *, int);\nstatic int restore_ammo(ClashSession *session);'),
+        ('&& !restore_ammo(session)', '&& (!restore_ammo(session) || !update_teslas(session,1))'),
+        ('if (!restore_guards(session,next))', 'if (!restore_guards(session,next) || !update_teslas(session,0))'),
+        ('#include "guards.h"', '#include "guards.h"\n' + Path(__file__).with_name('tesla.h').read_text()),
+    ]:
+        if body.count(old) != 1:
+            raise ValueError(old)
+        body = body.replace(old, new)
+    files[native] = body.encode()
     cap = 'engine/capital'
     change(cap, 'self.sent, self.spent = [], set()', '''self.sent, self.spent = [], set()
         self.revealed = frozenset()''')
@@ -44,6 +75,26 @@ def build(source, dest):
                                      for x in range(d["w"]) for y in range(d["h"]))
         if hit and result != self._zone:''')
     change(cap, 'self._cached_jumps = jumps', 'self._zone_shown = self.revealed\n            self._cached_jumps = jumps')
+    change(cap, '    def try_drop(self, drop):', """    def _shown_tesla(self, cmd, drop):
+        if not self.revealed or self.engine.cards[drop.card][2]:
+            return False
+        x, y = (cmd['c'][axis]//512 - self.margin for axis in ('x', 'y'))
+        for i in self.revealed:
+            item = self.request['board']['items'][i]
+            if i in self.hp and 0 <= x-item['x'] < 2 and 0 <= y-item['y'] < 2:
+                return True
+        return False
+
+    def try_drop(self, drop):""")
+    change(cap, '        self.trying=True', """        if self._shown_tesla(cmd, drop):
+            self._advance(now+1, [])
+            self.snapshot['commandApplied'] = [False]
+            return None
+        self.trying=True""")
+    change(cap, '            cmd["c"]["base"]["t"] = now', """            if drop is not None and self._shown_tesla(cmd, drop):
+                self.failed = True
+                raise RuntimeError('troop on revealed Tesla')
+            cmd["c"]["base"]["t"] = now""")
     change('perf', "if not hasattr(b,'_planes'):", """shown = getattr(b, 'revealed', frozenset())
     if not hasattr(b,'_planes') or shown != getattr(b, '_plane_shown', None):
         b._plane_shown = shown""")
@@ -67,6 +118,10 @@ def build(source, dest):
                 row['refusals']=[w['refusals'] for w in rec['trace']]
                 write(slug+'/last_refusal.json',dict(layout=board,seed=rec['seed'],trace=rec['trace'],step=step))
             row['constrained']=rec""")
+    files['trainer/rl/tesla_check.py'] = Path(__file__).with_name('tesla_check.py').read_bytes()
+    change('guard_check', '        mines(engine)', '''        from rl.tesla_check import verify_teslas
+        verify_teslas(engine)
+        mines(engine)''')
     files['trainer/tests/rl/test_tesla.py'] = Path(__file__).with_name('test_tesla.py').read_bytes()
     for name, data in files.items():
         if name.endswith('.py'):

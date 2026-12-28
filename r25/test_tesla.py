@@ -33,3 +33,23 @@ class Tesla(unittest.TestCase):
             np.testing.assert_array_equal(plane,terrain_image(b))
             self.assertEqual(plane[3,7,39], int(visible))
             self.assertEqual(plane[0,7,39], int(not visible))
+
+    def test_original_denominator(self):
+        from rl.engine.guards import tesla_threshold
+        pal = {k:dict(group=k) for k in ('hall','defense','trap','wall')}
+        for total in range(2,101):
+            items = [dict(key=k) for k in ['hall']+['defense']*(total-1)+['trap','wall']]
+            for alive in range(1,total+1):
+                threshold = tesla_threshold(pal,items,[1]*alive+[0]*(total-alive)+[0,1])
+                needed = total//2+1-(total-alive)
+                for n in {0,max(0,needed-1),max(0,needed)}:
+                    self.assertEqual((100*n+alive-1)//alive >= threshold, 2*(total-alive+n)>total)
+
+    def test_spell_exemption(self):
+        b = Battle.__new__(Battle)
+        b.revealed, b.hp, b.margin = {0}, {0:1}, 2
+        b.engine = NS(cards={'unit':(0,1,False),'spell':(1,1,True)})
+        b.request = dict(board=dict(items=[dict(x=39,y=7)]))
+        cmd = dict(c=dict(x=42*512,y=9*512))
+        self.assertTrue(b._shown_tesla(cmd,NS(card='unit')))
+        self.assertFalse(b._shown_tesla(cmd,NS(card='spell')))
