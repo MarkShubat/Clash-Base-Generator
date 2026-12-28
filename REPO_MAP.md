@@ -1,5 +1,6 @@
 # Карта проекта
 
+[Кандидат памяти отказов](r25/patch.py) · [логика](r25/refusals.py) · [тесты](r25/test_refusals.py). В исходный выпуск не входит.
 [R25](r25/README.md) · [маска](r25/zone.py) · [сборка](r25/build.py) · [книга](r25/book.py) · [шаблон](notebooks/R25.ipynb) · [проверка восстановления](r25/check.py) · [регрессии](r25/test_zone25.py) · [нативные пробы](r25/audit.py). Источник сборки на Drive в runtime/releases/r24.1.zip.
 
 R24.ipynb использует исправленный r24.1.zip из [сборщика R24](r24/build.py).

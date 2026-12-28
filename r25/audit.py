@@ -30,6 +30,35 @@ def audit(engine, old_zone, hall, layout, drop):
     print('layouts',tested,'new accepted cells',added)
 
 
+def probe_hidden(engine, drop):
+    """Compare identical commands on the same terrain with and without a Tesla."""
+    card = 'Super Barbarian'
+    district = 'GoblinMinesDistrict'
+    recipe = dict(district=district, orders=[dict(card=card, x=48, y=27, at=i) for i in range(2)])
+    cells = {(x, y) for x in (39, 40) for y in (7, 8)}
+    for hidden in (False, True):
+        items = [dict(key='District Hall', x=35, y=26, level=4)]
+        if hidden:
+            items.append(dict(key='Mega Tesla', x=39, y=7, level=4))
+        doc = dict(kind='capital', board=dict(id=district, items=items))
+        for start in (None, 48, 43):
+            for offset in (0, -0.5, 255/512):
+                failures = set()
+                for x, y in sorted(cells | {(38, 7), (41, 7)}):
+                    with engine.session(doc, recipe, 300004) as battle:
+                        if start:
+                            assert battle.try_drop(drop(card, start, 7)) is not None
+                            battle.step(30)
+                        assert (x, y) in battle.reachable()
+                        if battle.try_drop(drop(card, x+offset, y+offset)) is None:
+                            failures.add((x, y))
+                expected = set()
+                if hidden:
+                    expected = cells if start == 43 else ({(40, 8)} if offset == -0.5 else {(39, 7)})
+                assert failures == expected, (hidden, start, offset, failures)
+    print('Tesla probe OK')
+
+
 def main():
     import os
     trainer, old_file, hall = map(Path,sys.argv[1:])
@@ -48,7 +77,9 @@ def main():
     library = local_catalogues(t.attack.NoPortraits())['capital']
     t.attack.allow_fractions(serve.native_trial)
     with serve.ReplayPool(1,worker_command=local_worker_command()) as pool:
-        audit(CapitalEngine(serve,pool,library,interval=True),old_zone,hall,layout,Drop)
+        engine = CapitalEngine(serve,pool,library,interval=True)
+        probe_hidden(engine, Drop)
+        audit(engine,old_zone,hall,layout,Drop)
 
 
 if __name__ == '__main__':
