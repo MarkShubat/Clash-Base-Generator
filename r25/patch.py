@@ -1,41 +1,81 @@
-"""Offline candidate only. Apply to a clean unpacked R25 trainer directory."""
+"""Build the R25.1 candidate from the pinned R25 release without changing R25."""
 from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import hashlib
 import sys
 
+BASE = '5b25636cd0737475f794453dfd1cfb8c031c593609df88a49d3df06ff4a00078'
 
-def patch(root):
-    path = root/'rl/train.py'
-    src = path.read_text()
-    if hashlib.sha256(src.encode()).hexdigest() != 'dd43cf915b8e85ec73253af07236ca5d56bebc923c653ac0dc2a56e6c396e3ae':
-        raise ValueError('Expected unmodified R25 train.py')
 
-    def span(left, right, replacement):
-        nonlocal src
-        i = src.index(left)
-        src = src[:i] + replacement + src[src.index(right, i):]
+def build(source, dest):
+    if hashlib.sha256(source.read_bytes()).hexdigest() != BASE or source.resolve() == dest.resolve():
+        raise ValueError('Supply original R25 and a separate destination')
+    with ZipFile(source) as z:
+        files = {name: z.read(name) for name in z.namelist()}
 
-    span('                    blocked=set()', '                    streak=0',
-         '                    from rl.refusals import Refusals\n                    refusals=Refusals()\n')
-    span('                        zone_key = ', '                        legal=',
-         '                        jumps=getattr(b, "_jumps", ())\n                        refusals.mask(x[0], b.tick)\n')
-    span('                            if not spell[c]:\n                                blocked.add',
-         '                            hidden=prior_hidden',
-         '                            refusals.record(now,card,u,y,dx,dy,spell[c],jumps)\n')
-    src = src.replace('                            blocked.clear()\n', '').replace(
-        '                        blocked.clear()\n', '').replace('len(blocked)', 'len(refusals.until)')
-    src = src.replace('len(zone_key[1])', 'len(jumps)').replace('len(zone_key[0])', 'len(b.hp)')
-    src = src.replace('trace.append(dict(recipe=recipe,', 'trace.append(dict(refusals=refusals.events,recipe=recipe,')
-    src = src.replace("            row['constrained']=rec", """            if rec['reactions'].get('dropRefused'):
+    def change(name, old, new):
+        path = 'trainer/rl/' + name + '.py'
+        text = files[path].decode()
+        if text.count(old) != 1:
+            raise ValueError((name, old))
+        files[path] = text.replace(old, new).encode()
+
+    # For the pinned 19.32.4 engine only. No hidden positions in the defense stream.
+    change('raid_assets', 'if (type == 63000055) {', '''if (type == 63000035 && ((const unsigned char *)building)[0x171] == 0) {
+            sample[used++]=(ClashDefenseState){.id=read_integer(building,0x30), .angle=-3};
+            if (used >= 512) break;
+        }
+        if (type == 63000055) {''')
+    cap = 'engine/capital'
+    change(cap, 'self.sent, self.spent = [], set()', '''self.sent, self.spent = [], set()
+        self.revealed = frozenset()''')
+    change(cap, 'self.garrison.consume(v["defenseFrames"])', '''for _, rows in v["defenseFrames"]:
+            shown = frozenset(self.placed[r[0]][0] for r in rows
+                              if len(r) > 3 and r[3] == -3 and r[0] in self.placed)
+            rows[:] = [r for r in rows if len(r) < 4 or r[3] != -3]
+            self.revealed = shown
+        self.garrison.consume(v["defenseFrames"])''')
+    change(cap, 'hit = jumps ==', """hit = self.revealed == getattr(self, '_zone_shown', None) and jumps ==""")
+    change(cap, '        if hit and result != self._zone:', '''        # A reveal bars the footprint, not a new four-tile margin or flood barrier.
+        for i in self.revealed - dead:
+            item = board["items"][i]
+            d = self.engine.cat["modes"]["capital"][item["key"]]
+            result.difference_update((item["x"]+x, item["y"]+y)
+                                     for x in range(d["w"]) for y in range(d["h"]))
+        if hit and result != self._zone:''')
+    change(cap, 'self._cached_jumps = jumps', 'self._zone_shown = self.revealed\n            self._cached_jumps = jumps')
+    change('perf', "if not hasattr(b,'_planes'):", """shown = getattr(b, 'revealed', frozenset())
+    if not hasattr(b,'_planes') or shown != getattr(b, '_plane_shown', None):
+        b._plane_shown = shown""")
+    change('perf', "or d.get('hidden'):", "or (d.get('hidden') and i not in shown):")
+    change('train', "or d.get('hidden') or i not in b.hp", "or (d.get('hidden') and i not in getattr(b,'revealed',())) or i not in b.hp")
+    change('reactive', "and not pal[b.request['board']['items'][i]['key']].get('hidden')",
+           "and (i in getattr(b,'revealed',()) or not pal[b.request['board']['items'][i]['key']].get('hidden'))")
+    change('reactive', '# Item indices and visibility flags stay fixed throughout this battle.',
+           '# Cache only public buildings. Add live reveals at each observation.')
+    change('reactive', 'structures=self.visible.intersection(b.hp)\n        if not self.structures.issubset(structures):',
+           "structures=self.visible.union(getattr(b,'revealed',())).intersection(b.hp)\n        if self.structures != structures:")
+    change('train', 'blocked_zone=None', 'blocked_zone=None\n                    refusals=[]')
+    change('train', 'zone_key = (b.hp.keys(), getattr(b, "_jumps", ()))',
+           'zone_key = (b.hp.keys(), getattr(b, "_jumps", ()), b.revealed)')
+    change('train', "stats['dropRefused']+=1", """stats['dropRefused']+=1
+                            if len(refusals)<32:
+                                refusals.append(dict(tick=int(now),card=str(card),cell=[int(u),int(y)],
+                                    offset=[int(dx),int(dy)],jumps=list(zone_key[1]),shown=sorted(zone_key[2])))""")
+    change('train', 'trace.append(dict(recipe=recipe,', 'trace.append(dict(refusals=refusals,recipe=recipe,')
+    change('train', "            row['constrained']=rec", """            if rec['reactions'].get('dropRefused'):
                 row['refusals']=[w['refusals'] for w in rec['trace']]
                 write(slug+'/last_refusal.json',dict(layout=board,seed=rec['seed'],trace=rec['trace'],step=step))
             row['constrained']=rec""")
-    assert 'blocked.clear()' not in src and 'zone_key' not in src
-    compile(src, str(path), 'exec')
-    for dest in ('rl/refusals.py', 'tests/rl/test_refusals.py'):
-        (root/dest).write_bytes(Path(__file__).with_name(Path(dest).name).read_bytes())
-    path.write_text(src)
+    files['trainer/tests/rl/test_tesla.py'] = Path(__file__).with_name('test_tesla.py').read_bytes()
+    for name, data in files.items():
+        if name.endswith('.py'):
+            compile(data, name, 'exec')
+    with ZipFile(dest, 'w') as z:
+        for name, data in sorted(files.items()):
+            z.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+    print(hashlib.sha256(dest.read_bytes()).hexdigest())
 
 
 if __name__ == '__main__':
-    patch(Path(sys.argv[1]))
+    build(*map(Path, sys.argv[1:]))

@@ -49,13 +49,40 @@ def probe_hidden(engine, drop):
                         if start:
                             assert battle.try_drop(drop(card, start, 7)) is not None
                             battle.step(30)
-                        assert (x, y) in battle.reachable()
+                        shown = hidden and start == 43
+                        if hasattr(battle, "revealed"):
+                            assert bool(battle.revealed) == shown
+                            assert ((x, y) in battle.reachable()) == (not shown or (x, y) not in cells)
+                        else:
+                            assert (x, y) in battle.reachable()
                         if battle.try_drop(drop(card, x+offset, y+offset)) is None:
                             failures.add((x, y))
                 expected = set()
                 if hidden:
                     expected = cells if start == 43 else ({(40, 8)} if offset == -0.5 else {(39, 7)})
                 assert failures == expected, (hidden, start, offset, failures)
+    with engine.session(doc, recipe, 300004) as battle:
+        if hasattr(battle, "revealed"):
+            engine.zone_cache = "on"
+            assert cells <= battle.reachable()
+            assert battle.try_drop(drop(card, 43, 7)) is not None
+            battle.step(3)
+            assert cells <= battle.reachable()
+            battle.step(4)
+            assert not cells.intersection(battle.reachable())
+            assert (38, 7) in battle.reachable()
+    if hasattr(battle, "revealed"):
+        breaker = 'Super PEKKA'
+        strong = dict(recipe, orders=[dict(o, card=breaker) for o in recipe["orders"]])
+        with engine.session(doc, strong, 300004) as battle:
+            assert battle.try_drop(drop(breaker, 43, 7)) is not None
+            battle.step(30)
+            assert battle.revealed == {1}
+            assert not cells.intersection(battle.reachable())
+            battle.step(320)
+            assert 1 not in battle.hp and not battle.revealed
+            assert cells <= battle.reachable()
+            assert battle.try_drop(drop(breaker, 40, 7)) is not None
     print('Tesla probe OK')
 
 
