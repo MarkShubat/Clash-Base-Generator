@@ -39,4 +39,6 @@ R24.ipynb использует исправленный r24.1.zip из [сбор
 
 [Коллекция hof_v001 и демонстрации E7.2-human](docs/DECISIONS.md) · [порядок внедрения](CHECKLIST.md).
 
-[Приём коллекции](r26/collection26.py) и [проверки](r26/test_collection26.py) · автономно, вне релиза. PYTHONPATH=trainer:trainer/tools python r26/collection26.py hof_v001 training/R26_multi_v1/metrics.json из окружения распакованного R26.
+[Приём коллекции](r26/collection26.py) и [проверки](r26/test_collection26.py) · включено в R26 HOF. PYTHONPATH=trainer:trainer/tools python r26/collection26.py hof_v001 training/R26_multi_v1/metrics.json из окружения распакованного R26.
+
+[Сборка HOF](r26/hof_build.py) · PYTHONPATH=trainer:trainer/tools python r26/hof_build.py r26.zip hof_v001 metrics.json r26_hof.zip. [Блокнот](r26/hof_book.py) · python r26/hof_book.py R26.ipynb r26_hof.zip DRIVE_ID R26_HOF.ipynb. Данные только в приватном архиве Drive.

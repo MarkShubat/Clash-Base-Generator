@@ -110,3 +110,19 @@ if __name__ == "__main__":
     for slug, (train, held, _) in pools.items():
         print(slug, len(train), len(held), Counter(r["source"] for r in train.values()))
     print("skipped", skipped)
+
+
+WEIGHTS = {"internet": 60, "tournament": 30, "other": 10}
+
+
+def balanced(slug, catalog, turn, focus):
+    rows = {k: dict(v, source=v["source"] if v["source"] in WEIGHTS else "other")
+            for k, v in catalog.items()}
+    return schedule(slug, rows, turn, focus, WEIGHTS)
+
+
+def telemetry(info, snapshot_id):
+    # source and family already describe the rollout and attack mix.
+    return dict(name=info["name"], default=info["default"], hof=snapshot_id,
+                layoutFamily=info.get("family"), layoutSource=info.get("source"),
+                difficulty=info.get("difficulty"))
