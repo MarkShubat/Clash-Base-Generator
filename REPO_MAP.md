@@ -1,5 +1,7 @@
 # Карта проекта
 
+R25.1.1 · python r25/lease_fix.py r25.1.zip и python r25/test_lease_fix.py r25.1.zip. Общий lease с R25.1.
+
 [Перенос Тесл](r25/tesla.h) · [нативный контроль](r25/tesla_check.py).
 
 [Отдельный выпуск R25.1, раскрытие Теслы](r25/patch.py) · [тесты](r25/test_tesla.py). На Drive R25_1.ipynb и r25.1.zip используют сохранение R25. План работы с hall_of_fame см. в CHECKLIST.md.
