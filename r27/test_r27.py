@@ -58,3 +58,41 @@ class Clock(unittest.TestCase):
         full = net(x,f,legal,spell,actions=a,batch=2)[1]
         fast = perf.compact(net,x,f,legal,spell,a,[4,4],torch.arange(8),False)[0]
         torch.testing.assert_close(full,fast,atol=2e-5,rtol=1e-5)
+
+
+class Demonstrations(unittest.TestCase):
+    def test_multiset_and_exclusions(self):
+        import numpy as np
+        from rl.imitate27 import targets, weight
+        rows = [([], [1], [True,False,False], [c,0,0,0,0,0], 0, [True,True,False])
+                for c in (0,1,1)]
+        labels,legal = targets(rows,2)
+        np.testing.assert_allclose(labels[0],[1/3,2/3])
+        np.testing.assert_allclose(labels[1:],[ [0,1],[0,1] ])
+        self.assertTrue(legal[0,1])
+        self.assertEqual(weight(0,128),1)
+        self.assertEqual(weight(96,128),0)
+        self.assertEqual(weight(99999,128),0)
+        rows[-1][5][1] = False
+        with self.assertRaises(ValueError):
+            targets(rows,2)
+
+    def test_closed_cell(self):
+        import numpy as np
+        from types import SimpleNamespace
+        from rl.probe27 import Script, Unavailable
+        r = dict(seed=5, trace=[dict(commands=[[3,"card",1.,1.]])])
+        script = Script(r,"D")
+        script.wave(0)
+        b = SimpleNamespace(sent=[], tick=1)
+        with self.assertRaises(Unavailable):
+            script.action(b,np.zeros((1,50,50)),[False],[0]*6)
+
+    def test_validation_never_falls_back_to_training(self):
+        from rl import demos27
+        from pathlib import Path
+        import json
+        pools = json.loads((Path(demos27.__file__).with_name("hof.json")).read_text())
+        _, held, docs = pools["golem_quarry"]
+        with self.assertRaises(ValueError):
+            demos27.identify(docs[next(iter(held))],pools)

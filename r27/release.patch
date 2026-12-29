@@ -5,7 +5,7 @@
  from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
  from rl import raid15 as raid
 -from rl import raid22, timing, panel26
-+from rl import raid22, timing, panel26, seeds27
++from rl import raid22, timing, panel26, seeds27, probe27, demos27
  from rl.raid22 import targets as clear_targets, OBJECTIVE
  from rl.objective import health, reward, quality, panel_rank, prepare_district
  from rl import perf, lab
@@ -118,7 +118,7 @@
          cache=os.getenv('R15_CACHE','off') if perf.FAST else 'off'
          engine.zone_cache=cache
          previews={}
-@@ -469,13 +486,20 @@
+@@ -469,13 +486,23 @@
          for k in names:
              if k not in engine.cards:raise ValueError('unknown card '+k)
          def play(job, fork=None):
@@ -129,7 +129,7 @@
 +            return raid22.retry_drop_stall(retry,job,fork)
          @torch.no_grad()
 -        def play_once(job, fork=None):
-+        def play_once(job, fork=None, attempt=0):
++        def play_once(job, fork=None, attempt=0, script=None):
              seed,board,mode,style,template=job
              sample_seed=seed
 -            task_seed=raid22.task_seed(seed)
@@ -137,13 +137,16 @@
 +            seed=seeds27.raid_seed(sample_seed, not getattr(profile.local,'prefix',''))
 +            wave_seeds=seeds27.pair(seed)
 +            policy_seed=seeds27.derive(sample_seed,'policy' if not attempt else f'retry/{attempt}')
++            if script:
++                seed,wave_seeds=script.seed,script.seeds
++                policy_seed=seeds27.derive(seed,f'audit/{script.repeat}')
 +            generator=torch.Generator(device=device).manual_seed(policy_seed)
 +            task_seed=raid22.task_seed(sample_seed)
 +            rng=random.Random(seeds27.derive(sample_seed,"explore"))
              condition=[float(('cap3' if mode=='cap0' else mode)==m) for m in MODES[:3]]+[float(mode=='cap0')]+[float(first['district']==v) for v in IDS.values()]
              trace=[]
              stats=Counter()
-@@ -496,13 +520,10 @@
+@@ -496,13 +523,10 @@
                  ft=torch.as_tensor(f[None],device=device)
                  lt=torch.as_tensor(legal[None],device=device)
                  if build and perf.FAST:
@@ -159,7 +162,7 @@
                  act=a[0].cpu().numpy()
                  if not perf.NEXT or not getattr(profile.local,'prefix',''):
                      row=(x,f,legal,act,p.item())
-@@ -514,7 +535,7 @@
+@@ -514,7 +538,7 @@
              key=json.dumps(board,sort_keys=True) if cache!='off' else None
              preview=previews.get(key)
              if preview is None or cache=='verify':
@@ -168,7 +171,15 @@
                      actual=image(pre,hist)
                  if preview is not None and not np.array_equal(preview,actual):
                      raise RuntimeError('preview mismatch')
-@@ -592,12 +613,13 @@
+@@ -550,6 +574,7 @@
+                 left=np.array([cfg['troop_spaces'],cfg['spell_spaces']])
+                 clock=0
+                 orders=[]
++                if script:script.wave(phase)
+                 preset=template[phase] if template and phase<len(template) else None
+                 # Exploration varies the available troop pool, always retaining a 5-space filler.
+                 subset=np.ones(n,dtype=bool)
+@@ -592,12 +617,13 @@
                  recipe=dict(name='r9',district=first['district'],orders=orders)
                  check_cap(recipe,mode)
                  assert army.spaces(recipe,cfg)==(cfg['troop_spaces'],cfg['spell_spaces'])
@@ -183,8 +194,24 @@
                      b.observer.phase=phase
                      if watch:
                          dragon_log.append(dict(start=cliffs.observe(b,actors),visible={}))
-@@ -623,7 +645,7 @@
-                         c,pos,dx,dy,w,pause=choose(x,legal,0,wait_allowed(b,remaining))
+@@ -620,10 +646,22 @@
+                         if not legal.any():
+                             raise raid22.DropStall(f"empty deployment mask {detail} tick={b.tick} blocked={len(blocked)}")
+                         prior_hidden,prior_len=hidden,len(rows)
+-                        c,pos,dx,dy,w,pause=choose(x,legal,0,wait_allowed(b,remaining))
++                        if script:
++                            if not script.align(b):break
++                            free=legal.copy()
++                            legal=script.mask(b,legal,names)
++                        action=choose(x,legal,0,wait_allowed(b,remaining))
++                        if script:
++                            action=script.action(b,x,spell,action)
++                            script.check_label(b,wait_allowed(b,remaining),action[5])
++                            if script.mode=='E':
++                                # Keep the free mask and the forced label, never this sample's log-probability.
++                                row=rows[-1]
++                                rows[-1]=(row[0],row[1],np.append(free,wait_allowed(b,remaining)),np.array(action),None)
++                        c,pos,dx,dy,w,pause=action
                          if pause:
                              stats['waits']+=1
 -                            stop=wait_until(b,remaining,w+1)
@@ -192,7 +219,16 @@
                              stats["requestedWaitTicks"]+=stop-b.tick
                              tick=b.tick
                              advance(b,stop,stats,hold=True)
-@@ -670,7 +692,7 @@
+@@ -637,6 +675,8 @@
+                         now=b.tick
+                         v=b.try_drop(Drop(card,u+(dx-256)/512,y+(dy-256)/512))
+                         if v is None:
++                            if script and (script.fixed or script.xy):
++                                raise probe27.Unavailable(f'refused {card} at {now}')
+                             rejected+=1
+                             if not spell[c]:
+                                 blocked.add((u,y))
+@@ -670,7 +710,7 @@
                          hist[2 if spell[c] else 0,y,u]+=1
                          hist[1,y,u]=(c+1)/n
                          if len(b.sent)>1 and now-b.sent[-2][0]==1:stats['adjacent']+=1
@@ -201,7 +237,7 @@
                          stop=min(b.tick+delay,b.end-int(counts.sum()))
                          if not b.done and counts.sum() and stop>b.tick:
                              stats['requestedDelay']+=stop-b.tick
-@@ -689,7 +711,8 @@
+@@ -689,8 +729,16 @@
                      result['hallDown']=not bool(result['remaining'][hall_index])
                      b.observer.finish(b.tick)
                      timing26=timing.wave_stats(b.sent,cfg['spells'],stats,wave_start)
@@ -209,9 +245,17 @@
 +                    timing26.update(timing.capacity(b.sent,costs,cfg['spells'],b.inventory))
 +                    trace.append(dict(pauses=b.observer.pauses,timing26=timing26,refusals=refusals,recipe=recipe,commands=[[tick,d.card,d.x,d.y] for tick,d in b.sent],
                                        result=result,unused=int(counts.sum())))
++                    if script:
++                        script.finish(trace[-1])
++                        if counts.sum() and result['percent']!=100:
++                            raise probe27.Unavailable('unused inventory')
++                        if result['percent']==100 and phase+1<len(script.record['trace']):
++                            script.flags.append('early victory')
++                        if phase+1==len(script.record['trace']):break
                      if counts.sum() and result['percent']!=100:
                          if streak:
-@@ -713,11 +736,11 @@
+                             raise raid22.DropStall(f"unfinished after refusal {detail} tick={b.tick}")
+@@ -713,11 +761,11 @@
                      probs=torch.stack(probabilities)[:,tracked_ids]
                      selection.append([(int(n),round(float(s),6)) for n,s in
                                        zip((probs>0).sum(0).tolist(),probs.sum(0).tolist())])
@@ -225,7 +269,7 @@
                          first=round(sum(d[3]['trace'][0]['result']['percent'] for d in data)/len(data),2),
                          hall1=sum(d[3]['trace'][0]['result']['hallDown'] for d in data),
                          hall2=sum(d[3]['trace'][-1]['result']['hallDown'] for d in data),
-@@ -739,14 +762,14 @@
+@@ -739,14 +787,14 @@
          next_dashboard=0
          def save():
              with profile.measure('save'):save_files()
@@ -242,7 +286,7 @@
          def save_files():
              nonlocal next_dashboard
              for district in active:
-@@ -755,7 +778,7 @@
+@@ -755,7 +803,7 @@
                  write(district+'/pairs.json',st.get('pairs',[]))
                  st['diversity']=dict(niches=len(st.get('niches',{})),depths={k:v['depth'] for k,v in st.get('branches',{}).items()},families={k:len(v) for k,v in st['elites'].items()})
              tmp=path/'latest.part'
@@ -251,7 +295,7 @@
              tmp.replace(cp)
              if best26 and best26['at']==step*B:
                  # Same atomic, resumable snapshot as latest. No second torch.save.
-@@ -763,24 +786,24 @@
+@@ -763,24 +811,24 @@
                  link.unlink(missing_ok=True)
                  os.link(cp,link)
                  link.replace(path/'best.pt')
@@ -282,7 +326,7 @@
                      b.worker.delta=True
                      if b.pending:b.step(len(b.pending),borrow=True)
                      for tick,card,x,y in wave['commands']:
-@@ -788,7 +811,7 @@
+@@ -788,7 +836,7 @@
                          if b.tick!=tick or b.done or b.try_drop(Drop(card,x,y)) is None:return False
                      if not b.done:b.step(b.end,borrow=True)
                      actual=b.result()
@@ -291,7 +335,7 @@
                      state=actual
              return True
          def result_key(s):return (s[0]==3,s[1])
-@@ -918,14 +941,14 @@
+@@ -918,14 +966,14 @@
              d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
              row=d['pairs'][-1]
              info=d['catalog'].get(row['board'],dict(name=source+'_'+row['board'][:10],default=False))
@@ -308,7 +352,7 @@
              row['constrained']=rec['constrained']
              row['hasteCarried']=len(waves)>1 and any(c['type']==engine.cards[w18.HASTE][0] for c in rec['trace'][0]['result']['carry'])
              row['hasteDrops']=[cmd[:1]+cmd[2:] for cmd in rec['trace'][0]['commands'] if cmd[1]==w18.HASTE]
-@@ -1025,13 +1048,13 @@
+@@ -1025,13 +1073,13 @@
              d['finalPanel']=panel
              d['humanWallMatches']={k:{bid:len(walls(b)&walls(ref)) for bid,ref in train.items()} for k,b in zip(labels,d['pop'])}
              d['wallChanges']={k:len(walls(a)-walls(b)) for k,a,b in zip(labels,d['origin'],d['pop'])}
@@ -324,7 +368,7 @@
          def control_all(at):
              import copy
              state=random.getstate()
-@@ -1041,7 +1064,7 @@
+@@ -1041,7 +1089,7 @@
              try:
                  for district in active:
                      st,baseline,humans,held=select(district)
@@ -333,7 +377,39 @@
                      panel26.evaluate(st,humans,held,at,start26,assess)
                      excluded=set(humans)|set(held)|{ident(x) for x in st['pop']}
                      for kind,seed in [('fixed',710000),('fresh',810000+at*16)]:
-@@ -1062,7 +1085,7 @@
+@@ -1057,12 +1105,39 @@
+                 net.train(was)
+                 random.setstate(state)
+                 np.random.set_state(npstate)
++        audit=os.getenv('R27_AUDIT')
++        from rl import imitate27
++        bank27=None
++        if audit=="validation":
++            profile.local.prefix="control_"
++            net.eval()
++            count=int(os.getenv("R27_REPEATS","1"))
++            if count<1:raise ValueError("Need validation seeds")
++            results=probe27.validation(select,play,replay,pools,MODES,count)
++            write(f"validation-{step*B}-{count}.json",dict(at=step*B,trial=trial,data=results))
++            return
++        if audit not in (None,"execution"):raise ValueError("Unknown R27 audit")
++        if audit=='execution' or (not audit and timing.VARIANT=='demo'):
++            demo_file=Path(os.environ['R27_DEMOS'])
++            if hashlib.sha256(demo_file.read_bytes()).hexdigest()!=trial['demos']:raise ValueError('Changed demos')
++            records27=demos27.load(demo_file,pools)
++            report27=demos27.verify(engine,records27,fixture=os.getenv('R27_FIXTURE')=='1')
++            print('R27 native',report27,flush=True)
++            if audit:
++                reps=int(os.getenv('R27_REPEATS','3'))
++                fresh=os.getenv('R27_FRESH')=='1'
++                report27['data']=probe27.audit(records27,select,play_once,cfg['spells'],reps,fresh)
++                report27.update(at=step*B,trial=trial)
++                write(f'execution-{step*B}-{int(fresh)}.json',report27)
++                return
++            bank27=imitate27.prepare(records27,select,play_once,cfg["spells"])
++            print("R27 demonstrations",[(k,len(rows)) for k,rows in bank27],flush=True)
+         if pipe is not None:
+             return lab.serve(pipe,net,play,select,previews,engine)
          memory=Transfer() if TRANSFER else lab.Memory()
          if TRANSFER:
              memory.tick=step
@@ -342,7 +418,7 @@
          diverted=0
          archive=deque(maxlen=32)
          start=time.monotonic();last=step
-@@ -1075,12 +1098,12 @@
+@@ -1075,12 +1150,12 @@
                  cell=sorted(check.reachable())[0]
                  for drop in drops[:3]:
                      if check.try_drop(Drop(drop.card,*cell)) is None:raise RuntimeError('rapid drop '+slug)
@@ -357,7 +433,7 @@
              if old['cards']!=names:raise ValueError('Card mismatch')
              comparison=dict(r13=old['step']*B,r15=step*B,rows=[])
              net.eval()
-@@ -1095,26 +1118,26 @@
+@@ -1095,26 +1170,26 @@
                              row[key]=assess(board,m,[seed])
                          comparison['rows'].append(row)
                  write('comparison.json',comparison)
@@ -390,7 +466,7 @@
                        [100-sum(g.values()) for g in schedule.values()],flush=True)
                  previous_schedule=schedule
              slug=active[step%len(active)]
-@@ -1152,7 +1175,7 @@
+@@ -1152,7 +1227,7 @@
                          elapsed=time.monotonic()-begin
                          rejected=sum(int(x[2]) for x in trial)
                          results[nworkers]=dict(seconds=round(elapsed,3),episodes=len(trial),rejected=rejected)
@@ -399,7 +475,16 @@
                          write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
                          del trial
                  return
-@@ -1208,15 +1231,15 @@
+@@ -1178,6 +1253,8 @@
+                 if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
+                 try:
+                     diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15,rehearsal,d['pairs'][-len(data):])
++                    if bank27:
++                        diag["imitation27"]=imitate27.update(net,bank27,names,sp,step*B-trial["start"],trial["episodes"])
+                     if device=='cuda':torch.cuda.synchronize()
+                 finally:
+                     if perf.PPO_THREADS!=1:torch.set_num_threads(1)
+@@ -1208,15 +1285,15 @@
                      tmp.replace(path/slug/'best.pt')
              if checked or step==last+1 or step%2==0:
                  if health(states,active)['alert']:
