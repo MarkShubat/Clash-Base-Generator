@@ -58,3 +58,14 @@ if __name__=='__main__':
                 and x['kind'] in ('gep','yp','itzu') and y['kind']=='internet']
     show('gep/yp/itzu vs internet',external)
     print('no F on external',wins(external,'minusF'))
+    def style(x):
+        ratio = int(x['enclosed'])/int(x['sites'])
+        return int(ratio>=.25)+int(ratio>=.75)
+    for family in ('internet','tournament'):
+        print(family,Counter(style(x) for x in rows if x['kind']==family))
+    for i in range(3):
+        g = [(x,y) for x,y in pairs if style(x)==style(y)==i]
+        show('same style '+str(i),g)
+    g = [(x,y) for x,y in pairs if style(x)==style(y)]
+    show('same style',g)
+    print('same style noF',wins(g,'minusF'))
