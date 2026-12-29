@@ -1,6 +1,6 @@
 --- a/trainer/rl/train.py
 +++ b/trainer/rl/train.py
-@@ -10,7 +10,7 @@
+@@ -10,10 +10,10 @@
  import random
  from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
  from rl import raid15 as raid
@@ -8,38 +8,65 @@
 +from rl import raid22, timing, panel26, seeds27, probe27, demos27
  from rl.raid22 import targets as clear_targets, OBJECTIVE
  from rl.objective import health, reward, quality, panel_rank, prepare_district
- from rl import perf, lab
-@@ -79,7 +79,7 @@
+-from rl import perf, lab
++from rl import perf, lab, support27
+ from rl.transfer import Transfer
+ from rl import waves as w18, cliffs
+ TRANSFER=True
+@@ -79,32 +79,36 @@
          nn.init.constant_(self.pause.bias,-2.5)
          self.context=nn.Linear(9,96,bias=False)
          nn.init.zeros_(self.context.weight)
 -    def forward(self,x,f,legal,spell,h=None,actions=None,batch=1,quick=False):
++        if timing.VARIANT=="support":
++            self.support=nn.Linear(support27.SIZE,96,bias=False)
++            nn.init.zeros_(self.support.weight)
 +    def forward(self,x,f,legal,spell,h=None,actions=None,batch=1,quick=False,generator=None):
          if quick and perf.NEXT and x.device.type=="cpu":
              x=x.contiguous(memory_format=torch.channels_last)
          m=self.map(x[:,:10])+self.extra(x[:,10:14])+self.cues(x[:,14:])
-@@ -95,16 +95,16 @@
+         z=self.att(nn.functional.avg_pool2d(m,5).flatten(2).transpose(1,2))
++        f,extra,support=support27.split(self,f)
+         if f.shape[1]==self.n+17:
+             context=self.context(f[:,3:12])
+             f=torch.cat([f[:,:3],f[:,12:]],1)
+         else:context=0
+-        z=(self.inp(torch.cat([z.flatten(1),f[:,3:]],1))+self.rule(f[:,:3])+context).tanh()
++        z=(self.inp(torch.cat([z.flatten(1),f[:,3:]],1))+self.rule(f[:,:3])+context+extra).tanh()
+         y,h=self.mem(z.reshape(batch,-1,96),h)
+         y=y.flatten(0,1)
+         card,dx,dy,wait,tail=self.head(y).split([self.n,512,512,665,4],1)
          build=f[:,-1]>0
          def dist(logits):return Categorical(logits=logits,validate_args=False)
          cp=dist(card.masked_fill(~legal[:,:self.n],-1e8))
 -        gate=dist(torch.cat([torch.zeros_like(card[:,:1]),self.pause(y).masked_fill(~legal[:,self.n:],-1e8)],1))
 -        pause=gate.sample() if actions is None else actions[:,5]
 -        c=cp.sample() if actions is None else actions[:,0]
-+        gate=dist(torch.cat([torch.zeros_like(card[:,:1]),timing.pause_logits(self.pause(y)).masked_fill(~legal[:,self.n:],-1e8)],1))
++        gate=dist(torch.cat([torch.zeros_like(card[:,:1]),timing.pause_logits(self.pause(y),support).masked_fill(~legal[:,self.n:],-1e8)],1))
 +        pause=seeds27.draw(gate,generator) if actions is None else actions[:,5]
 +        c=seeds27.draw(cp,generator) if actions is None else actions[:,0]
          loc=perf.selected_xy(self,m,y,c) if quick else self.xy(m+self.bias(y)[:,:,None,None])[torch.arange(len(x),device=x.device),c].flatten(1)
          mask=x[:,0].flatten(1).bool()|spell[c,None]|build[:,None]
          pp=dist(loc.masked_fill(~mask,-1e8))
          other=dist(torch.cat([dx,dy]).reshape(2,len(x),512))
-         wp=dist(timing.duration_logits(wait,pause))
+-        wp=dist(timing.duration_logits(wait,pause))
++        wp=dist(timing.duration_logits(wait,pause,support))
          if actions is None:
 -            a=torch.cat([c[:,None],pp.sample()[:,None],other.sample().T,wp.sample()[:,None],pause[:,None]],1)
 +            a=torch.cat([c[:,None],seeds27.draw(pp,generator)[:,None],seeds27.draw(other,generator).T,seeds27.draw(wp,generator)[:,None],pause[:,None]],1)
          else:a=actions
          use=(~build).float()
          drop=1-pause.float()
-@@ -362,8 +362,8 @@
+@@ -299,7 +303,7 @@
+     model=dict(ck['model'])
+     missing=[k for k in net.state_dict() if k not in model]
+     if missing:
+-        assert missing in (['context.weight'],['cues.weight','pause.weight','pause.bias','context.weight'])
++        assert missing in (['support.weight'],['context.weight'],['cues.weight','pause.weight','pause.bias','context.weight'])
+         ids=old['param_groups'][0]['params']
+         assert len(ids)+len(missing)==len(list(net.parameters()))
+         ids.extend(range(len(ids),len(ids)+len(missing)))
+@@ -362,8 +366,8 @@
      hall=path.parents[1]/'hall_of_fame'
      for slug in IDS:(hall/slug/'validation').mkdir(parents=True,exist_ok=True)
      cp=path/'latest.pt'
@@ -50,7 +77,7 @@
      if not TRANSFER or lab.LEARN or lab.SYSTEM or not perf.FAST or perf.EPOCHS!=2 or perf.NEXT:
          raise ValueError('Expected R18 timed training with transfer')
      probe_count=0
-@@ -379,16 +379,32 @@
+@@ -379,16 +383,32 @@
          for group in opt.param_groups:group["lr"]=.00015
          # paired24 preserves the critic and Adam state.
          if source!=cp:
@@ -86,7 +113,7 @@
      new22='r26Origin' not in ck
      origin=ck.get("r15Origin",step*B)
      guard_origin=ck.get('guardOrigin',step*B) if ck.get('guardSchema')==2 else step*B
-@@ -411,7 +427,7 @@
+@@ -411,7 +431,7 @@
      snapshot=(root/'rl/hof.json').read_bytes()
      snapshot_id=hashlib.sha256(snapshot).hexdigest()
      pools=json.loads(snapshot)
@@ -95,7 +122,7 @@
      def prepare(slug):
          catalog,validation,docs=pools[slug]
          train={k:docs[k] for k in catalog}
-@@ -446,10 +462,10 @@
+@@ -446,10 +466,10 @@
                  return (sum(v[3] for v in stats)/count,sum(v[2] for v in stats)/count,bid) if count else (4,101,bid)
              st['r15Human']=min(train,key=difficulty)
          boards[slug]=(base,train,hold)
@@ -108,7 +135,7 @@
      workers=int(os.environ['R9_WORKERS'])
      if pipe is not None:workers=1
      with lab.processes() as group, serve.ReplayPool(workers,worker_command=local_worker_command()) as pool, ThreadPoolExecutor(workers) as threads:
-@@ -459,7 +475,8 @@
+@@ -459,7 +479,8 @@
          engine.profile=profile
          engine.incremental=perf.NEXT
          limit=int(os.getenv('R15_BATCH','1'))
@@ -118,7 +145,7 @@
          cache=os.getenv('R15_CACHE','off') if perf.FAST else 'off'
          engine.zone_cache=cache
          previews={}
-@@ -469,13 +486,23 @@
+@@ -469,13 +490,23 @@
          for k in names:
              if k not in engine.cards:raise ValueError('unknown card '+k)
          def play(job, fork=None):
@@ -146,7 +173,14 @@
              condition=[float(('cap3' if mode=='cap0' else mode)==m) for m in MODES[:3]]+[float(mode=='cap0')]+[float(first['district']==v) for v in IDS.values()]
              trace=[]
              stats=Counter()
-@@ -496,13 +523,10 @@
+@@ -492,17 +523,17 @@
+                 if not legal.any():raise ValueError('no legal action')
+                 legal=np.append(legal,can_wait)
+                 f=np.array([*condition,*(counts/10),phase,clock,left[0]/250,left[1]/7,build],np.float32)
++                if timing.VARIANT=="support":
++                    cues=[0.]*support27.SIZE if build else support27.features(b,costs,cfg["spells"])
++                    f=np.concatenate((np.asarray(cues,np.float32),f))
+                 x=preview16 if build and perf.FAST else x.astype(np.float16)
                  ft=torch.as_tensor(f[None],device=device)
                  lt=torch.as_tensor(legal[None],device=device)
                  if build and perf.FAST:
@@ -162,7 +196,7 @@
                  act=a[0].cpu().numpy()
                  if not perf.NEXT or not getattr(profile.local,'prefix',''):
                      row=(x,f,legal,act,p.item())
-@@ -514,7 +538,7 @@
+@@ -514,7 +545,7 @@
              key=json.dumps(board,sort_keys=True) if cache!='off' else None
              preview=previews.get(key)
              if preview is None or cache=='verify':
@@ -171,7 +205,7 @@
                      actual=image(pre,hist)
                  if preview is not None and not np.array_equal(preview,actual):
                      raise RuntimeError('preview mismatch')
-@@ -550,6 +574,13 @@
+@@ -550,6 +581,13 @@
                  left=np.array([cfg['troop_spaces'],cfg['spell_spaces']])
                  clock=0
                  orders=[]
@@ -185,7 +219,7 @@
                  preset=template[phase] if template and phase<len(template) else None
                  # Exploration varies the available troop pool, always retaining a 5-space filler.
                  subset=np.ones(n,dtype=bool)
-@@ -592,12 +623,13 @@
+@@ -592,12 +630,13 @@
                  recipe=dict(name='r9',district=first['district'],orders=orders)
                  check_cap(recipe,mode)
                  assert army.spaces(recipe,cfg)==(cfg['troop_spaces'],cfg['spell_spaces'])
@@ -200,7 +234,7 @@
                      b.observer.phase=phase
                      if watch:
                          dragon_log.append(dict(start=cliffs.observe(b,actors),visible={}))
-@@ -620,10 +652,22 @@
+@@ -620,10 +659,22 @@
                          if not legal.any():
                              raise raid22.DropStall(f"empty deployment mask {detail} tick={b.tick} blocked={len(blocked)}")
                          prior_hidden,prior_len=hidden,len(rows)
@@ -225,7 +259,7 @@
                              stats["requestedWaitTicks"]+=stop-b.tick
                              tick=b.tick
                              advance(b,stop,stats,hold=True)
-@@ -637,6 +681,8 @@
+@@ -637,6 +688,8 @@
                          now=b.tick
                          v=b.try_drop(Drop(card,u+(dx-256)/512,y+(dy-256)/512))
                          if v is None:
@@ -234,7 +268,7 @@
                              rejected+=1
                              if not spell[c]:
                                  blocked.add((u,y))
-@@ -647,7 +693,7 @@
+@@ -647,7 +700,7 @@
                                  refusals.append(dict(tick=int(now),card=str(card),cell=[int(u),int(y)],
                                      offset=[int(dx),int(dy)],jumps=list(zone_key[1]),shown=sorted(zone_key[2])))
                              if os.getenv('R23_TRACE') == '1' and streak in (0, 7, 31, 63):
@@ -243,7 +277,7 @@
                              streak=raid22.reject_drop(rows,prior_len,streak,
                                  f"{detail} tick={now} card={card} cell={u},{y} blocked={len(blocked)}")
                              stats['maxDropStreak']=max(stats['maxDropStreak'],streak)
-@@ -670,7 +716,7 @@
+@@ -670,7 +723,7 @@
                          hist[2 if spell[c] else 0,y,u]+=1
                          hist[1,y,u]=(c+1)/n
                          if len(b.sent)>1 and now-b.sent[-2][0]==1:stats['adjacent']+=1
@@ -252,7 +286,7 @@
                          stop=min(b.tick+delay,b.end-int(counts.sum()))
                          if not b.done and counts.sum() and stop>b.tick:
                              stats['requestedDelay']+=stop-b.tick
-@@ -689,8 +735,16 @@
+@@ -689,8 +742,16 @@
                      result['hallDown']=not bool(result['remaining'][hall_index])
                      b.observer.finish(b.tick)
                      timing26=timing.wave_stats(b.sent,cfg['spells'],stats,wave_start)
@@ -270,7 +304,7 @@
                      if counts.sum() and result['percent']!=100:
                          if streak:
                              raise raid22.DropStall(f"unfinished after refusal {detail} tick={b.tick}")
-@@ -713,11 +767,11 @@
+@@ -713,11 +774,11 @@
                      probs=torch.stack(probabilities)[:,tracked_ids]
                      selection.append([(int(n),round(float(s),6)) for n,s in
                                        zip((probs>0).sum(0).tolist(),probs.sum(0).tolist())])
@@ -284,7 +318,7 @@
                          first=round(sum(d[3]['trace'][0]['result']['percent'] for d in data)/len(data),2),
                          hall1=sum(d[3]['trace'][0]['result']['hallDown'] for d in data),
                          hall2=sum(d[3]['trace'][-1]['result']['hallDown'] for d in data),
-@@ -739,14 +793,14 @@
+@@ -739,14 +800,14 @@
          next_dashboard=0
          def save():
              with profile.measure('save'):save_files()
@@ -301,7 +335,7 @@
          def save_files():
              nonlocal next_dashboard
              for district in active:
-@@ -755,7 +809,7 @@
+@@ -755,7 +816,7 @@
                  write(district+'/pairs.json',st.get('pairs',[]))
                  st['diversity']=dict(niches=len(st.get('niches',{})),depths={k:v['depth'] for k,v in st.get('branches',{}).items()},families={k:len(v) for k,v in st['elites'].items()})
              tmp=path/'latest.part'
@@ -310,7 +344,7 @@
              tmp.replace(cp)
              if best26 and best26['at']==step*B:
                  # Same atomic, resumable snapshot as latest. No second torch.save.
-@@ -763,24 +817,24 @@
+@@ -763,24 +824,24 @@
                  link.unlink(missing_ok=True)
                  os.link(cp,link)
                  link.replace(path/'best.pt')
@@ -341,7 +375,7 @@
                      b.worker.delta=True
                      if b.pending:b.step(len(b.pending),borrow=True)
                      for tick,card,x,y in wave['commands']:
-@@ -788,7 +842,7 @@
+@@ -788,7 +849,7 @@
                          if b.tick!=tick or b.done or b.try_drop(Drop(card,x,y)) is None:return False
                      if not b.done:b.step(b.end,borrow=True)
                      actual=b.result()
@@ -350,7 +384,7 @@
                      state=actual
              return True
          def result_key(s):return (s[0]==3,s[1])
-@@ -809,7 +863,7 @@
+@@ -809,7 +870,7 @@
                       compositions=[[[o['card'] for o in wave['recipe']['orders']] for wave in row[3]['trace']] for row in data]))
              for outcome,_,_,rec in data:
                  if outcome[0]==3 and not replay(board,rec):
@@ -359,7 +393,7 @@
              return summary(data)
          def rank(results):
              return tuple(sum(a[k] for a in results.values()) for k in ('clears','stars','pct'))
-@@ -918,14 +972,14 @@
+@@ -918,14 +979,14 @@
              d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
              row=d['pairs'][-1]
              info=d['catalog'].get(row['board'],dict(name=source+'_'+row['board'][:10],default=False))
@@ -376,7 +410,7 @@
              row['constrained']=rec['constrained']
              row['hasteCarried']=len(waves)>1 and any(c['type']==engine.cards[w18.HASTE][0] for c in rec['trace'][0]['result']['carry'])
              row['hasteDrops']=[cmd[:1]+cmd[2:] for cmd in rec['trace'][0]['commands'] if cmd[1]==w18.HASTE]
-@@ -1025,13 +1079,13 @@
+@@ -1025,13 +1086,13 @@
              d['finalPanel']=panel
              d['humanWallMatches']={k:{bid:len(walls(b)&walls(ref)) for bid,ref in train.items()} for k,b in zip(labels,d['pop'])}
              d['wallChanges']={k:len(walls(a)-walls(b)) for k,a,b in zip(labels,d['origin'],d['pop'])}
@@ -392,7 +426,7 @@
          def control_all(at):
              import copy
              state=random.getstate()
-@@ -1041,7 +1095,7 @@
+@@ -1041,7 +1102,7 @@
              try:
                  for district in active:
                      st,baseline,humans,held=select(district)
@@ -401,7 +435,7 @@
                      panel26.evaluate(st,humans,held,at,start26,assess)
                      excluded=set(humans)|set(held)|{ident(x) for x in st['pop']}
                      for kind,seed in [('fixed',710000),('fresh',810000+at*16)]:
-@@ -1057,12 +1111,48 @@
+@@ -1057,12 +1118,48 @@
                  net.train(was)
                  random.setstate(state)
                  np.random.set_state(npstate)
@@ -417,7 +451,7 @@
 +            write(f"validation-{step*B}-{count}.json",dict(at=step*B,trial=trial,data=results))
 +            return
 +        if audit not in (None,"execution","armies"):raise ValueError("Unknown R27 audit")
-+        if audit in ('execution','armies') or (not audit and timing.VARIANT in ('demo','baseline_demo')):
++        if audit in ('execution','armies') or (not audit and timing.VARIANT in ('demo','baseline_demo','support')):
 +            demo_file=Path(os.environ['R27_DEMOS'])
 +            if hashlib.sha256(demo_file.read_bytes()).hexdigest()!=trial['demos']:raise ValueError('Changed demos')
 +            records27=demos27.load(demo_file,pools)
@@ -451,7 +485,7 @@
          diverted=0
          archive=deque(maxlen=32)
          start=time.monotonic();last=step
-@@ -1075,12 +1165,12 @@
+@@ -1075,12 +1172,12 @@
                  cell=sorted(check.reachable())[0]
                  for drop in drops[:3]:
                      if check.try_drop(Drop(drop.card,*cell)) is None:raise RuntimeError('rapid drop '+slug)
@@ -466,7 +500,7 @@
              if old['cards']!=names:raise ValueError('Card mismatch')
              comparison=dict(r13=old['step']*B,r15=step*B,rows=[])
              net.eval()
-@@ -1095,26 +1185,26 @@
+@@ -1095,26 +1192,28 @@
                              row[key]=assess(board,m,[seed])
                          comparison['rows'].append(row)
                  write('comparison.json',comparison)
@@ -487,8 +521,10 @@
 +        limit24=trial['episodes']
          def keep_training():
 -            if limit24 and (step-last)*B>=limit24:return False
++            if timing.VARIANT=="support" and int(os.getenv("R27_SESSION","0")) and (step-last)*B>=int(os.environ["R27_SESSION"]):return False
 +            if step*B-trial['start']>=limit24:return False
              return (time.monotonic()-start<duration or step-last<len(active))
++        checked=False
          previous_schedule=None
          while keep_training():
              schedule=cliffs.current(step*B-r22_origin,os.getenv('FOCUS_PATH'))
@@ -499,7 +535,18 @@
                        [100-sum(g.values()) for g in schedule.values()],flush=True)
                  previous_schedule=schedule
              slug=active[step%len(active)]
-@@ -1152,7 +1242,7 @@
+@@ -1131,8 +1230,8 @@
+                 if source=='human':
+                     board=train[bid]
+                 elif source=='mutation':
+-                    for trial in range(4):
+-                        child=change(slug,board,'mixed',9100000+step*32+j*4+trial)
++                    for mutation_attempt in range(4):
++                        child=change(slug,board,'mixed',9100000+step*32+j*4+mutation_attempt)
+                         if valid(slug,child) and ident(child) not in banned:
+                             board=child
+                             break
+@@ -1152,7 +1251,7 @@
                          elapsed=time.monotonic()-begin
                          rejected=sum(int(x[2]) for x in trial)
                          results[nworkers]=dict(seconds=round(elapsed,3),episodes=len(trial),rejected=rejected)
@@ -508,7 +555,7 @@
                          write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
                          del trial
                  return
-@@ -1168,7 +1258,7 @@
+@@ -1168,7 +1267,7 @@
              for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
                  with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value)
              if any(row['verified'] is False for row in d['pairs'][-len(data):]):
@@ -517,7 +564,7 @@
              rehearsal=memory.take() if lab.LEARN or TRANSFER else None
              if lab.LEARN or TRANSFER:
                  for record,run in zip(d['pairs'][-len(data):],data,strict=True):
-@@ -1178,6 +1268,8 @@
+@@ -1178,6 +1277,8 @@
                  if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
                  try:
                      diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15,rehearsal,d['pairs'][-len(data):])
@@ -526,7 +573,17 @@
                      if device=='cuda':torch.cuda.synchronize()
                  finally:
                      if perf.PPO_THREADS!=1:torch.set_num_threads(1)
-@@ -1208,15 +1300,15 @@
+@@ -1188,7 +1289,8 @@
+             step+=1;d['batches']+=1
+             d['diagnostics']=(d.get('diagnostics',[])+[dict(at=step*B,**diag)])[-128:]
+             if EVOLVE and turn%2==1:duel(slug,d,hold)
+-            checked=INTERVAL and (step*B-start26)%INTERVAL==0
++            delta27=step*B-trial["start"]
++            checked=INTERVAL and (delta27%INTERVAL==0 or (timing.VARIANT=="support" and delta27==1024))
+             if checked:
+                 control(step*B)
+                 d,base,train,hold=select(slug)
+@@ -1208,15 +1310,15 @@
                      tmp.replace(path/slug/'best.pt')
              if checked or step==last+1 or step%2==0:
                  if health(states,active)['alert']:
@@ -547,41 +604,56 @@
          print('Итог ·',B*step,flush=True)
 --- a/trainer/rl/perf.py
 +++ b/trainer/rl/perf.py
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  import queue
  from concurrent.futures import Future
  from collections import Counter
 +from rl.timing import pause_logits
++from rl import support27
  from contextlib import contextmanager
 
  import torch
-@@ -65,6 +66,8 @@
+@@ -65,7 +67,10 @@
      # Share only identical army previews within this optimizer step.
      m,z = encode(net,x)
      z = z[inverse]
+-    z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
++    f,extra,support=support27.split(net,f)
 +    if f.shape[1]==net.n+8:  # Legacy observations omit the district context.
 +        f=torch.cat((f[:,:3],f.new_zeros((len(f),9)),f[:,3:]),1)
-     z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
++    z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])+extra).tanh()
      padded = torch.nn.utils.rnn.pad_sequence(z.split(lengths),batch_first=True)
      y = net.mem(padded,initial)[0]
-@@ -78,7 +81,7 @@
+     y = torch.cat([r[:n] for r,n in zip(y,lengths)])
+@@ -78,7 +83,7 @@
      def dist(logits):
          return Categorical(logits=logits,validate_args=False)
      cp = dist(card.masked_fill(~legal[:,:net.n],-1e8))
 -    gate = dist(torch.cat([torch.zeros_like(card[:,:1]),net.pause(y).masked_fill(~legal[:,net.n:],-1e8)],1))
-+    gate = dist(torch.cat([torch.zeros_like(card[:,:1]),pause_logits(net.pause(y)).masked_fill(~legal[:,net.n:],-1e8)],1))
++    gate = dist(torch.cat([torch.zeros_like(card[:,:1]),pause_logits(net.pause(y),support).masked_fill(~legal[:,net.n:],-1e8)],1))
      drop = 1-a[:,5].float()
      lp = gate.log_prob(a[:,5])+drop*cp.log_prob(a[:,0])
      ch,gh = cp.entropy(),gate.entropy()
-@@ -103,13 +106,16 @@
+@@ -87,7 +92,7 @@
+     ph = torch.zeros_like(lp)
+     if active.any():
+         from rl.timing import duration_logits
+-        wp = dist(duration_logits(wait[active],a[active,5]))
++        wp = dist(duration_logits(wait[active],a[active,5],None if support is None else support[active]))
+         lp[active] += wp.log_prob(a[active,4])
+         wh[active] = wp.entropy()
+     if deploy.any():
+@@ -103,13 +108,17 @@
 
 
  @torch.no_grad()
 -def recruit(net,z,f,legal,h,observe=None):
+-    z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
 +def recruit(net,z,f,legal,h,observe=None,generator=None):
++    f,extra,support=support27.split(net,f)
 +    if f.shape[1]==net.n+8:  # Legacy observations omit the district context.
 +        f=torch.cat((f[:,:3],f.new_zeros((len(f),9)),f[:,3:]),1)
-     z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
++    z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])+extra).tanh()
      y,h = net.mem(z[:,None],h)
      logits = torch.nn.functional.linear(y[:,0],net.head.weight[:net.n],net.head.bias[:net.n])
      cp = Categorical(logits=logits.masked_fill(~legal[:,:net.n],-1e8),validate_args=False)
@@ -594,18 +666,21 @@
      return a,cp.log_prob(c),h
 --- a/trainer/rl/timing.py
 +++ b/trainer/rl/timing.py
-@@ -1,5 +1,53 @@
+@@ -1,5 +1,56 @@
  """Decision timing in native ticks. No unit orders, privileged targets or future events."""
  from collections import Counter
 +import os
 +
 +VARIANT = os.environ.get("R27_ARM", "timing")
-+if VARIANT not in ("baseline", "timing", "demo", "baseline_demo"):
++if VARIANT not in ("baseline", "timing", "demo", "baseline_demo", "support"):
 +    raise ValueError(VARIANT)
-+MODERN = VARIANT in ("timing","demo")
++MODERN = VARIANT in ("timing","demo","support")
 +
 +
-+def pause_logits(raw):
++def pause_logits(raw,s=None):
++    if s is not None:
++        from rl.support27 import exploration
++        return raw + exploration(s).reshape_as(raw)*1.4
 +    # Shift inherited ~7% odds while retaining the trainable state dependence.
 +    return raw + 1.1 if MODERN else raw
 +
@@ -648,7 +723,7 @@
 
  POLL = 12
  # Events are edge-triggered. A deliberate hold can skip routine changes.
-@@ -75,7 +123,10 @@
+@@ -75,7 +126,10 @@
          events=obs.events.copy()
          obs.events.clear()
          stats.update(events)
@@ -660,7 +735,7 @@
              if name in events and b.tick-obs.last_wake.get(name,-10000)>=GAP.get(name,0):
                  reason=name
                  break
-@@ -93,6 +144,8 @@
+@@ -93,6 +147,8 @@
      stats[kind+'Requests']+=1
      if b.tick==stop:stats[kind+'Completed']+=1
      if b.tick==start:stats[kind+'Immediate']+=1
@@ -669,7 +744,16 @@
      return reason
 
 
-@@ -127,4 +180,15 @@
+@@ -118,7 +174,7 @@
+                 counters=counters)
+
+
+-def duration_logits(wait,pause):
++def duration_logits(wait,pause,s=None):
+     """Prior over 665 native tick bins. Preserve support and learned residuals."""
+     import torch
+     ticks=torch.arange(wait.shape[-1],device=wait.device,dtype=wait.dtype)
+@@ -127,4 +183,18 @@
      prior=torch.where(pause[:,None].bool(),
                        1.25*torch.log1p(ticks/22),
                        1.65*torch.log1p(ticks/4))
@@ -684,5 +768,8 @@
 +                                    .4*torch.log1p(ticks/90),
 +                                    .65*torch.log1p(ticks/60))
 +    mix = torch.where(pause[:,None].bool(), .78, .48)
++    if s is not None:
++        from rl.support27 import exploration
++        mix = mix * exploration(s)
 +    return torch.logaddexp(old.log_softmax(1)+torch.log1p(-mix),
 +                           spread.log_softmax(1)+torch.log(mix))

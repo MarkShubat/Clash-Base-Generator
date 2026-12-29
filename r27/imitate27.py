@@ -3,7 +3,7 @@ from collections import Counter
 import numpy as np
 import torch
 import torch.nn.functional as F
-from rl import probe27, timing, perf
+from rl import probe27, timing, perf, support27
 
 # capital_spells.csv, Radius / 100 for 19.32.4
 RADII = {"Lightning":1.5, "Jump":3.2, "Frost":4.2, "Rage":4.5, "Heal":4.5,
@@ -74,7 +74,8 @@ def loss(net, rows, names, spell):
     ids, inverse = torch.unique(idx, return_inverse=True)
     x = tensor(np.stack([rows[i][0] for i in ids.tolist()])).float()
     m,z = perf.encode(net,x)
-    z = (net.inp(torch.cat([z[inverse],f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
+    f,extra,support=support27.split(net,f)
+    z = (net.inp(torch.cat([z[inverse],f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])+extra).tanh()
     y = net.mem(z[None])[0][0]
     card,_,_,wait,_ = net.head(y).split([net.n,512,512,665,4],1)
     legal = tensor(legal)
@@ -84,7 +85,7 @@ def loss(net, rows, names, spell):
     cp = card.masked_fill(~legal[:,:-1],-1e8).log_softmax(1)
     ce = -(cp*tensor(labels)).sum(1)
     gate = act & legal[:,-1]
-    pause = F.binary_cross_entropy_with_logits(timing.pause_logits(net.pause(y)[gate,0]),a[gate,5].float()) if gate.any() else y.sum()*0
+    pause = F.binary_cross_entropy_with_logits(timing.pause_logits(net.pause(y)[gate,0],None if support is None else support[gate]),a[gate,5].float()) if gate.any() else y.sum()*0
     # A terminal deployment has no meaningful next interval.
     duration = act.clone()
     duration[:-1] &= act[1:] & (f[1:,-5] == f[:-1,-5])
@@ -95,7 +96,7 @@ def loss(net, rows, names, spell):
         grid = tensor([[timing.duration(j,h) for j in range(665)] for h in (False,True)]).float()[holds]
         center = grid.gather(1,a[duration,4,None])
         distance = ((grid-center)/(2+.18*center)).square()
-        elapsed = soft_loss(timing.duration_logits(wait[duration],holds),distance,torch.ones_like(grid,dtype=torch.bool))
+        elapsed = soft_loss(timing.duration_logits(wait[duration],holds,None if support is None else support[duration]),distance,torch.ones_like(grid,dtype=torch.bool))
     c = a[drop,0]
     loc = perf.selected_xy(net,m[inverse[drop]],y[drop],c)
     valid = x[inverse[drop],0].flatten(1).bool() | spell[c,None]

@@ -152,3 +152,34 @@ class Release(unittest.TestCase):
     def test_imitation_isolation(self):
         from rl.imitate27 import update
         self.assertEqual(update(None,None,None,None,96,128),{"weight":0.})
+
+
+class Support(unittest.TestCase):
+    def test_visible_support(self):
+        from types import SimpleNamespace as NS
+        from rl.support27 import features
+        obs=NS(registry={1:"capital:Mountain Golem"},units={12:(0,1,None,.8),13:(1,1,None,1.)})
+        b=NS(sent=[(1,NS(card="Mountain Golem"))],tick=626,observer=obs,inventory={"a":9,"s":1})
+        v=features(b,{"Mountain Golem":160,"a":10,"s":7},{"s"})
+        self.assertEqual(v,[.36,1.,.64,1.,1.,625/3750,.8,0.])
+        del obs.units[12]
+        b.tick+=1
+        self.assertEqual(features(b,{"Mountain Golem":160,"a":10,"s":7},{"s"})[6],0.)
+
+    def test_support_probabilities(self):
+        from rl import train, timing, perf
+        import torch
+        if timing.VARIANT!="support":
+            self.skipTest("support only")
+        net=train.Policy(3)
+        with torch.no_grad():
+            net.support.weight.normal_(0,.01)
+        x=torch.rand(4,31,50,50)
+        x[:,0]=1
+        f=torch.rand(4,28)
+        f[:,-1]=0
+        mask=torch.ones(4,4,dtype=torch.bool)
+        sp=torch.tensor([False,True,False])
+        a,lp,*_=net(x,f,mask,sp,quick=True)
+        other=perf.compact(net,x,f,mask,sp,a,[4],torch.arange(4),False)[0]
+        torch.testing.assert_close(lp,other,rtol=2e-5,atol=2e-5)

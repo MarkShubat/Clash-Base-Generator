@@ -1,3 +1,5 @@
+[R27.6 · входы управления подкреплениями](r27/support27.py)
+
 [Итоги R27](docs/R27-pilot.md) · R26 HOF остаётся рабочей версией.
 
 [R27 · эксперимент](r27/README.md) · [сборка](r27/build.py) · [сиды](r27/seeds27.py) · [приём записей](r27/demos27.py) · [ветки эксперимента](r27/experiment.py) · [A–F](r27/probe27.py) · [разбор исполнения](r27/execution_report.py) · [подражание](r27/imitate27.py) · [сравнение](r27/compare.py) · [выбор армий](r27/army27.py) · [сбор записей](r27/inbox.py)

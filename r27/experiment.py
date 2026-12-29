@@ -20,7 +20,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("source", type=Path)
     ap.add_argument("root", type=Path)
-    ap.add_argument("arm", choices=["baseline","timing","demo","baseline_demo"])
+    ap.add_argument("arm", choices=["baseline","timing","demo","baseline_demo","support"])
     ap.add_argument("--episodes", type=int, default=128)
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--control", type=int, default=0)
@@ -33,7 +33,7 @@ def main():
         ap.error("--editor and --runtime must be used together")
     if os.getenv("R27_AUDIT") not in (None,"validation","execution","armies"):
         ap.error("Unknown R27_AUDIT")
-    if (a.arm.endswith("demo") or os.getenv("R27_AUDIT") in ("execution","armies")) and not a.demos:
+    if (a.arm.endswith("demo") or a.arm=="support" or os.getenv("R27_AUDIT") in ("execution","armies")) and not a.demos:
         ap.error("--demos required")
     trainer = Path(__file__).resolve().parent/"trainer"
     if trainer.is_dir():
