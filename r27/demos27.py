@@ -35,7 +35,7 @@ def identify(layout, pools):
 
 
 def load(filename, pools):
-    seen = set()
+    seen = {}
     records = []
     with zipfile.ZipFile(filename) as z:
         for entry in sorted(z.infolist(), key=lambda f: f.filename):
@@ -49,6 +49,8 @@ def load(filename, pools):
                     and r.get("tickMs") == 16 and r.get("guardSchema") == 2):
                 continue
             trace = r["trace"]
+            if not trace:
+                raise ValueError("Empty trace")
             final = trace[-1]["result"]
             if (len(trace) not in (1, 2) or (len(trace) == 1) != (trace[0]["result"]["percent"] == 100)
                     or r["score"][:2] != [final["stars"], final["percent"]]):
@@ -67,19 +69,31 @@ def load(filename, pools):
             from rl.terrain import ident
             key = json.dumps([ident(r["layout"]), seeds, [w["commands"] for w in trace]])
             if key in seen:
-                raise ValueError("Duplicate complete raid")
-            seen.add(key)
+                if seen[key]!=r:
+                    raise ValueError("Conflicting labels for the same raid")
+                continue
+            seen[key]=r
             records.append(dict(r, slug=slug, name=meta["name"], eligible=eligible, legacy=legacy))
     return records
 
 
 def verify(engine, records, fixture=False):
     from rl.engine import Drop
+    from rl.waves import valid_route
+    import army
+    cfg = army.load()
     totals = [0, 0, 0]
     results = {}
     for r in records:
+        cards = [[o["card"] for o in w["recipe"]["orders"]] for w in r["trace"]]
+        if (not valid_route(cards) or any(army.spaces(w["recipe"],cfg) !=
+             (cfg["troop_spaces"],cfg["spell_spaces"]) for w in r["trace"])):
+            r["eligible"] = False
+            r["diagnosticOnly"] = "army not representable"
         state = None
         for seed, w in zip(seeds27.read(r), r["trace"]):
+            if w["recipe"]["district"]!=r["layout"]["board"]["id"]:
+                raise ValueError("Different layout and recipe districts")
             with engine.session(r["layout"], w["recipe"], seed, state) as b:
                 b.worker.delta = True
                 if b.pending:

@@ -20,7 +20,7 @@ def build(source,dest):
                        cwd=root,check=True)
         files={n:(root/n).read_bytes() for n in bundle.namelist()}
         del files["runner.py"]  # Never ship the R26 Drive writer.
-        for tool in ("experiment.py","compare.py","native.py","inbox.py","README.md"):
+        for tool in ("experiment.py","compare.py","native.py","inbox.py","execution_report.py","README.md"):
             files[tool]=(HERE/tool).read_bytes()
         for module in HERE.glob("*27.py"):
             folder = "tests/rl" if module.name.startswith("test_") else "rl"

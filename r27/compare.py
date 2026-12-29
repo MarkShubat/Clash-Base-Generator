@@ -63,7 +63,21 @@ def summarize_training(path, trial):
                 fullSession=perf["start"]==trial["start"])
 
 
-def compare(root, repeats=1):
+def same_pilot(original, rerun):
+    # Only the early pilot lacks a separate spell timeline. Compare every
+    # recorded field including capacity, leaving both input files intact.
+    import copy
+    if len(original)!=len(rerun):
+        return False
+    normalized = copy.deepcopy(rerun)
+    for a,b in zip(original,normalized):
+        for previous,current in zip(a["timing"],b["timing"]):
+            if isinstance(previous.get("spells"),dict) and "spellCapacity" in current:
+                current["spells"] = current.pop("spellCapacity")
+    return original==normalized
+
+
+def compare(root, repeats=1, confirm=False):
     common = read(root/"comparison.json")
     end = common["start"]+common["episodes"]
     tables, result = {}, {}
@@ -72,6 +86,12 @@ def compare(root, repeats=1):
     if (root/"R27_baseline_demo").exists():
         arms.append("baseline_demo")
         contrasts.extend([("baseline","baseline_demo"),("baseline_demo","demo")])
+    if confirm:
+        if repeats<=1:
+            raise ValueError("Need repeats beyond the pilot")
+        arms = ["baseline","baseline_demo"]
+        contrasts = [tuple(arms)]
+    schedule = None
     for arm in arms:
         path = root/("R27_"+arm)
         trial = dict(common,arm=arm)
@@ -83,6 +103,18 @@ def compare(root, repeats=1):
         if (len(table)!=len(rows) or len(rows)!=8*4*repeats or
             len({(k[0],k[2],k[3]) for k in table})!=len(table)):
             raise ValueError("Duplicate or missing validation slot")
+        if confirm:
+            pilot = read(path/f"validation-{end}-1.json")
+            if pilot["trial"]!=trial or not same_pilot(pilot["data"],[r for r in rows if r["repeat"]==0]):
+                raise ValueError("The first seed did not reproduce")
+            rows = [r for r in rows if r["repeat"]>0]
+            table = {k:v for k,v in table.items() if v["repeat"]>0}
+        plan = sorted((r["sampleSeed"],r["taskSeed"],r["policySeed"],r["waveSeeds"],
+                       r["mode"],r["style"],r["board"],r["source"],r["hof"])
+                      for data in path.glob("*/pairs.json") for r in read(data))
+        if schedule is not None and schedule!=plan:
+            raise ValueError("Training assignments changed")
+        schedule = plan
         tables[arm] = table
         result[arm] = dict(validation=score(rows),byMode={m:score([r for r in rows if r["mode"]==m])
                               for m in ("open","cap5","cap3","cap0")},**summarize_training(path,trial))
@@ -93,9 +125,17 @@ def compare(root, repeats=1):
         delta = [b[k]["pct"]-a[k]["pct"] for k in a]
         result[left+"->"+right] = dict(n=len(a),gained=sum(a[k]["stars"]<3==b[k]["stars"] for k in a),
             lost=sum(b[k]["stars"]<3==a[k]["stars"] for k in a),meanDelta=round(mean(delta),3),
-            improved=sum(d>0 for d in delta),equal=delta.count(0),worse=sum(d<0 for d in delta))
+            improved=sum(d>0 for d in delta),equal=delta.count(0),worse=sum(d<0 for d in delta),
+            byDistrict={slug:round(mean(b[k]["pct"]-a[k]["pct"] for k in a if k[0]==slug),3)
+                        for slug in sorted({k[0] for k in a})})
     return result
 
 
 if __name__=="__main__":
-    print(json.dumps(compare(Path(sys.argv[1]),int(sys.argv[2]) if len(sys.argv)>2 else 1),indent=2))
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root",type=Path)
+    parser.add_argument("repeats",type=int,nargs="?",default=1)
+    parser.add_argument("--confirm",action="store_true")
+    args=parser.parse_args()
+    print(json.dumps(compare(args.root,args.repeats,args.confirm),indent=2))

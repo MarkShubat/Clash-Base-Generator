@@ -74,7 +74,7 @@
 +                st[key]={}
 +            for key in ('fixed','fixedAt','fixedBoard'):
 +                st.pop(key,None)
-+    if step*B<trial['start']:raise ValueError('Run predates snapshot')
++    if not trial['start']<=step*B<=trial['start']+trial['episodes']:raise ValueError('Outside trial budget')
      r22_origin=ck.get('r22Origin',step*B)
      original=ck['r25Origin']
      reference=ck['best25']
@@ -234,6 +234,15 @@
                              rejected+=1
                              if not spell[c]:
                                  blocked.add((u,y))
+@@ -647,7 +693,7 @@
+                                 refusals.append(dict(tick=int(now),card=str(card),cell=[int(u),int(y)],
+                                     offset=[int(dx),int(dy)],jumps=list(zone_key[1]),shown=sorted(zone_key[2])))
+                             if os.getenv('R23_TRACE') == '1' and streak in (0, 7, 31, 63):
+-                                print('R26 refusal', detail, f'tick={now} card={card} cell={u},{y} offset={dx},{dy} streak={streak+1} jumps={len(zone_key[1])} live={len(zone_key[0])}', flush=True)
++                                print('R27 refusal', detail, f'tick={now} card={card} cell={u},{y} offset={dx},{dy} streak={streak+1} jumps={len(zone_key[1])} live={len(zone_key[0])}', flush=True)
+                             streak=raid22.reject_drop(rows,prior_len,streak,
+                                 f"{detail} tick={now} card={card} cell={u},{y} blocked={len(blocked)}")
+                             stats['maxDropStreak']=max(stats['maxDropStreak'],streak)
 @@ -670,7 +716,7 @@
                          hist[2 if spell[c] else 0,y,u]+=1
                          hist[1,y,u]=(c+1)/n
@@ -341,6 +350,15 @@
                      state=actual
              return True
          def result_key(s):return (s[0]==3,s[1])
+@@ -809,7 +863,7 @@
+                      compositions=[[[o['card'] for o in wave['recipe']['orders']] for wave in row[3]['trace']] for row in data]))
+             for outcome,_,_,rec in data:
+                 if outcome[0]==3 and not replay(board,rec):
+-                    raise RuntimeError('R26 control replay mismatch')
++                    raise RuntimeError('R27 control replay mismatch')
+             return summary(data)
+         def rank(results):
+             return tuple(sum(a[k] for a in results.values()) for k in ('clears','stars','pct'))
 @@ -918,14 +972,14 @@
              d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
              row=d['pairs'][-1]
@@ -383,7 +401,7 @@
                      panel26.evaluate(st,humans,held,at,start26,assess)
                      excluded=set(humans)|set(held)|{ident(x) for x in st['pop']}
                      for kind,seed in [('fixed',710000),('fresh',810000+at*16)]:
-@@ -1057,12 +1111,45 @@
+@@ -1057,12 +1111,48 @@
                  net.train(was)
                  random.setstate(state)
                  np.random.set_state(npstate)
@@ -405,6 +423,9 @@
 +            records27=demos27.load(demo_file,pools)
 +            report27=demos27.verify(engine,records27,fixture=os.getenv('R27_FIXTURE')=='1')
 +            print('R27 native',report27,flush=True)
++            if audit:
++                report27['skipped']=[r['name'] for r in records27 if r.get('diagnosticOnly')]
++                records27=[r for r in records27 if not r.get('diagnosticOnly')]
 +            if audit=="armies":
 +                armies=[]
 +                for r in records27:
@@ -430,7 +451,7 @@
          diverted=0
          archive=deque(maxlen=32)
          start=time.monotonic();last=step
-@@ -1075,12 +1162,12 @@
+@@ -1075,12 +1165,12 @@
                  cell=sorted(check.reachable())[0]
                  for drop in drops[:3]:
                      if check.try_drop(Drop(drop.card,*cell)) is None:raise RuntimeError('rapid drop '+slug)
@@ -445,7 +466,7 @@
              if old['cards']!=names:raise ValueError('Card mismatch')
              comparison=dict(r13=old['step']*B,r15=step*B,rows=[])
              net.eval()
-@@ -1095,26 +1182,26 @@
+@@ -1095,26 +1185,26 @@
                              row[key]=assess(board,m,[seed])
                          comparison['rows'].append(row)
                  write('comparison.json',comparison)
@@ -478,7 +499,7 @@
                        [100-sum(g.values()) for g in schedule.values()],flush=True)
                  previous_schedule=schedule
              slug=active[step%len(active)]
-@@ -1152,7 +1239,7 @@
+@@ -1152,7 +1242,7 @@
                          elapsed=time.monotonic()-begin
                          rejected=sum(int(x[2]) for x in trial)
                          results[nworkers]=dict(seconds=round(elapsed,3),episodes=len(trial),rejected=rejected)
@@ -487,7 +508,16 @@
                          write('benchmark.json',dict(district=slug,episodes=B*step,results=results))
                          del trial
                  return
-@@ -1178,6 +1265,8 @@
+@@ -1168,7 +1258,7 @@
+             for idx,(board,run,source,value) in enumerate(zip(layouts,data,sources,targets15,strict=True)):
+                 with profile.measure('log_replay'):logbattle(slug,d,board,run,source,amount,value)
+             if any(row['verified'] is False for row in d['pairs'][-len(data):]):
+-                raise RuntimeError('R26: replay mismatch before PPO')
++                raise RuntimeError('R27: replay mismatch before PPO')
+             rehearsal=memory.take() if lab.LEARN or TRANSFER else None
+             if lab.LEARN or TRANSFER:
+                 for record,run in zip(d['pairs'][-len(data):],data,strict=True):
+@@ -1178,6 +1268,8 @@
                  if perf.PPO_THREADS!=1:torch.set_num_threads(perf.PPO_THREADS)
                  try:
                      diag=learn(net,opt,[a[:3] for a in data],sp,archive,targets15,rehearsal,d['pairs'][-len(data):])
@@ -496,14 +526,14 @@
                      if device=='cuda':torch.cuda.synchronize()
                  finally:
                      if perf.PPO_THREADS!=1:torch.set_num_threads(1)
-@@ -1208,15 +1297,15 @@
+@@ -1208,15 +1300,15 @@
                      tmp.replace(path/slug/'best.pt')
              if checked or step==last+1 or step%2==0:
                  if health(states,active)['alert']:
 -                    print('R26 · внимание · 0 трёшек за 256 эпизодов',flush=True)
 -                print('R26 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· от начала R26 +',B*step-start26,flush=True)
 +                    print('R27 · внимание · 0 трёшек за 256 эпизодов',flush=True)
-+                print('R27 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· от начала R26 +',B*step-start26,flush=True)
++                print('R27 ·',B*step,slug,'· прогресс',diag['progress'],'· 3★ в пакете',diag['positives'],'/',B,'· от начала R27 +',B*step-trial['start'],flush=True)
                  save()
          if step%2 and step!=last+1 and not checked:save()
          if queue:queue.close()
