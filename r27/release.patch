@@ -354,9 +354,10 @@
              if os.environ.get('R9_MODE')=='train':
                  try:
                      from rl.dashboard import snapshot,generate
-                     live=snapshot(states,active,step*B,start26,EVOLVE,BONUS,DURATION)
+-                    live=snapshot(states,active,step*B,start26,EVOLVE,BONUS,DURATION)
 -                    live.update(r15Episodes=step*B-origin,r26Origin=start26,r22Origin=r22_origin,best26=best26,control26=control26,guardSchema=2,guardOrigin=guard_origin,r26Episodes=step*B-start26)
-+                    live.update(r15Episodes=step*B-origin,r26Origin=start26,r22Origin=r22_origin,trial27=trial,best27=best26,control27=control26,guardSchema=2,guardOrigin=guard_origin,r26Episodes=step*B-start26)
++                    live=snapshot(states,active,step*B,trial['start'],EVOLVE,BONUS,DURATION)
++                    live.update(r27Episodes=step*B-trial['start'],r15Episodes=step*B-origin,r26Origin=start26,r22Origin=r22_origin,trial27=trial,best27=best26,control27=control26,guardSchema=2,guardOrigin=guard_origin,r26Episodes=step*B-start26)
                      write('live.json',live)
                      if dashboard_interval>0 and time.monotonic()>=next_dashboard:
                          generate([path],path/'dashboard.html')
@@ -426,15 +427,17 @@
          def control_all(at):
              import copy
              state=random.getstate()
-@@ -1041,7 +1102,7 @@
+@@ -1041,8 +1102,8 @@
              try:
                  for district in active:
                      st,baseline,humans,held=select(district)
 -                    print('R26 · контроль',district,at,flush=True)
+-                    panel26.evaluate(st,humans,held,at,start26,assess)
 +                    print('R27 · контроль',district,at,flush=True)
-                     panel26.evaluate(st,humans,held,at,start26,assess)
++                    panel26.evaluate(st,humans,held,at,trial['start'],assess)
                      excluded=set(humans)|set(held)|{ident(x) for x in st['pop']}
                      for kind,seed in [('fixed',710000),('fresh',810000+at*16)]:
+                         for attempt in range(8):
 @@ -1057,12 +1118,48 @@
                  net.train(was)
                  random.setstate(state)
