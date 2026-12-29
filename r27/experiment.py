@@ -20,13 +20,29 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("source", type=Path)
     ap.add_argument("root", type=Path)
-    ap.add_argument("arm", choices=["baseline","timing","demo"])
+    ap.add_argument("arm", choices=["baseline","timing","demo","baseline_demo"])
     ap.add_argument("--episodes", type=int, default=128)
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--control", type=int, default=0)
     ap.add_argument("--demos", type=Path)
     ap.add_argument("--minutes", type=int, default=600)
+    ap.add_argument("--editor",type=Path)
+    ap.add_argument("--runtime",type=Path)
     a = ap.parse_args()
+    if bool(a.editor)!=bool(a.runtime):
+        ap.error("--editor and --runtime must be used together")
+    if os.getenv("R27_AUDIT") not in (None,"validation","execution","armies"):
+        ap.error("Unknown R27_AUDIT")
+    if (a.arm.endswith("demo") or os.getenv("R27_AUDIT") in ("execution","armies")) and not a.demos:
+        ap.error("--demos required")
+    trainer = Path(__file__).resolve().parent/"trainer"
+    if trainer.is_dir():
+        sys.path[:0] = [str(trainer),str(trainer/"tools")]
+    if a.editor:
+        from native import attach
+        attach(a.editor,a.runtime)
+    if not os.getenv("ENGINE"):
+        ap.error("Provide --editor and --runtime or an initialized ENGINE")
     if a.episodes < 16 or a.episodes % 16 or a.workers < 1 or a.control < 0 or a.control % 16:
         ap.error("Invalid episode or worker count")
     root = a.root.resolve()
@@ -66,7 +82,10 @@ def main():
     if json.loads(pin.read_text()) != trial:
         ap.error("Wrong branch manifest")
     from rl.train import run
-    run()
+    import fcntl
+    with (path/".lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        run()
 
 
 if __name__ == "__main__":

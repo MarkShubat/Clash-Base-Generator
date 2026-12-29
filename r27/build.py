@@ -20,6 +20,8 @@ def build(source,dest):
                        cwd=root,check=True)
         files={n:(root/n).read_bytes() for n in bundle.namelist()}
         del files["runner.py"]  # Never ship the R26 Drive writer.
+        for tool in ("experiment.py","compare.py","native.py","inbox.py","README.md"):
+            files[tool]=(HERE/tool).read_bytes()
         for module in HERE.glob("*27.py"):
             folder = "tests/rl" if module.name.startswith("test_") else "rl"
             files[f"trainer/{folder}/{module.name}"] = module.read_bytes()
@@ -41,6 +43,6 @@ def build(source,dest):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('source',type=Path)
-    parser.add_argument('dest',type=Path,nargs='?',default=Path('r26.zip'))
+    parser.add_argument('dest',type=Path,nargs='?',default=Path('r27.zip'))
     args=parser.parse_args()
     build(args.source,args.dest)

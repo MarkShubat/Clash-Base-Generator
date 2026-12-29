@@ -26,7 +26,7 @@ class Clock(unittest.TestCase):
         out = timing.capacity([(0, NS(card="a")), (17, NS(card="s"))],
                               {"a":160,"b":90,"s":3}, {"s":3}, {"b":1})
         self.assertEqual(out["troops"], dict(total=250, left=90, quartileTicks=[0,0,None,None]))
-        self.assertEqual(out["spells"]["quartileTicks"], [17]*4)
+        self.assertEqual(out["spellCapacity"]["quartileTicks"], [17]*4)
         self.assertEqual(out["lastCommandTick"], 17)
 
     def test_bins(self):
@@ -96,3 +96,33 @@ class Demonstrations(unittest.TestCase):
         _, held, docs = pools["golem_quarry"]
         with self.assertRaises(ValueError):
             demos27.identify(docs[next(iter(held))],pools)
+
+
+class Release(unittest.TestCase):
+    def test_legacy_telemetry_preserved(self):
+        from collections import Counter
+        from types import SimpleNamespace as NS
+        from rl import timing
+        sent = [(2, NS(card="s"))]
+        t = timing.wave_stats(sent,{"s"},Counter(),Counter())
+        t.update(timing.capacity(sent,{"s":2},{"s"},{}))
+        self.assertEqual(t["spells"],[["s",.032]])
+        self.assertEqual(t["spellCapacity"]["quartileTicks"],[2]*4)
+
+    def test_native_checkpoint_restore(self):
+        import torch
+        from rl import train
+        model = train.Policy(4)
+        optimizer = torch.optim.Adam(model.parameters())
+        sum(p.square().sum() for p in model.parameters()).backward()
+        optimizer.step()
+        other = train.Policy(4)
+        restored = train.restore(other, {"model":model.state_dict(),"opt":optimizer.state_dict()})
+        for p,q in zip(model.parameters(),other.parameters(),strict=True):
+            self.assertTrue(torch.equal(p,q))
+            for key in ("exp_avg","exp_avg_sq","step"):
+                self.assertTrue(torch.equal(optimizer.state[p][key],restored.state[q][key]))
+
+    def test_imitation_isolation(self):
+        from rl.imitate27 import update
+        self.assertEqual(update(None,None,None,None,96,128),{"weight":0.})

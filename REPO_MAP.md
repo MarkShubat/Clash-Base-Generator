@@ -1,4 +1,4 @@
-[R27 · эксперимент](r27/README.md) · [сборка](r27/build.py) · [сиды](r27/seeds27.py) · [приём записей](r27/demos27.py) · [ветки эксперимента](r27/experiment.py) · [A–E](r27/probe27.py) · [подражание](r27/imitate27.py)
+[R27 · эксперимент](r27/README.md) · [сборка](r27/build.py) · [сиды](r27/seeds27.py) · [приём записей](r27/demos27.py) · [ветки эксперимента](r27/experiment.py) · [A–E](r27/probe27.py) · [подражание](r27/imitate27.py) · [сравнение](r27/compare.py) · [выбор армий](r27/army27.py) · [сбор записей](r27/inbox.py)
 
 # Карта проекта
 
