@@ -1,0 +1,189 @@
+--- a/trainer/rl/train.py
++++ b/trainer/rl/train.py
+@@ -10,7 +10,7 @@
+ import random
+ from rl.reactive import CHANNELS, Observer, advance, wait_allowed, wait_until
+ from rl import raid15 as raid
+-from rl import raid22, timing, panel26
++from rl import raid22, timing, panel26, seeds27
+ from rl.raid22 import targets as clear_targets, OBJECTIVE
+ from rl.objective import health, reward, quality, panel_rank, prepare_district
+ from rl import perf, lab
+@@ -79,7 +79,7 @@
+         nn.init.constant_(self.pause.bias,-2.5)
+         self.context=nn.Linear(9,96,bias=False)
+         nn.init.zeros_(self.context.weight)
+-    def forward(self,x,f,legal,spell,h=None,actions=None,batch=1,quick=False):
++    def forward(self,x,f,legal,spell,h=None,actions=None,batch=1,quick=False,generator=None):
+         if quick and perf.NEXT and x.device.type=="cpu":
+             x=x.contiguous(memory_format=torch.channels_last)
+         m=self.map(x[:,:10])+self.extra(x[:,10:14])+self.cues(x[:,14:])
+@@ -96,15 +96,15 @@
+         def dist(logits):return Categorical(logits=logits,validate_args=False)
+         cp=dist(card.masked_fill(~legal[:,:self.n],-1e8))
+         gate=dist(torch.cat([torch.zeros_like(card[:,:1]),self.pause(y).masked_fill(~legal[:,self.n:],-1e8)],1))
+-        pause=gate.sample() if actions is None else actions[:,5]
+-        c=cp.sample() if actions is None else actions[:,0]
++        pause=seeds27.draw(gate,generator) if actions is None else actions[:,5]
++        c=seeds27.draw(cp,generator) if actions is None else actions[:,0]
+         loc=perf.selected_xy(self,m,y,c) if quick else self.xy(m+self.bias(y)[:,:,None,None])[torch.arange(len(x),device=x.device),c].flatten(1)
+         mask=x[:,0].flatten(1).bool()|spell[c,None]|build[:,None]
+         pp=dist(loc.masked_fill(~mask,-1e8))
+         other=dist(torch.cat([dx,dy]).reshape(2,len(x),512))
+         wp=dist(timing.duration_logits(wait,pause))
+         if actions is None:
+-            a=torch.cat([c[:,None],pp.sample()[:,None],other.sample().T,wp.sample()[:,None],pause[:,None]],1)
++            a=torch.cat([c[:,None],seeds27.draw(pp,generator)[:,None],seeds27.draw(other,generator).T,seeds27.draw(wp,generator)[:,None],pause[:,None]],1)
+         else:a=actions
+         use=(~build).float()
+         drop=1-pause.float()
+@@ -459,7 +459,8 @@
+         engine.profile=profile
+         engine.incremental=perf.NEXT
+         limit=int(os.getenv('R15_BATCH','1'))
+-        queue=perf.Decisions(net,sp,limit) if perf.FAST and limit>1 and device=='cuda' else None
++        if limit!=1:raise ValueError('R27 requires R15_BATCH=1')
++        queue=None
+         cache=os.getenv('R15_CACHE','off') if perf.FAST else 'off'
+         engine.zone_cache=cache
+         previews={}
+@@ -469,13 +470,20 @@
+         for k in names:
+             if k not in engine.cards:raise ValueError('unknown card '+k)
+         def play(job, fork=None):
+-            return raid22.retry_drop_stall(play_once,job,fork)
++            attempts=iter(range(3))
++            def retry(job,fork):
++                return play_once(job,fork,attempt=next(attempts))
++            return raid22.retry_drop_stall(retry,job,fork)
+         @torch.no_grad()
+-        def play_once(job, fork=None):
++        def play_once(job, fork=None, attempt=0):
+             seed,board,mode,style,template=job
+             sample_seed=seed
+-            task_seed=raid22.task_seed(seed)
+-            rng=random.Random(seed)
++            seed=seeds27.raid_seed(sample_seed, not getattr(profile.local,'prefix',''))
++            wave_seeds=seeds27.pair(seed)
++            policy_seed=seeds27.derive(sample_seed,'policy' if not attempt else f'retry/{attempt}')
++            generator=torch.Generator(device=device).manual_seed(policy_seed)
++            task_seed=raid22.task_seed(sample_seed)
++            rng=random.Random(seeds27.derive(sample_seed,"explore"))
+             condition=[float(('cap3' if mode=='cap0' else mode)==m) for m in MODES[:3]]+[float(mode=='cap0')]+[float(first['district']==v) for v in IDS.values()]
+             trace=[]
+             stats=Counter()
+@@ -496,13 +504,10 @@
+                 ft=torch.as_tensor(f[None],device=device)
+                 lt=torch.as_tensor(legal[None],device=device)
+                 if build and perf.FAST:
+-                    a,p,hidden=perf.recruit(net,features,ft,lt,hidden,decisions[phase].append if style=='policy' and not getattr(profile.local,'prefix','') else None)
++                    a,p,hidden=perf.recruit(net,features,ft,lt,hidden,decisions[phase].append if style=='policy' and not getattr(profile.local,'prefix','') else None,generator=generator)
+                 else:
+                     xt=torch.as_tensor(x[None],device=device).float()
+-                    if queue and not getattr(profile.local,'prefix',''):
+-                        a,p,hidden=queue.choose(xt,ft,lt,hidden)
+-                    else:
+-                        a,p,tail,hidden,_=net(xt,ft,lt,sp,hidden,quick=perf.FAST)
++                    a,p,tail,hidden,_=net(xt,ft,lt,sp,hidden,quick=perf.FAST,generator=generator)
+                 act=a[0].cpu().numpy()
+                 if not perf.NEXT or not getattr(profile.local,'prefix',''):
+                     row=(x,f,legal,act,p.item())
+@@ -514,7 +519,7 @@
+             key=json.dumps(board,sort_keys=True) if cache!='off' else None
+             preview=previews.get(key)
+             if preview is None or cache=='verify':
+-                with engine.session(board,first,seed) as pre:
++                with engine.session(board,first,wave_seeds[0]) as pre:
+                     actual=image(pre,hist)
+                 if preview is not None and not np.array_equal(preview,actual):
+                     raise RuntimeError('preview mismatch')
+@@ -592,7 +597,7 @@
+                 recipe=dict(name='r9',district=first['district'],orders=orders)
+                 check_cap(recipe,mode)
+                 assert army.spaces(recipe,cfg)==(cfg['troop_spaces'],cfg['spell_spaces'])
+-                with engine.session(board,recipe,seed,state) as b:
++                with engine.session(board,recipe,wave_seeds[phase],state) as b:
+                     b.worker.delta=True
+                     if b.pending:b.step(len(b.pending),borrow=True)
+                     wave_start=stats.copy()
+@@ -713,11 +718,11 @@
+                     probs=torch.stack(probabilities)[:,tracked_ids]
+                     selection.append([(int(n),round(float(s),6)) for n,s in
+                                       zip((probs>0).sum(0).tolist(),probs.sum(0).tolist())])
+-            return (int(result['stars']),float(result['percent']),float(hp)),rows,rejected,dict(seed=seed,sampleSeed=sample_seed,taskSeed=task_seed,
++            return (int(result['stars']),float(result['percent']),float(hp)),rows,rejected,dict(**seeds27.fields(seed),policySeed=policy_seed,sampleSeed=sample_seed,taskSeed=task_seed,
+                 finishOnly=isinstance(rows,raid22.Continuation),trace=trace,mode=mode,style=style,dragonLog=dragon_log,selection=selection,constrained=constrained,reactions=dict(stats))
+         def summary(data):
+             scores=[d[0] for d in data]
+-            return dict(n=len(data),maxMiners=max(check_cap(w['recipe'],d[3]['mode']) for d in data for w in d[3]['trace']),
++            return dict(seedSchema=2,waveSeeds=[r[3]['waveSeeds'] for r in data],n=len(data),maxMiners=max(check_cap(w['recipe'],d[3]['mode']) for d in data for w in d[3]['trace']),
+                         first=round(sum(d[3]['trace'][0]['result']['percent'] for d in data)/len(data),2),
+                         hall1=sum(d[3]['trace'][0]['result']['hallDown'] for d in data),
+                         hall2=sum(d[3]['trace'][-1]['result']['hallDown'] for d in data),
+@@ -779,8 +784,8 @@
+                     print('R26 · dashboard error',str(exc)[:160],flush=True)
+         def replay(board,record):
+             state=None
+-            for wave in record['trace']:
+-                with engine.session(board,wave['recipe'],record['seed'],state) as b:
++            for wave,engine_seed in zip(record['trace'],seeds27.read(record)):
++                with engine.session(board,wave['recipe'],engine_seed,state) as b:
+                     b.worker.delta=True
+                     if b.pending:b.step(len(b.pending),borrow=True)
+                     for tick,card,x,y in wave['commands']:
+@@ -788,7 +793,7 @@
+                         if b.tick!=tick or b.done or b.try_drop(Drop(card,x,y)) is None:return False
+                     if not b.done:b.step(b.end,borrow=True)
+                     actual=b.result()
+-                    if any(actual[k]!=wave['result'][k] for k in ('stars','percent','remaining','carry','guards','throwers','goblins')):return False
++                    if any(actual[k]!=wave['result'][k] for k in ('stars','percent','remaining','carry','guards','throwers','goblins','tick')):return False
+                     state=actual
+             return True
+         def result_key(s):return (s[0]==3,s[1])
+@@ -918,14 +923,14 @@
+             d['pairs']=(d.get('pairs',[])+[dict(step=step,board=ident(board),mode=mode,style=style,events=events,score=list(score),cards=waves,source=source,bonusRate=amount,bonusPaid=sum(haste_rows(rec,amount).values()),evolve=EVOLVE,human=ident(board) in boards[slug][1],runStart=last*B)])[-1024:]
+             row=d['pairs'][-1]
+             info=d['catalog'].get(row['board'],dict(name=source+'_'+row['board'][:10],default=False))
+-            row.update(**collection26.telemetry(info,snapshot_id),version=26,reward=reward(score),ppoTarget=target,finishOnly=rec['finishOnly'],
++            row.update(**collection26.telemetry(info,snapshot_id),version=27,seedSchema=2,waveSeeds=rec['waveSeeds'],policySeed=rec['policySeed'],reward=reward(score),ppoTarget=target,finishOnly=rec['finishOnly'],
+                        sampleSeed=rec['sampleSeed'],taskSeed=rec['taskSeed'],actions=hashlib.sha256(json.dumps([w['commands'] for w in rec['trace']]).encode()).hexdigest()[:20],seed=rec['seed'],waves=raid.behavior(rec,cfg['spells'],62.5),
+                        reactions=rec['reactions'],rejected=int(run[2]),family=str(family))
+             for wave,entry in zip(row['waves'],rec['trace'],strict=True):
+                 wave['timing']=entry['timing26']
+             if rec['reactions'].get('dropRefused'):
+                 row['refusals']=[w['refusals'] for w in rec['trace']]
+-                write(slug+'/last_refusal.json',dict(layout=board,seed=rec['seed'],trace=rec['trace'],step=step))
++                write(slug+'/last_refusal.json',dict(layout=board,**seeds27.fields(rec['seed']),trace=rec['trace'],step=step))
+             row['constrained']=rec['constrained']
+             row['hasteCarried']=len(waves)>1 and any(c['type']==engine.cards[w18.HASTE][0] for c in rec['trace'][0]['result']['carry'])
+             row['hasteDrops']=[cmd[:1]+cmd[2:] for cmd in rec['trace'][0]['commands'] if cmd[1]==w18.HASTE]
+--- a/trainer/rl/perf.py
++++ b/trainer/rl/perf.py
+@@ -65,6 +65,8 @@
+     # Share only identical army previews within this optimizer step.
+     m,z = encode(net,x)
+     z = z[inverse]
++    if f.shape[1]==net.n+8:  # Legacy observations omit the district context.
++        f=torch.cat((f[:,:3],f.new_zeros((len(f),9)),f[:,3:]),1)
+     z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
+     padded = torch.nn.utils.rnn.pad_sequence(z.split(lengths),batch_first=True)
+     y = net.mem(padded,initial)[0]
+@@ -103,13 +105,16 @@
+
+
+ @torch.no_grad()
+-def recruit(net,z,f,legal,h,observe=None):
++def recruit(net,z,f,legal,h,observe=None,generator=None):
++    if f.shape[1]==net.n+8:  # Legacy observations omit the district context.
++        f=torch.cat((f[:,:3],f.new_zeros((len(f),9)),f[:,3:]),1)
+     z = (net.inp(torch.cat([z,f[:,12:]],1))+net.rule(f[:,:3])+net.context(f[:,3:12])).tanh()
+     y,h = net.mem(z[:,None],h)
+     logits = torch.nn.functional.linear(y[:,0],net.head.weight[:net.n],net.head.bias[:net.n])
+     cp = Categorical(logits=logits.masked_fill(~legal[:,:net.n],-1e8),validate_args=False)
+     if observe is not None:observe(cp.probs[0])
+-    c = cp.sample()
++    from rl.seeds27 import draw
++    c = draw(cp,generator)
+     a = torch.zeros((len(c),6),device=c.device,dtype=torch.long)
+     a[:,0] = c
+     return a,cp.log_prob(c),h
