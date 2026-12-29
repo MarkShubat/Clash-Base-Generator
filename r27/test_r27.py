@@ -17,3 +17,44 @@ class Seeds(unittest.TestCase):
                     dict(seed=True), dict(seed=1, seedSchema=2, waveSeeds=[3, 4])):
             with self.assertRaises(ValueError):
                 seeds27.read(bad)
+
+
+class Clock(unittest.TestCase):
+    def test_capacity(self):
+        from types import SimpleNamespace as NS
+        from rl import timing
+        out = timing.capacity([(0, NS(card="a")), (17, NS(card="s"))],
+                              {"a":160,"b":90,"s":3}, {"s":3}, {"b":1})
+        self.assertEqual(out["troops"], dict(total=250, left=90, quartileTicks=[0,0,None,None]))
+        self.assertEqual(out["spells"]["quartileTicks"], [17]*4)
+        self.assertEqual(out["lastCommandTick"], 17)
+
+    def test_bins(self):
+        from rl import timing
+        for hold in (True,False):
+            for i in range(665):
+                self.assertEqual(i, timing.bin_for(timing.duration(i, hold), hold))
+        self.assertEqual(timing.duration(0, False), 0)
+        self.assertEqual(timing.duration(0, True), 1)
+        if timing.MODERN:
+            self.assertGreater(timing.duration(664, True), 2600)
+
+    def test_same_probability(self):
+        import torch
+        from rl import perf, train
+        net = train.Policy(3)
+        x = torch.randn(8, train.CHANNELS, 50, 50)
+        x[:, 0] = x[:, 0] > 0
+        f = torch.rand(8, 20)
+        f[:, -1] = 0
+        legal = torch.ones(8, 4, dtype=torch.bool)
+        legal[0, -1] = False
+        spell = torch.tensor([False,True,False])
+        a, lp, *_ = net(x,f,legal,spell,batch=2,quick=True,generator=torch.Generator().manual_seed(7))
+        self.assertFalse(a[0,5])
+        fast = perf.compact(net,x,f,legal,spell,a,[4,4],torch.arange(8),False)[0]
+        torch.testing.assert_close(lp,fast,atol=2e-5,rtol=1e-5)
+        a[1,5] = 1
+        full = net(x,f,legal,spell,actions=a,batch=2)[1]
+        fast = perf.compact(net,x,f,legal,spell,a,[4,4],torch.arange(8),False)[0]
+        torch.testing.assert_close(full,fast,atol=2e-5,rtol=1e-5)
