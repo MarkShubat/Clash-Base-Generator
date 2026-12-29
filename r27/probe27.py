@@ -9,11 +9,11 @@ class Unavailable(Exception):
 
 class Script:
     def __init__(self, record, mode, repeat=0, fresh=False):
-        if mode not in ("A","B","C","D","E"):
+        if mode not in ("A","B","C","D","E","F"):
             raise ValueError(mode)
         self.mode = mode
         self.fixed = mode in "BCE"
-        self.order = mode in "CDE"
+        self.order = mode in "CDEF"
         self.xy = mode in "DE"
         self.record = record
         self.repeat = repeat
@@ -33,6 +33,8 @@ class Script:
     def align(self, b):
         i = len(b.sent)
         if i >= len(self.commands):
+            if self.mode=="F":
+                return True  # Free tail after a winning prefix with reserves.
             if self.fixed or self.order:
                 self.flags.append("schedule exhausted")
                 return False
@@ -41,7 +43,7 @@ class Script:
         return True
 
     def mask(self, b, legal, names):
-        if self.order:
+        if self.order and len(b.sent) < len(self.commands):
             c = names.index(self.commands[len(b.sent)][1])
             if not legal[c]:
                 raise Unavailable(f"unavailable card {names[c]} at {b.tick}")
@@ -71,6 +73,13 @@ class Script:
         return [c,pos,dx,dy,w,pause]
 
     def finish(self, wave):
+        if self.mode == "F":
+            used = [row[1] for row in wave["commands"]]
+            expected = [row[1] for row in self.commands]
+            n = min(len(used),len(expected))
+            if used[:n] != expected[:n]:
+                raise ValueError("Forced card prefix diverged")
+            wave["timing26"]["freeTail"] = len(used) - n
         self.completed.append(wave)
         if self.flags[-1:] == ["schedule exhausted"] and wave["result"]["percent"] == 100:
             self.flags.pop()
@@ -109,7 +118,7 @@ def rollout(script, select, play, spells):
 def audit(records, select, play, spells, repeats, fresh):
     rows = []
     for r in records:
-        for mode in "EABCD":
+        for mode in "EABCDF":
             for i in range(1 if mode=="E" else repeats):
                 script = Script(r,mode,i,fresh)
                 try:

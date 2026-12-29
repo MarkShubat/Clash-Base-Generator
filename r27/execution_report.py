@@ -1,4 +1,4 @@
-"""Summarize an A–E audit. Use within-wave gaps, not differences of medians."""
+"""Summarize an A–F audit. Use within-wave gaps, not differences of medians."""
 from collections import Counter
 import json
 from pathlib import Path
@@ -14,8 +14,10 @@ def describe(values):
 
 def summary(rows):
     out = {}
-    for mode in "ABCDE":
+    for mode in "ABCDEF":
         part = [r for r in rows if r["mode"]==mode]
+        if not part:
+            continue
         valid = [r for r in part if "score" in r]
         waves = [w for r in valid for w in r["timing"]]
         data = dict(attempts=len(part),complete=len(valid),
@@ -35,6 +37,34 @@ def summary(rows):
             pairs = [(t,w["last"]) for w in waves for c,t in w["core"] if c==name]
             data[name] = dict(deploy=describe([a for a,_ in pairs]),last=sum(a==b for a,b in pairs),
                               untilLastTroop=describe([b-a for a,b in pairs]))
+            reserves = [left for w in waves for c,t,left in w.get("coreReserve",[]) if c==name]
+            data[name]["remainingHousing"] = describe(reserves)
+        if mode=="F":
+            if any(type(w.get("freeTail")) is not int or w["freeTail"]<0 for w in waves):
+                raise ValueError("Invalid free tail count")
+            data["freeTailCommands"] = sum(w["freeTail"] for w in waves)
+            data["freeTailRaids"] = sum(any(w["freeTail"] for w in r["timing"]) for r in valid)
+            def key(r):
+                return r["name"],r["repeat"],r["seed"],tuple(r["waveSeeds"]),r["fresh"]
+            baseline = {key(r):r["score"][1] for r in rows if r["mode"]=="A" and "score" in r}
+            for mode_name in ("A","F"):
+                keys = [key(r) for r in rows if r["mode"]==mode_name]
+                if len(set(keys))!=len(keys):
+                    raise ValueError("Duplicate audit sample")
+                if mode_name=="A":
+                    original = set(keys)
+                elif set(keys)!=original:
+                    raise ValueError("Missing matched audit sample")
+            paired = [r for r in valid if key(r) in baseline]
+            for label, subset in (("matched",paired),
+                                  ("golem",[r for r in paired if r["family"]=="golem"]),
+                                  ("sparky",[r for r in paired if r["family"]=="sparky"]),
+                                  ("noTail",[r for r in paired
+                                    if not any(w["freeTail"] for w in r["timing"])])):
+                diffs = [r["score"][1]-baseline[key(r)] for r in subset]
+                data[label] = dict(n=len(diffs),better=sum(d>0 for d in diffs),
+                                   worse=sum(d<0 for d in diffs),same=diffs.count(0),
+                                   meanDelta=round(mean(diffs),3) if diffs else None)
         data["lastCommand"] = describe([w["lastCommandTick"]*.016 if w["lastCommandTick"] is not None
                                         else None for w in waves])
         out[mode] = data

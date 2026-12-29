@@ -77,6 +77,32 @@ class Demonstrations(unittest.TestCase):
         with self.assertRaises(ValueError):
             targets(rows,2)
 
+    def test_order_only(self):
+        from types import SimpleNamespace as NS
+        import numpy as np
+        from rl.probe27 import Script, Unavailable
+        from rl import timing
+        script = Script(dict(seed=1,trace=[dict(commands=[[6,"a",1.,1.]])]),"F")
+        script.wave(0)
+        b = NS(sent=[],tick=45)
+        legal = np.array([True,True])
+        self.assertTrue(script.align(b))
+        with self.assertRaises(Unavailable):
+            script.mask(b,np.array([False,True]),["a","b"])
+        self.assertEqual(script.mask(b,legal,["a","b"]).tolist(),[True,False])
+        for pause in (0,1):
+            a=[0,555,2,3,252,pause]
+            self.assertEqual(script.action(b,None,None,a),a)
+        b.sent.append((45,NS(card="a")))
+        self.assertTrue(script.align(b))
+        self.assertTrue(script.mask(b,legal,["a","b"]).all())
+        w=dict(commands=[[45,"a",5.,5.],[65,"b",6.,6.]],timing26={})
+        script.finish(w)
+        self.assertEqual(w["timing26"]["freeTail"],1)
+        cap=timing.capacity([(0,NS(card="Mountain Golem")),(1,NS(card="s"))],
+                            {"Mountain Golem":160,"s":3,"b":10},{"s"},{"b":9})
+        self.assertEqual(cap["coreReserve"],[["Mountain Golem",0,90]])
+
     def test_closed_cell(self):
         import numpy as np
         from types import SimpleNamespace

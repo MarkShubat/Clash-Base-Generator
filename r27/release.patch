@@ -594,7 +594,7 @@
      return a,cp.log_prob(c),h
 --- a/trainer/rl/timing.py
 +++ b/trainer/rl/timing.py
-@@ -1,5 +1,46 @@
+@@ -1,5 +1,53 @@
  """Decision timing in native ticks. No unit orders, privileged targets or future events."""
  from collections import Counter
 +import os
@@ -635,13 +635,20 @@
 +                if thresholds[j] is None and 4*spent >= (j+1)*total:
 +                    thresholds[j] = t
 +        result["spellCapacity" if is_spell else kind] = dict(total=total, left=int(left), quartileTicks=thresholds)
++    reserve = result["troops"]["total"]
++    result["coreReserve"] = []
++    for tick, drop in sent:
++        if drop.card not in spells:
++            reserve -= int(costs[drop.card])
++            if drop.card in ("Mountain Golem", "Mega Sparky"):
++                result["coreReserve"].append([drop.card, int(tick), reserve])
 +    result["lastCommandTick"] = sent[-1][0] if sent else None
 +    return result
 +
 
  POLL = 12
  # Events are edge-triggered. A deliberate hold can skip routine changes.
-@@ -75,7 +116,10 @@
+@@ -75,7 +123,10 @@
          events=obs.events.copy()
          obs.events.clear()
          stats.update(events)
@@ -653,7 +660,7 @@
              if name in events and b.tick-obs.last_wake.get(name,-10000)>=GAP.get(name,0):
                  reason=name
                  break
-@@ -93,6 +137,8 @@
+@@ -93,6 +144,8 @@
      stats[kind+'Requests']+=1
      if b.tick==stop:stats[kind+'Completed']+=1
      if b.tick==start:stats[kind+'Immediate']+=1
@@ -662,7 +669,7 @@
      return reason
 
 
-@@ -127,4 +173,15 @@
+@@ -127,4 +180,15 @@
      prior=torch.where(pause[:,None].bool(),
                        1.25*torch.log1p(ticks/22),
                        1.65*torch.log1p(ticks/4))

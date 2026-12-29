@@ -64,7 +64,7 @@ def summarize_training(path, trial):
 
 
 def same_pilot(original, rerun):
-    # Only the early pilot lacks a separate spell timeline. Compare every
+    # Early pilots lack core reserve or a separate spell timeline. Compare every
     # recorded field including capacity, leaving both input files intact.
     import copy
     if len(original)!=len(rerun):
@@ -72,6 +72,8 @@ def same_pilot(original, rerun):
     normalized = copy.deepcopy(rerun)
     for a,b in zip(original,normalized):
         for previous,current in zip(a["timing"],b["timing"]):
+            if "coreReserve" not in previous:
+                current.pop("coreReserve",None)
             if isinstance(previous.get("spells"),dict) and "spellCapacity" in current:
                 current["spells"] = current.pop("spellCapacity")
     return original==normalized
