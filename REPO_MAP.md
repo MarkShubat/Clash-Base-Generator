@@ -1,3 +1,5 @@
+[G0 · план и результаты](docs/G0.md) · [66 баз](docs/G0-pilot.md) · [скрипт пилота](g0/pilot.py)
+
 [Аудит R27.6](docs/R27-audit.md) · [отчёт](r27/audit27.py) · [чтение](r27/state27.py) · [проверка](r27/check_audit27.py)
 
 [R27.6 · сборка Colab](r27/colab.py) · [шаблон](notebooks/R27_6.ipynb) · [управление подкреплениями](r27/support27.py) · [проверка](r27/check_colab.py)
