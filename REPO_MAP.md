@@ -1,5 +1,7 @@
 # Карта проекта
 
+[План R27](docs/R27.md) · аудит 159456 и порядок внедрения.
+
 [R26](r26/README.md) · [сборка](r26/build.py) из r25.1.1.zip · [изменения](r26/release.patch) · [время и реакция](r26/timing.py) · [панель](r26/panel26.py) · [миграция и транспорт](r26/check.py) · [тесты](r26/test_r26.py) · [нативная проверка](r26/late_check.py) · [сборка Colab](r26/book.py) · [шаблон](notebooks/R26.ipynb).
 
 R25.1.1 · python r25/lease_fix.py r25.1.zip и python r25/test_lease_fix.py r25.1.zip. Общий lease с R25.1.
