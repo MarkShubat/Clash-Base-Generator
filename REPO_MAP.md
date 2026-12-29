@@ -1,3 +1,5 @@
+[G0-A1 · карты прикрытия](docs/G0-A1.md) · [код](g0/coverage_a1.py) · [проверки](g0/check_a1.py)
+
 [G0 · план и результаты](docs/G0.md) · [66 баз](docs/G0-pilot.md) · [скрипт пилота](g0/pilot.py)
 
 [Аудит R27.6](docs/R27-audit.md) · [отчёт](r27/audit27.py) · [чтение](r27/state27.py) · [проверка](r27/check_audit27.py)
