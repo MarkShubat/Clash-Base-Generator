@@ -95,9 +95,11 @@ def mixed(card,cat,weights,ref,rng):
     return max(history,key=lambda p:p[0])[1] if history else card
 
 
-def tune(card,cat,weights,ref,rng):
+def tune(card,cat,weights,ref,rng,policy=None):
     b = Board(card,cat)
     from check_b36 import coverage
+    if policy is not None:
+        policy.setup(b)
     masks = [coverage(b,m) for m in (0,1)]
     def fast(row):
         bonus = 0.
@@ -138,6 +140,8 @@ def tune(card,cat,weights,ref,rng):
                 if v>value+1e-8:
                     choices.append((v,row))
         for v,row in sorted(choices,key=lambda p:-p[0]):
+            if policy is not None and not policy.accept(row):
+                continue
             cand = b.materialize(row)
             if (metrics(cand,cat,Board(cand,cat))<=ref).all():
                 best,value = row.copy(),v
