@@ -1,4 +1,6 @@
-[G0 · текущий этап B3.2 и результаты B3.1](docs/G0-expert.md) · [чтение ответов](g0/answers_b3.py) · [признаки](docs/G0-A6.csv)
+[G0 · результаты B3.2 и план B3.3](docs/G0-B32.md) · [проверка](g0/check_b32.py)
+
+[G0 · протокол B3.2 и результаты B3.1](docs/G0-expert.md) · [чтение ответов](g0/answers_b3.py) · [признаки](docs/G0-A6.csv)
 
 [G0-A1 · карты прикрытия](docs/G0-A1.md) · [код](g0/coverage_a1.py) · [проверки](g0/check_a1.py)
 
