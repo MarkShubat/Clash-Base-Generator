@@ -133,10 +133,11 @@ def tune(card,cat,weights,ref,rng,policy=None):
             u[a,i],u[a,j] = u[a,j],u[a,i]
         gains = (b.evaluate(u)-start)@coef.T
         choices = []
-        for row,gain in zip(u,gains):
+        extra = policy.bonuses(u) if hasattr(policy,"bonuses") else np.zeros(len(u))
+        for row,gain,adjust in zip(u,gains,extra):
             bonus = fast(row)
             if bonus is not None:
-                v = gain.mean()+.4*gain.min()+bonus
+                v = gain.mean()+.4*gain.min()+bonus+adjust
                 if v>value+1e-8:
                     choices.append((v,row))
         for v,row in sorted(choices,key=lambda p:-p[0]):
