@@ -1,0 +1,81 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G1 · Сравнение расстановок</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:14px 20px 28px;max-width:1680px;background:#0e131b;color:#eef4fc;font:15px system-ui,sans-serif}header,nav,.row,.vote{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:clamp(20px,2vw,30px);margin:0;letter-spacing:-.5px}small,.hint{color:#aebdd1;font-size:13px;line-height:1.45}b{color:#83dfce}button,select{font:inherit;font-weight:550;background:#1d2838;color:#eef4fc;border:1px solid #354154;padding:9px 13px;border-radius:10px;cursor:pointer}button:hover,button:focus-visible,select:focus{border-color:#89decc}button[aria-pressed=true],.primary{background:#8ce0ce;color:#092720;border-color:transparent}button:disabled{opacity:.4;cursor:default}nav{margin:10px 0}#steps{display:flex;gap:5px;margin:12px 0}#steps button{flex:1;min-width:0;font-size:12px;padding:4px 0;border-radius:6px;color:#9aabc0}#steps .done{color:#8ce0ce;background:#173b3c}#steps .current{border-color:#fff;color:white}.maps{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:min(100%,calc(200vh - 536px));margin:auto;min-width:min(100%,850px)}.map{position:relative;border:1px solid #303e50;overflow:hidden;border-radius:14px;background:#142332}.badge{position:absolute;top:7px;left:7px;background:#0d1829e8;color:white;border:1px solid #617687;border-radius:9px;font-weight:700;padding:4px 10px;pointer-events:none}.map svg{width:100%;aspect-ratio:1;display:block;touch-action:pan-y;user-select:none}.map svg.zoom{touch-action:none;cursor:grab}#info{text-align:center;margin:7px 0;min-height:18px}.vote{justify-content:center}.vote button{min-width:10%;font-size:15px}footer{margin-top:15px;border-top:1px solid #27364a;padding-top:12px}.row{justify-content:space-between}.push{margin-left:auto}#mobile{display:none}#answers{background:#142836;border-radius:12px;padding:14px;overflow-wrap:anywhere;white-space:pre-wrap}details{margin:10px 0;color:#aec1d6;line-height:1.6}summary{cursor:pointer}textarea{width:100%;font:15px system-ui;background:#182331;color:#eef4fc;border-radius:8px;padding:8px;border:1px solid #344358} @media(max-width:760px){body{padding:10px}#steps{gap:2px}nav{gap:4px}button,select,.vote button{font-size:13px;padding:8px 9px}#mobile{display:flex;gap:6px}.maps{display:block;min-width:0;max-width:100%}.maps[data-side=A] #right,.maps[data-side=B] #left{display:none}.vote{gap:4px}.vote button{flex:1;padding:10px 2px}.push{margin-left:0}.hint{font-size:12px}}
+</style>
+<header><div><b>G1　/　Слепая проверка</b><h1 id="title"></h1></div><div><b id="count"></b>　<button id="save" class="primary">Скачать ответы</button></div></header>
+<div id="steps"></div>
+<nav><button id="prev">←</button><button id="next">→</button><small id="pos"></small><div id="mobile"><button id="A">A</button><button id="B">B</button></div>
+<button class="push" id="diff" aria-pressed="false">Различия</button><button id="rotate">Повернуть</button><button id="minus">−</button><button id="reset">100%</button><button id="plus">+</button></nav>
+<div class="maps" data-side="A" id="maps"><div class="map" id="left"></div><div class="map" id="right"></div></div>
+<div class="hint" id="info"></div>
+<div class="vote" id="votes"><button data-v="2">Явно A</button><button data-v="1">Скорее A</button><button data-v="0">Равны</button><button data-v="-1">Скорее B</button><button data-v="-2">Явно B</button><button data-v="skip">Пропуск</button></div>
+<footer><textarea id="note" rows="1" placeholder="Комментарий к этой паре (по желанию)"></textarea>
+<div class="row"><small id="storage"></small><button id="advance">Дальше →</button></div>
+<div id="answers" hidden></div>
+<details><summary>Как оценивать и сохранять</summary>Какая из двух баз лучше защитится от опытного игрока за две атаки? Выбирай по общему впечатлению. Порядок сторон скрыт. После выбора нажми «Дальше». Для исправления вернись по номеру. На телефоне переключай A и B, на компьютере обе схемы видны рядом. Колесо меняет масштаб, после увеличения перетаскивай карту. Масштаб и поворот общие. Нажми на здание, чтобы узнать название и режим. «Различия» отмечает изменённые позиции золотой рамкой. Светлая полоса на местности показывает стартовую зону.<br>Ответы можно скачать в любой момент. Если загрузка недоступна, скопируй короткую строку под кнопкой и отправь в чат. Файл открывается локально в браузере, интернет и прежние файлы не требуются.</details>
+</footer>
+<script>
+const D=__PAYLOAD__;
+const names={balloon_lagoon:'Лагуна шаров',barbarian_camp:'Лагерь варваров',builders_workshop:'Мастерская',dragon_cliffs:'Драконьи утёсы',goblin_mines:'Гоблинские шахты',golem_quarry:'Карьер големов',skeleton_park:'Парк скелетов',wizard_valley:'Долина магов'};
+const $=id=>document.getElementById(id),key='G1-'+D.code,N=D.pairs.length;
+let answers=Array(N).fill(null),notes=Array(N).fill(''),page=0,side='A',zoom=1,cx=25,cy=25,turn=0,highlight=false,drag=null;
+try{let a=JSON.parse(localStorage.getItem(key));if(a&&a.votes.length===N){answers=a.votes;notes=a.notes;page=Math.max(0,answers.indexOf(null))}}catch{}
+function content(){return JSON.stringify({format:'G1.review.1',deck:D.code,votes:answers,notes})}
+function persist(){try{localStorage.setItem(key,content());$('storage').textContent='Ответы сохранены в этом браузере. В конце скачай файл.'}catch{$('storage').textContent='Запись в браузере недоступна. Скачай ответы перед закрытием.'}}
+function board(n,idx,mark){
+ const [name,a,b]=D.pairs[n],items=idx===1?a:b,other=idx===1?b:a,grid=D.grids[name],marks=new Map(other.map(([k,x,y,l,m])=>[x+50*y,k+l+m]));
+ let bg='',icons='',out='',defs='';
+ const color={water:'#296594',bridge:'#987854',deployment_zone:'#a79a55',rail:'#677985',grass:'#507747',mountain:'#2a3647',bush:'#304f38'};
+ grid.forEach((line,y)=>{for(let x=0;x<50;){let j=x+1;while(j<50&&line[j]===line[x])j++;bg+='<rect x="'+x+'" y="'+y+'" width="'+(j-x)+'" height="1" fill="'+(color[line[x]]||'#374655')+'"/>';x=j}});
+ const types=[...new Set(items.map(t=>t[0]))];
+ types.forEach((k,i)=>{if(k!=='Wall')defs+='<image id="p'+idx+'i'+i+'" width="1" height="1" xlink:href="'+D.icons[k][1]+'"/>'});
+ items.forEach(([k,x,y,l,m],j)=>{
+ let s=D.icons[k][0],change=marks.get(x+50*y)!==k+l+m;
+ const attr=' data-i="'+j+'"';
+ if(k==='Wall'){icons+='<rect'+attr+' x="'+(x+.04)+'" y="'+(y+.04)+'" width=".92" height=".92" rx=".15" fill="#d7d5c2" stroke="#433f42" stroke-width=".09"/>';return}
+ let id='p'+idx+'i'+types.indexOf(k);
+ icons+='<g'+attr+' transform="translate('+x+' '+y+')"><rect width="'+s+'" height="'+s+'" fill="#213335" fill-opacity=".62" rx=".27"/><use pointer-events="none" transform="scale('+s+')" xlink:href="#'+id+'"/></g>';
+ if(mark&&change)out+='<rect x="'+(x+.05)+'" y="'+(y+.05)+'" width="'+(s-.1)+'" height="'+(s-.1)+'" rx=".25" stroke="#ffe170" stroke-width=".16" fill="none"/>'
+ });
+ return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 50 50"><defs>'+defs+'</defs><g class="world"><g shape-rendering="crispEdges">'+bg+'</g>'+icons+'<g pointer-events="none">'+out+'</g></g></svg>'
+}
+function view(){
+ let h=25/zoom;cx=Math.min(50-h,Math.max(h,cx));cy=Math.min(50-h,Math.max(h,cy));
+ document.querySelectorAll('.map svg').forEach(svg=>{svg.setAttribute('viewBox',[cx-h,cy-h,2*h,2*h].join(' '));svg.classList.toggle('zoom',zoom>1);svg.querySelector('.world').setAttribute('transform','rotate('+turn+' 25 25)')});
+ $('reset').textContent=Math.round(100*zoom)+'%';
+}
+function draw(){
+ for(let idx of [1,2]){
+ let box=$(idx===1?'left':'right');box.innerHTML=board(page,idx,highlight)+'<span class="badge">'+(idx===1?'A':'B')+'</span>';
+ let svg=box.querySelector('svg');
+ svg.onpointerdown=e=>{let g=e.target.closest('[data-i]');if(g){let [k,x,y,l,m]=D.pairs[page][idx][+g.dataset.i];$('info').textContent=k+' · ур. '+l+(m?' · '+m:'')+' · ('+x+', '+y+')'}if(zoom>1){drag=[e.clientX,e.clientY,cx,cy];svg.setPointerCapture(e.pointerId)}};
+ svg.onpointermove=e=>{if(!drag)return;let q=50/zoom/svg.getBoundingClientRect().width;cx=drag[2]-(e.clientX-drag[0])*q;cy=drag[3]-(e.clientY-drag[1])*q;view()};
+ svg.onpointerup=svg.onpointercancel=()=>drag=null;
+ svg.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?1.25:.8)}
+ }
+ view()
+}
+function scale(f){zoom=Math.min(4,Math.max(1,zoom*f));view()}
+function update(){
+ $('count').textContent=answers.filter(v=>v!==null).length+' / '+N;
+ $('steps').innerHTML=answers.map((v,i)=>'<button class="'+(v!==null?'done ':'')+(i===page?'current':'')+'" onclick="go('+i+')">'+(i+1)+'</button>').join('');
+ document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',String(answers[page])===b.dataset.v));
+ $('advance').textContent=page===N-1?'Завершить':'Дальше →';
+ $('answers').hidden=true;
+}
+function show(s){side=s;$('maps').dataset.side=s;for(let v of ['A','B'])$(v).setAttribute('aria-pressed',v===s)}
+function go(i){if(i<0||i>=N)return;page=i;drag=null;zoom=1;cx=cy=25;show('A');$('note').value=notes[page];$('title').textContent=names[D.pairs[page][0]];$('pos').textContent='Пара '+(i+1)+' из '+N;$('info').textContent='Какая база лучше защитится за две атаки?';$('prev').disabled=!page;$('next').disabled=page===N-1;draw();update()}
+function summary(){
+ $('answers').hidden=false;$('answers').textContent='G1 '+D.code+'  ·  '+answers.map(v=>v===null?'?':v==='skip'?'x':v).join(' ')+'\n2 = явно A, 1 = скорее A, 0 = равны, −1 = скорее B, −2 = явно B, x = пропуск. Комментарии есть только в JSON.';
+}
+$('save').onclick=()=>{summary();const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([content()],{type:'application/json'}));link.download='G1-answers.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),5000)};
+$('advance').onclick=()=>{if(page<N-1)go(page+1);else if(answers.includes(null))go(answers.indexOf(null));else summary()};
+$('note').oninput=()=>{notes[page]=$('note').value;persist()};
+$('prev').onclick=()=>go(page-1);$('next').onclick=()=>go(page+1);$('A').onclick=()=>show('A');$('B').onclick=()=>show('B');
+$('plus').onclick=()=>scale(1.4);$('minus').onclick=()=>scale(1/1.4);$('reset').onclick=()=>scale(0);
+$('rotate').onclick=()=>{turn=(turn+90)%360;[cx,cy]=[50-cy,cx];view()};
+$('diff').onclick=()=>{highlight=!highlight;$('diff').setAttribute('aria-pressed',highlight);draw()};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{answers[page]=b.dataset.v==='skip'?'skip':+b.dataset.v;persist();update()});
+go(page);persist()
+</script></html>

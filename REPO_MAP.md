@@ -1,3 +1,5 @@
+[G1 · пилот генерации](docs/G1.md) · [поиск](g0/pilot_g1.py) · [проверка](g0/verify_g1.py)
+
 [G0 · B4](docs/G0-B4.md) · [расчёт](g0/check_b4.py)
 
 [G0 · B3.6](docs/G0-B36.md) · [поиск](g0/check_b36.py) · [проверка](g0/report_b36.py)
