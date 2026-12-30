@@ -1,3 +1,5 @@
+[G0 · текущий этап B3.2 и результаты B3.1](docs/G0-expert.md) · [чтение ответов](g0/answers_b3.py) · [признаки](docs/G0-A6.csv)
+
 [G0-A1 · карты прикрытия](docs/G0-A1.md) · [код](g0/coverage_a1.py) · [проверки](g0/check_a1.py)
 
 [G0 · план и результаты](docs/G0.md) · [66 баз](docs/G0-pilot.md) · [скрипт пилота](g0/pilot.py)
