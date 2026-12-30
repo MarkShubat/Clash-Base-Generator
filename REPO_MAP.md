@@ -1,3 +1,5 @@
+[G0 · B3.6](docs/G0-B36.md) · [поиск](g0/check_b36.py) · [проверка](g0/report_b36.py)
+
 [G0 · B3.5, планы B3.6 и B4](docs/G0-B35.md) · [расчёт](g0/check_b35.py)
 
 [G0 · B3.4](docs/G0-B34.md) · [расчёт](g0/check_b34.py)
