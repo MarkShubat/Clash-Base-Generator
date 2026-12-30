@@ -6,7 +6,10 @@ import sys
 from pathlib import Path
 
 
-def main(deck,results,out):
+def main(deck,results,out,archive):
+    if archive != "--reproduce-b3":
+        from check_sources import check
+        check(deck,results,archive)
     cards = {k[:12]:c for k,c in json.loads(Path(deck).read_bytes())['cards'].items()}
     rows = list(map(json.loads,Path(results).read_text().splitlines()))
     assert len(rows)==16
