@@ -1,5 +1,6 @@
 [G1.1 · глубина и прикрытие](docs/G11.md) · [поиск](g0/g11.py)
 [G1.2 · фриз и ловушки](docs/G12.md)
+[Дистанции](docs/Spacing.md) · [расчёт](g0/key_spacing.py)
 
 [G1 · пилот генерации](docs/G1.md) · [поиск](g0/pilot_g1.py) · [проверка](g0/verify_g1.py)
 
