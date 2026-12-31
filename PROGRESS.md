@@ -1,7 +1,5 @@
-# Состояние проекта · 23 декабря 2026
+# Пауза · 31 декабря 2026
 
-- [Карта](REPO_MAP.md) · [Решения](docs/DECISIONS.md) · [История до сокращения](docs/archive/PROGRESS-2026-12-23.md).
-- Последняя сборка — [R15](docs/R15.md), paired_recent200_v1. При 3 победах из 200 вес неудач 0,225625. Старт и качество этой сборки в Colab здесь не подтверждены.
-- Временная пересборка воспроизводима. Прошли 41 тест пакета и 3 проверки сводки на синтетических данных. Ноутбук в Git и на Drive не менялся.
-- Данные на Drive в Clash-Base-Generator/training/R15_multi_v1. Отложенные базы в hall_of_fame/<район>/validation/.
-- Следующий шаг после контроля +1024 — проверить импорт R13, windowN, windowWins, failureWeight, ppoTarget и matched на одинаковых базах, режимах и seed. Разобрать validation отдельно.
+В этой ветке сохранена сборка R15. Сборка и синтетические тесты описаны в [R15](docs/R15.md). Результаты более поздних запусков относятся к [feature/r22-paired](https://github.com/MarkShubat/Clash-Base-Generator/tree/feature/r22-paired). При возврате для работы с R27.6 сначала проверить ветку.
+
+[Итоги](RETROSPECTIVE.md) · [История до паузы](https://github.com/MarkShubat/Clash-Base-Generator/blob/b583603959493691d488edb9d6c1c27e3bb090bc/PROGRESS.md) · [Карта](REPO_MAP.md)
